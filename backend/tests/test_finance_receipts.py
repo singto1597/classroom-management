@@ -1113,7 +1113,7 @@ async def test_get_receipt_detail_and_list_filters(client, db_pool, admin_header
     # 🧾 ใบแจ้งหนี้รวมยอดไม่มีแคมเปญให้ JOIN ⇒ ชื่อรายการต้องถูก **derive จาก snapshot**
     #    ไม่ใช่ '-' และไม่ใช่ NULL — ครูต้องอ่านทะเบียนแล้วรู้ว่าใบนี้อ้างถึงอะไร
     invoice_row = only_invoices.json()[0]
-    assert invoice_row["collection_title"] == "ยอดค้างชำระรวม 1 โครงการ"
+    assert invoice_row["collection_title"] == "ยอดค้างชำระรวม 1 รายการ"
     assert invoice_row["collection_id"] is None, "ใบรวมไม่ผูกกับแคมเปญเดียว"
 
     inv_detail = client.get(_url(RECEIPT_PATH, room_id, receipt_no=inv_b["receipt_no"]),
@@ -1223,7 +1223,7 @@ async def test_invoice_pdf_uses_billing_wording_not_receipt_wording(client, db_p
     assert ">None<" not in html and " None " not in html
 
     # 📋 ตารางแจกแจงต้องโผล่ พร้อมบรรทัด "รวมทั้งสิ้น" ที่เท่ากับยอดพาดหัว
-    assert "ยอดค้างชำระรวม 2 โครงการ" in html
+    assert "ยอดค้างชำระรวม 2 รายการ" in html
     assert html.count("ค่าเทอม") == 2, "ต้องมีสองบรรทัด (บิลละบรรทัด) จาก snapshot"
     assert "รวมทั้งสิ้น" in html
     assert "1,700.00" in html, "ยอดพาดหัวต้องเป็นผลรวมของทุกบิลที่ค้าง"

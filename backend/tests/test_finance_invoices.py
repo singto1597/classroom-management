@@ -66,7 +66,8 @@ async def _make_debtor(pool, room_id: int, *, student_no: int = 90,
 
 async def _make_bill(pool, room_id: int, student_id: int, *,
                      title: str = "ค่าเทอม", amount: float = 1000.0,
-                     due_date: date = date(2026, 12, 31)) -> int:
+                     due_date: date = date(2026, 12, 31),
+                     collection_kind: str = "project") -> int:
     """สร้าง fee_collections + student_payments (บิลตั้งต้นที่ยัง `pending`) → collection_id
 
     ⚠️ ตั้ง `status='pending'` และ `paid_amount=0` **เสมอ** — ถ้าต้องการ "จ่ายบางส่วน"
@@ -75,9 +76,10 @@ async def _make_bill(pool, room_id: int, student_id: int, *,
     """
     async with pool.acquire() as conn:
         collection_id = await conn.fetchval(
-            """INSERT INTO fee_collections (room_id, title, amount, due_date, status)
-               VALUES ($1, $2, $3, $4, 'active') RETURNING id""",
-            room_id, title, amount, due_date,
+            """INSERT INTO fee_collections
+                   (room_id, title, amount, due_date, status, collection_kind)
+               VALUES ($1, $2, $3, $4, 'active', $5) RETURNING id""",
+            room_id, title, amount, due_date, collection_kind,
         )
         await conn.execute(
             """INSERT INTO student_payments (collection_id, student_id, status, paid_amount)
@@ -242,6 +244,58 @@ async def test_invoice_amount_equals_the_debtor_page_amount(client, db_pool, adm
     )
     # 2280.75 = 1200 + 850.5 + 430.25 - 200 ⇒ ยืนยันว่าเทสต์ไม่ได้เทียบ 0 กับ 0
     assert doc["amount"] == pytest.approx(2280.75, abs=0.005)
+
+
+async def test_invoice_includes_fine_bills(client, db_pool, admin_headers):
+    """💰 ใบแจ้งหนี้รวมต้องนับ **บิลค่าปรับ** ด้วย (ผู้ใช้ตัดสิน 2026-12-01)
+
+    ค่าปรับมี INV- รายบิลของตัวเองอยู่แล้ว ⇒ ใบรวมยังออกได้ และยอดต้องเท่ากับ
+    ยอดค้างรวมที่หน้าลูกหนี้โชว์ (ไม่ใช่โครงการเท่านั้น)
+    """
+    room_id = admin_headers.room_id
+    student_id = await _make_debtor(db_pool, room_id)
+
+    await _make_bill(
+        db_pool, room_id, student_id, title="ค่าเทอม", amount=1000.0,
+        due_date=date(2026, 1, 31),
+    )
+    await _make_bill(
+        db_pool, room_id, student_id,
+        title="ค่าปรับจ่ายล่าช้า · ค่าเทอม", amount=50.0,
+        due_date=date(2026, 2, 7), collection_kind="fine",
+    )
+
+    debtors = client.get(_url(DEBTORS_PATH, room_id), headers=admin_headers)
+    assert debtors.status_code == 200, debtors.text
+    row = next(d for d in debtors.json() if d["student_id"] == student_id)
+    assert row["total_pending_amount"] == pytest.approx(1050.0, abs=0.005)
+
+    res = _issue_invoices(client, admin_headers, [student_id])
+    assert res.status_code == 200, res.text
+    doc = res.json()["receipts"][0]
+
+    assert doc["amount"] == pytest.approx(1050.0, abs=0.005)
+    assert doc["amount"] == pytest.approx(row["total_pending_amount"], abs=0.005)
+    titles = {it["title"] for it in doc["line_items"]}
+    assert titles == {"ค่าเทอม", "ค่าปรับจ่ายล่าช้า · ค่าเทอม"}
+
+
+async def test_room_invoices_include_student_with_only_fine_debt(
+    client, db_pool, admin_headers,
+):
+    """คนที่ค้างเฉพาะค่าปรับต้องไม่ถูกข้ามตอน "ออกทั้งห้อง" """
+    room_id = admin_headers.room_id
+    student_id = await _make_debtor(db_pool, room_id)
+    await _make_bill(
+        db_pool, room_id, student_id, title="ค่าปรับ · มาสาย", amount=30.0,
+        due_date=date(2026, 2, 7), collection_kind="fine",
+    )
+
+    res = _issue_room_invoices(client, admin_headers)
+    assert res.status_code == 200, res.text
+    receipts = res.json()["receipts"]
+    assert [r["student_id"] for r in receipts] == [student_id]
+    assert receipts[0]["amount"] == pytest.approx(30.0, abs=0.005)
 
 
 # ═════════════════════════════════════════════ 2. 📋 snapshot ของตารางโครงการ
