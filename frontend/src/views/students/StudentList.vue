@@ -291,7 +291,7 @@ const rejectJoin = async (studentNo: number) => {
       </div>
 
       <div class="flex shrink-0 items-center border-t border-line pt-3 sm:border-t-0 sm:pt-0">
-        <label class="flex cursor-pointer select-none items-center">
+        <label class="relative flex cursor-pointer select-none items-center">
           <input v-model="showInactive" type="checkbox" class="peer sr-only" />
           <span
             class="relative h-5 w-10 shrink-0 rounded-full bg-line transition-colors after:absolute after:left-[2px] after:top-[2px] after:h-4 after:w-4 after:rounded-full after:bg-surface after:transition-all after:content-[''] peer-checked:bg-brand-700 peer-checked:after:translate-x-full"

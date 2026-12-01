@@ -73,7 +73,13 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="relative flex h-[100dvh] overflow-hidden bg-canvas font-sans text-ink-1">
+  <!--
+    🔒 `overflow-clip` ไม่ใช่ `overflow-hidden`: `overflow:hidden` **ยังเป็น scroll
+    container** ⇒ เบราว์เซอร์แอบเลื่อน scrollTop ได้ตอน focus element ที่หลุด
+    absolute ออกมานอก <main> (เช่น input.sr-only ที่ label ไม่มี relative)
+    → Header ถูกดันหาย/จอขาวครึ่งจอ · `clip` ไม่สร้าง scroll container เลย
+  -->
+  <div class="relative flex h-[100dvh] overflow-clip bg-canvas font-sans text-ink-1">
     <AppSidebar
       :collapsed="shell.isSidebarCollapsed.value"
       :user-name="shell.displayName.value"
@@ -82,7 +88,7 @@ onBeforeUnmount(() => {
       @toggle-collapse="shell.toggleSidebarCollapse"
     />
 
-    <div class="flex min-w-0 flex-1 flex-col overflow-hidden">
+    <div class="flex min-w-0 flex-1 flex-col overflow-clip">
       <AppHeader
         v-if="!route.meta.headerHidden && !route.meta.fullscreen"
         :room-id="shell.authStore.currentRoomId"
@@ -96,9 +102,13 @@ onBeforeUnmount(() => {
       />
 
       <!-- เนื้อหา — scroll เกิดที่นี่ที่เดียว -->
+      <!--
+        🔒 `relative` = containing block ของ absolute ที่หลุดจาก label (sr-only input)
+        ถ้าไม่มี จะไปเกาะ root shell แล้ว focus ทำให้เปลือกนอกเลื่อน
+      -->
       <main
         data-scroll-container
-        class="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-4 pt-4 pb-[calc(var(--app-nav-h)+env(safe-area-inset-bottom,0px)+1rem)] focus:outline-none sm:px-6 lg:px-8 lg:pt-6 lg:pb-8"
+        class="relative flex-1 overflow-y-auto overflow-x-clip overscroll-contain px-4 pt-4 pb-[calc(var(--app-nav-h)+env(safe-area-inset-bottom,0px)+1rem)] focus:outline-none sm:px-6 lg:px-8 lg:pt-6 lg:pb-8"
       >
         <div class="mx-auto w-full" :class="widthClass">
           <!--

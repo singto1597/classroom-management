@@ -33,7 +33,6 @@ import { FinanceService } from '@/services/finance';
 import { useAuthStore } from '@/stores/auth';
 import { useDialog } from '@/composables/useDialog';
 import { downloadBlob, combinedPdfFilename } from '@/utils/download';
-import { guardCheckboxPointerFocus } from '@/utils/focusScroll';
 import {
   dispatchDocumentVoid,
   voidActionLabel,
@@ -217,12 +216,7 @@ const activeDateLabel = computed(() => {
   return `${from ?? 'เริ่มต้น'} – ${to ?? 'วันนี้'}`;
 });
 
-// 🖱️ คลิก checkbox กลางลิสต์แล้วจอกระโดด — เบราว์เซอร์ focus input `sr-only`
-//    แล้วเลื่อนเอง (ดู utils/focusScroll.ts) — คืน scrollTop หลังคลิกเท่านั้น
-let releaseFocusGuard: (() => void) | null = null;
-
 onMounted(async () => {
-  releaseFocusGuard = guardCheckboxPointerFocus();
   void load();
   try {
     const channels: PaymentChannel[] =
@@ -420,7 +414,6 @@ const formatDocAt = (value: string | null): string => {
 };
 
 onBeforeUnmount(() => {
-  releaseFocusGuard?.();
   // กล่อง loading ค้างได้ถ้าออกหน้ากลางการสร้าง PDF
   dialog.close();
 });
@@ -541,7 +534,7 @@ onBeforeUnmount(() => {
         <!-- 📱 มือถือ — การ์ดต่อแถว ไม่ใช้ตารางเลื่อนแนวนอน -->
         <div class="space-y-2.5 lg:hidden">
           <label
-            class="page-card flex min-h-11 cursor-pointer items-center gap-2 p-3 text-sm font-bold text-ink-3"
+            class="page-card relative flex min-h-11 cursor-pointer items-center gap-2 p-3 text-sm font-bold text-ink-3"
             @click.stop
             @mousedown.prevent
           >
@@ -574,7 +567,7 @@ onBeforeUnmount(() => {
             <div class="flex items-start justify-between gap-3">
               <div class="flex min-w-0 items-start gap-2">
                 <label
-                  class="flex cursor-pointer items-center pt-0.5"
+                  class="relative flex cursor-pointer items-center pt-0.5"
                   @click.stop
                   @mousedown.prevent
                 >
@@ -662,7 +655,7 @@ onBeforeUnmount(() => {
                 <tr>
                   <th class="w-10">
                     <label
-                      class="flex cursor-pointer items-center"
+                      class="relative flex cursor-pointer items-center"
                       title="เลือกทั้งหมดในหน้านี้"
                       @click.stop
                       @mousedown.prevent
@@ -708,7 +701,7 @@ onBeforeUnmount(() => {
                 >
                   <td>
                     <label
-                      class="flex cursor-pointer items-center"
+                      class="relative flex cursor-pointer items-center"
                       @click.stop
                       @mousedown.prevent
                     >

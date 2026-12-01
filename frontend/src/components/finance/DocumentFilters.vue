@@ -287,7 +287,7 @@ onBeforeUnmount(() => {
         <label
           v-for="docType in DOC_TYPES"
           :key="docType"
-          class="flex min-h-11 cursor-pointer items-center gap-2 rounded-control border px-2.5 py-2 text-sm font-bold transition-colors"
+          class="relative flex min-h-11 cursor-pointer items-center gap-2 rounded-control border px-2.5 py-2 text-sm font-bold transition-colors"
           :class="
             isTypeSelected(docType)
               ? [typeBadgeClass(docType), 'border-transparent shadow-sm']
