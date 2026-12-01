@@ -66,6 +66,11 @@ _MAX_INVOICE_CHANNELS = 3
 #    (ยอดรวมยังพิมพ์ `amount` ที่พาดหัวเสมอ ⇒ การตัดบรรทัดไม่ทำให้ยอดผิด)
 _MAX_PRINTED_LINE_ITEMS = 20
 
+# 📄 ACK: จำนวนแถวต่อหน้ากระดาษ (ผู้ใช้กำหนด 2026-12-01 — "หน้าแรกอยู่ได้แค่ 20 รายการ")
+#    ⚠️ **แบ่งที่ Python ไม่ใช่ปล่อยให้ Chromium ตัดเอง** — เพราะหัวข้อ/แบรนด์จะไม่ถูก
+#       ยกมาใหม่บนหน้าถัดไป และเลขหน้า ("หน้า k/n") คำนวณจากจำนวนหน้าไม่ได้ถ้ารู้ตอนพิมพ์
+_ACK_ROWS_PER_PAGE = 20
+
 # 🗂️ คอลัมน์ของ INV/ACK ที่ต้องคืนให้ `_shape_receipt` — ครบชุดเดียวกับที่เอกสาร v2 ใช้
 #    (ขาด `layout_version`/`document_meta` = `_shape_receipt` เห็นเป็น layout 1)
 _DOC_COLUMNS = """
@@ -313,6 +318,17 @@ class InvoiceDocumentsMixin:
                 "invoice_receipt_no": e.get("invoice_receipt_no"),
             })
 
+        # 📄 แบ่งหน้า ACK — แถวที่เกิน 20 ไปหน้าถัดไป พร้อมยกหัวข้อและเลขหน้ามาด้วย
+        #    (INV มี entries ว่าง ⇒ ได้หน้าเดียว = ไม่เปลี่ยนพฤติกรรม)
+        ack_pages = [
+            {
+                "entries": entries[i:i + _ACK_ROWS_PER_PAGE],
+                "page_no": i // _ACK_ROWS_PER_PAGE + 1,
+                "start_index": i,
+            }
+            for i in range(0, len(entries), _ACK_ROWS_PER_PAGE)
+        ] or [{"entries": [], "page_no": 1, "start_index": 0}]
+
         ctx.update({
             # 🔴 INV/ACK ไม่ใช่หลักฐานการรับเงิน — template ใช้ค่านี้ตัดถ้อยคำ "ใบเสร็จ"
             "is_receipt": False,
@@ -330,6 +346,11 @@ class InvoiceDocumentsMixin:
             "qr_data_uri": qr_data_uri,
             "ack_entries": entries,
             "entry_count": int(meta.get("entry_count") or len(entries)),
+            # 📄 ACK หลายหน้า: หน้าที่ละ ≤20 แถว · `multipage` สั่ง shell เปลี่ยน
+            #    flex→block เพื่อให้ `break-before: page` ของแต่ละหน้าใช้ได้แน่
+            "ack_pages": ack_pages,
+            "ack_page_count": len(ack_pages),
+            "multipage": len(ack_pages) > 1,
         })
         return ctx
 

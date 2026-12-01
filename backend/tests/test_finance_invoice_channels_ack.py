@@ -529,6 +529,53 @@ async def test_ack_html_words_and_no_qr_or_receipt_wording(client, db_pool, admi
     assert "data:image/svg" not in html, "ACK ห้ามมี QR"
     assert "ช่องทางชำระเงิน" not in html, "ACK ห้ามมีช่องทางชำระเงิน"
     assert html.count("data:font/ttf;base64,") == 2
+    # 📄 ใบเดียว ⇒ ไม่มีเลขหน้า/โหมดหลายหน้า (ผู้ใช้: "ถ้ามันพอใน 1 หน้า ก็ตามนั้น")
+    assert 'class="v2-doc multipage"' not in html
+    assert "หน้า 1 /" not in html
+
+
+# ═══════════════════════════════════════ 11.1 📄 ACK หลายหน้า: ตัดที่ 20 แถว
+async def test_ack_paginates_over_20_entries_with_repeated_header_and_page_no(
+    client, db_pool, admin_headers,
+):
+    """รายชื่อเกิน 20 คน ⇒ ขึ้นหน้าใหม่ ยกหัวข้อ + "หน้า k/n" และเก็บลายเซ็นไว้หน้าสุดท้าย
+
+    🔴 ผู้ใช้กำหนด 2026-12-01: หน้าแรกอยู่ได้ 20 รายการ ที่เหลือไปหน้าถัดไป
+       ห้ามให้ช่องเซ็นไปเบียดอยู่ท้ายตารางหน้าแรก
+    """
+    room_id = admin_headers.room_id
+    for i in range(21):
+        sid = await _make_debtor(
+            db_pool, room_id, student_no=100 + i, first_name=f"นักเรียน{i:02d}",
+        )
+        await _make_bill(db_pool, room_id, sid, amount=10.0)
+
+    res = _issue_ack(client, admin_headers, scope="room", include_invoice=False)
+    assert res.status_code == 200, res.text
+    receipt_no = res.json()["receipt"]["receipt_no"]
+
+    doc = await FinanceService.get_receipt(
+        pool=db_pool, receipt_no=receipt_no, client_source="test",
+        actor_identifier="test", room_id=room_id, user_id=admin_headers.user_id,
+    )
+    ctx = FinanceService._document_context(doc)
+    assert ctx["ack_page_count"] == 2
+    assert ctx["multipage"] is True
+    assert [len(p["entries"]) for p in ctx["ack_pages"]] == [20, 1]
+
+    html = render_receipts_html([ctx])
+    assert 'class="v2-doc multipage"' in html
+    assert html.count('class="ack-page"') == 2
+    # หัวข้อ/เลขที่ถูกยกมาใหม่บนหน้าถัดไป + กำกับเลขหน้า
+    assert html.count("ใบรับทราบยอดค้าง") >= 2
+    # หน้าแรกอยู่ใน info band (แยกเซลล์ "หน้า" / "1 / 2") · หน้าถัดไปอยู่ span ต่อเนื่อง
+    assert ">1 / 2<" in html and "หน้า 2 / 2" in html
+    # ตารางมีครบ 21 แถว (20 + 1) และเลขลำดับต่อเนื่อง
+    assert html.count('class="date-cell"') == 21
+    assert ">21<" in html
+    # ยอดรวม/ลายเซ็น/ท้ายกระดาษ อยู่หน้าสุดท้ายเท่านั้น
+    assert html.count("ยอดค้างรวมทั้งสิ้น") == 1
+    assert html.count("ผู้รับทราบ") == 1
 
 
 # ════════════════════════════════ 12-14. ยอด/รายชื่อ/ไม่แตะเงินของ ACK
