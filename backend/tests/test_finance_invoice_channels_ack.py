@@ -494,6 +494,8 @@ async def test_invoice_v2_html_has_channels_qr_and_no_receiver_signature(
     assert "status-channel" not in html, "INV ไม่ติดป้าย 'ช่องทางหลัก' ในรายการช่องทาง"
     assert "data:image/svg+xml;base64," in html
     assert "ผู้ออกเอกสาร" in html
+    # 🖊️ ช่องเซ็นช่องเดียวต้องชิดขวา (แบบฟอร์มไทย) ไม่ลอยกลางกระดาษ (ผู้ใช้สั่ง 2026-12-01)
+    assert 'class="sig-band sig-right"' in html
     assert "ผู้รับเงิน" not in html, "INV ไม่มีช่องเซ็นผู้รับเงิน"
     assert "ไม่ใช่หลักฐานการชำระเงิน" in html
     assert _MASKED in html
