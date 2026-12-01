@@ -2,7 +2,7 @@
 
 <!-- TOC:START — สร้างด้วย `node scripts/skills-toc.mjs` ห้ามแก้ด้วยมือ -->
 
-**สารบัญ 304 หัวข้อ** — เลื่อนด้วยลิงก์ หรือ `Ctrl+F` ชื่อหัวข้อ
+**สารบัญ 305 หัวข้อ** — เลื่อนด้วยลิงก์ หรือ `Ctrl+F` ชื่อหัวข้อ
 
 - [📝 \[2026-05-16\] Initial Project Audit Findings](#2026-05-16-initial-project-audit-findings)
 - [🛠️ Auth Service - OAuth Linking Validation & Idempotency Patterns](#auth-service---oauth-linking-validation-idempotency-patterns)
@@ -308,6 +308,7 @@
 - [🏷️ `displayName()` เติมคำนำหน้าแล้ว — หน้าจอห้ามต่อ `prefix` ซ้ำ ("นายนาย")](#displayname-เติมคำนำหน้าแล้ว-หน้าจอห้ามต่อ-prefix-ซ้ำ-นายนาย)
 - [🎯 ทะเบียนเอกสาร: backend ตัดสิน `void_target` — frontend ห้ามเดา endpoint จาก `doc_type`](#ทะเบียนเอกสาร-backend-ตัดสิน-voidtarget-frontend-ห้ามเดา-endpoint-จาก-doctype)
 - [💰 ใบแจ้งหนี้รวมยอด/ใบรับทราบ ต้องนับ **ค่าปรับ** ด้วย — predicate ของเอกสารต้องตรงกับยอดที่หน้าจอโชว์](#ใบแจ้งหนี้รวมยอดใบรับทราบ-ต้องนับ-ค่าปรับ-ด้วย-predicate-ของเอกสารต้องตรงกับยอดที่หน้าจอโชว์)
+- [📄 ใบรับทราบยอดค้างเกิน 1 หน้า: แบ่งแถวที่ backend (20/หน้า) ไม่ปล่อยให้ Chromium ตัดเอง](#ใบรับทราบยอดค้างเกิน-1-หน้า-แบ่งแถวที่-backend-20หน้า-ไม่ปล่อยให้-chromium-ตัดเอง)
 
 <!-- TOC:END -->
 
@@ -5207,4 +5208,18 @@
   - "ออกทั้งห้อง" ต้องไม่ข้ามคนที่ค้างเฉพาะค่าปรับ — มีเทสต์บังคับ
 - **Rule:** (1) 🔴 ยอดที่ใบแจ้งหนี้/ACK เรียกเก็บ = ยอดค้างที่หน้าลูกหนี้/บัญชีรายบุคคลโชว์ — predicate ต้องชุดเดียวกัน (2) 🔴 ห้ามกรอง `collection_kind` เฉพาะฝั่งเอกสาร เว้นแต่ UI กรองด้วยชุดเดียวกันและบอกผู้ใช้ (3) 🔴 เปลี่ยนชื่อหัวข้อเอกสารที่ผู้ใช้เห็น ต้องอัปเดตเทสต์ assertions ทุกจุดที่ยึดสตริงนั้น
 - **Tests/Verification:** `backend/tests/test_finance_invoices.py` (ใบรวมนับค่าปรับ + ยอดเท่าหน้าลูกหนี้, ออกทั้งห้องได้ถึงคนที่ค้างเฉพาะค่าปรับ), `test_finance_receipts.py` (หัวข้อ "N รายการ"), `test_finance_acknowledgements.py`
+- **Date Added:** 2026-12-01
+
+### 📄 ใบรับทราบยอดค้างเกิน 1 หน้า: แบ่งแถวที่ backend (20/หน้า) ไม่ปล่อยให้ Chromium ตัดเอง
+- **Context/Problem:** ผู้ใช้รายงาน 2026-12-01 ว่า ACK ที่มีรายชื่อเยอะจะล้นไปหน้าถัดไปโดย **ไม่มีหัวข้อไม่มีเลขหน้า** และช่องเซ็นไปเบียดอยู่ท้ายตารางหน้าแรก (ผู้ใช้ต้องการ: "หน้าแรก 20 รายการ ที่เหลือขึ้นหน้าใหม่ ยก Header + กำกับเลขหน้า")
+- **Root Cause:** shell v2 เป็น `.doc` เดียวแบบ flex (`min-height:271mm`) — Chromium แตกหน้าได้เองเฉพาะ `thead` ของตาราง แต่ **หัวเรื่อง/แบรนด์/เลขหน้าไม่ถูกยกมา** และจำนวนหน้าไม่รู้ล่วงหน้าจึงเขียน "หน้า k/n" ไม่ได้ · ยังมีกับดัก padding: `.doc` มี `padding: 13mm…` ซึ่งมีผลเฉพาะหน้าแรก ⇒ หน้าถัดไปจะชิดขอบบนกระดาษ
+- **Correct Pattern/Solution:**
+  - `_ACK_ROWS_PER_PAGE = 20` ใน `invoice_documents.py` → `_document_context_invoice_v2` สร้าง `ack_pages` (slices + `page_no` + `start_index`) และ `multipage`
+  - `_acknowledgement_body_v2.html` วนหน้า: หน้าแรกมี doc_header + info band (มีแถว "หน้า 1/n"); หน้าถัดไปเรียก `doc_header` ซ้ำ + `.ack-cont-meta` ("เลขที่ …" / "หน้า k/n") แล้วตารางไหลต่อ (เลขลำดับใช้ `start_index + loop.index`)
+  - ยอดรวม/หมายเหตุ/ลายเซ็น/ท้ายกระดาษ อยู่ใน `{% if loop.last %}` เท่านั้น
+  - shell: `.v2-doc.multipage { display: block }` + `.v2-doc.multipage .doc-content { display:block }` (ปิด flex ตอนแบ่งหน้า) และ `.ack-page + .ack-page { break-before: page; padding-top: 13mm }` เติมขอบบนหน้าที่ 2..N
+  - `break-inside: avoid` ให้ `.sig-band`, `.bill-grand-band`, `.lower-band`, `.ack-cont-meta`
+  - เทมเพลตมี fallback: ถ้า context ไม่มี `ack_pages` ใช้ `ack_entries` เป็นหน้าเดียว (กันเทมเพลตทดสอบ/เอกสารเก่าพัง)
+- **Rule:** (1) 🔴 เอกสารที่รายการไม่จำกัดต้องแบ่งหน้าที่ backend/context ไม่ใช่พึ่ง browser — ไม่งั้นหัวข้อ/เลขหน้าหาย (2) 🔴 `padding` ของ `.doc` มีผลเฉพาะหน้าแรก ⇒ หน้าที่ 2+ ต้องเติม `padding-top` เอง (3) 🔴 ช่องเซ็น/ยอดรวมอยู่หน้าสุดท้ายเสมอ (4) 🔴 ตรวจ PDF จริงกับ Gotenberg (A4) ก่อนส่ง — HTML ที่ถูก ≠ กระดาษที่ถูก
+- **Tests/Verification:** `test_finance_invoice_channels_ack.py` (ACK 21 คน → `ack_page_count=2`, 20+1 แถว, มี "หน้า 2 / 2", ลายเซ็น/ยอดรวมครั้งเดียว, ใบเดียวไม่มีเลขหน้า), `test_finance_pdf_a4_shell.py`; เรนเดอร์จริงด้วย Gotenberg 8.40 → `pdfinfo` = 2 หน้า A4 และตรวจ PNG ด้วยตา
 - **Date Added:** 2026-12-01

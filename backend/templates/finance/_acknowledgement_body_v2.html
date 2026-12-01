@@ -4,75 +4,103 @@
    🔴 คำที่ **ห้ามมี** ในไฟล์นี้และใน HTML ที่ออก: "ผู้รับเงิน" · "ใบเสร็จรับเงิน" ·
       "ช่องทางชำระเงิน" · QR/data URI — เทสต์ grep ทั้ง HTML
    🔴 ยอดรวมท้ายตารางพิมพ์ `d.amount` ที่บันทึกไว้ ไม่ใช่ผลบวกของบรรทัดที่แสดง
+
+   📄 หลายหน้า (ผู้ใช้กำหนด 2026-12-01): แถวถูกแบ่งที่ backend หน้าละ ≤20 แถว
+      (ดู `_ACK_ROWS_PER_PAGE`) ⇒ หน้าถัดไป **ยกหัวข้อ + เลขหน้า** มาด้วยเสมอ
+      และตารางที่เหลือไหลต่อจากหน้าที่แล้ว · ลายเซ็น/ยอดรวมอยู่หน้าสุดท้ายเท่านั้น
    ══════════════════════════════════════════════════════════════════════════════ #}
-{{ m.doc_header(d.doc_title or 'ใบรับทราบยอดค้าง', 'Outstanding Balance Acknowledgement', d.room_name, d.room_code, compact=true, size=46) }}
+{% set pages = d.ack_pages or [{'entries': d.ack_entries or [], 'page_no': 1, 'start_index': 0}] %}
+{% set page_count = d.ack_page_count or 1 %}
 
-<div class="info-band">
-  <div class="info-col-left">
-    <table class="kv-table">
-      <tr><td class="k">ผู้ออกเอกสาร</td><td class="v">{{ d.issuer_name or '-' }}</td></tr>
-      <tr><td class="k">จำนวนรายการ</td><td class="v">{{ d.entry_count }} คน</td></tr>
-    </table>
-    <div class="pay-sub-detail">
-      เอกสารนี้เป็นการรับทราบยอดค้างเท่านั้น ไม่ใช่หลักฐานการชำระเงิน
+{% for pg in pages %}
+<div class="ack-page">
+  {%- if loop.first %}
+  {{ m.doc_header(d.doc_title or 'ใบรับทราบยอดค้าง', 'Outstanding Balance Acknowledgement', d.room_name, d.room_code, compact=true, size=46) }}
+
+  <div class="info-band">
+    <div class="info-col-left">
+      <table class="kv-table">
+        <tr><td class="k">ผู้ออกเอกสาร</td><td class="v">{{ d.issuer_name or '-' }}</td></tr>
+        <tr><td class="k">จำนวนรายการ</td><td class="v">{{ d.entry_count }} คน</td></tr>
+        {% if page_count > 1 %}
+        <tr><td class="k">หน้า</td><td class="v">{{ pg.page_no }} / {{ page_count }}</td></tr>
+        {% endif %}
+      </table>
+      <div class="pay-sub-detail">
+        เอกสารนี้เป็นการรับทราบยอดค้างเท่านั้น ไม่ใช่หลักฐานการชำระเงิน
+      </div>
+    </div>
+    <div class="info-col-right">
+      {{ m.ref_block('เลขที่', d.receipt_no, 'วันที่', d.document_date_only_text, d.document_time_text) }}
     </div>
   </div>
-  <div class="info-col-right">
-    {{ m.ref_block('เลขที่', d.receipt_no, 'วันที่', d.document_date_only_text, d.document_time_text) }}
-  </div>
-</div>
+  {%- else %}
+  {# 📄 หน้าต่อเนื่อง: ยกหัวกระดาษ/หัวข้อมาใหม่ + กำกับเลขหน้า #}
+  {{ m.doc_header(d.doc_title or 'ใบรับทราบยอดค้าง', 'Outstanding Balance Acknowledgement', d.room_name, d.room_code, compact=true, size=46) }}
 
-<div class="bill-frame">
-  <div class="bill-table-wrap auto-canvas">
-    <table class="ack-items">
-      <thead>
-        <tr>
-          <th style="width: 30px;" class="center">#</th>
-          <th style="width: 78px;">เลขที่นักเรียน</th>
-          <th>ชื่อนักเรียน</th>
-          <th style="width: 92px;" class="num">ยอดค้าง (บาท)</th>
-          <th style="width: 118px;">ใบแจ้งหนี้</th>
-          <th style="width: 110px;">ลายมือชื่อ</th>
-          <th style="width: 86px;">วันที่</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for it in d.ack_entries %}
-        <tr>
-          <td class="center">{{ loop.index }}</td>
-          <td>{{ it.student_no if it.student_no is not none else '—' }}</td>
-          <td>{{ it.student_name or '-' }}</td>
-          <td class="num">{{ m.money(it.outstanding_amount) }}</td>
-          <td class="cell-muted">{{ it.invoice_receipt_no or '—' }}</td>
-          <td></td>
-          <td class="date-cell">……… / ……… / ………</td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
+  <div class="ack-cont-meta">
+    <span>เลขที่ {{ d.receipt_no }}</span>
+    <span class="ack-page-no">หน้า {{ pg.page_no }} / {{ page_count }}</span>
+  </div>
+  {%- endif %}
+
+  <div class="bill-frame">
+    <div class="bill-table-wrap auto-canvas">
+      <table class="ack-items">
+        <thead>
+          <tr>
+            <th style="width: 30px;" class="center">#</th>
+            <th style="width: 78px;">เลขที่นักเรียน</th>
+            <th>ชื่อนักเรียน</th>
+            <th style="width: 92px;" class="num">ยอดค้าง (บาท)</th>
+            <th style="width: 118px;">ใบแจ้งหนี้</th>
+            <th style="width: 110px;">ลายมือชื่อ</th>
+            <th style="width: 86px;">วันที่</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for it in pg.entries %}
+          <tr>
+            <td class="center">{{ pg.start_index + loop.index }}</td>
+            <td>{{ it.student_no if it.student_no is not none else '—' }}</td>
+            <td>{{ it.student_name or '-' }}</td>
+            <td class="num">{{ m.money(it.outstanding_amount) }}</td>
+            <td class="cell-muted">{{ it.invoice_receipt_no or '—' }}</td>
+            <td></td>
+            <td class="date-cell">……… / ……… / ………</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {%- if loop.last %}
+    <div class="bill-grand-band">
+      <div class="grand-label">ยอดค้างรวมทั้งสิ้น</div>
+      <div class="grand-right">
+        <div class="grand-amount">{{ m.money(d.amount) }} ฿</div>
+        <div class="grand-words">({{ d.amount_text }})</div>
+      </div>
+    </div>
+    {%- endif %}
   </div>
 
-  <div class="bill-grand-band">
-    <div class="grand-label">ยอดค้างรวมทั้งสิ้น</div>
-    <div class="grand-right">
-      <div class="grand-amount">{{ m.money(d.amount) }} ฿</div>
-      <div class="grand-words">({{ d.amount_text }})</div>
+  {%- if loop.last %}
+  {% if d.note %}
+  <div class="lower-band">
+    <div class="lower-col-note">
+      <div class="lower-heading">หมายเหตุ</div>
+      <p class="lower-note-text">{{ d.note }}</p>
     </div>
   </div>
-</div>
+  {% endif %}
 
-{% if d.note %}
-<div class="lower-band">
-  <div class="lower-col-note">
-    <div class="lower-heading">หมายเหตุ</div>
-    <p class="lower-note-text">{{ d.note }}</p>
+  <div class="sig-band">
+    {{ m.sig_block('ผู้รับทราบ', '', date_text='วันที่') }}
+    {{ m.sig_block('ผู้แจ้ง', d.issuer_name, date_text='วันที่') }}
   </div>
-</div>
-{% endif %}
 
-<div class="sig-band">
-  {{ m.sig_block('ผู้รับทราบ', '', date_text='วันที่') }}
-  {{ m.sig_block('ผู้แจ้ง', d.issuer_name, date_text='วันที่') }}
+  {{ m.doc_foot('เหรัญญิก / ผู้แจ้ง', d.receipt_no) }}
+  {%- endif %}
 </div>
-
-{{ m.doc_foot('เหรัญญิก / ผู้แจ้ง', d.receipt_no) }}
+{% endfor %}
