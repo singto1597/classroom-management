@@ -334,7 +334,7 @@ onMounted(() => {
           </div>
 
           <div class="rounded-control border border-line bg-canvas p-4">
-            <label class="flex cursor-pointer items-start gap-3 border-b border-line pb-3 sm:pb-4">
+            <label class="relative flex cursor-pointer items-start gap-3 border-b border-line pb-3 sm:pb-4">
               <input v-model="form.is_admin" type="checkbox" class="peer sr-only" />
               <span
                 class="relative mt-0.5 h-7 w-12 shrink-0 rounded-full bg-line transition-colors after:absolute after:left-[2px] after:top-[2px] after:h-6 after:w-6 after:rounded-full after:bg-surface after:transition-all after:content-[''] peer-checked:bg-brand-700 peer-checked:after:translate-x-5"

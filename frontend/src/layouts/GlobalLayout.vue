@@ -43,7 +43,8 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="relative flex h-[100dvh] flex-col overflow-hidden bg-canvas font-sans text-ink-1">
+  <!-- 🔒 overflow-clip = ไม่เป็น scroll container (ดู MainLayout.vue) -->
+  <div class="relative flex h-[100dvh] flex-col overflow-clip bg-canvas font-sans text-ink-1">
     <!-- ── Header: โลโก้ + ชื่อหน้า (ไม่มี avatar/dropdown) ─────────────── -->
     <header
       class="shrink-0 border-b border-line bg-surface"
@@ -88,7 +89,7 @@ onMounted(async () => {
     <!-- ── Main: ที่เลื่อนได้เพียงจุดเดียว ─────────────────────────────── -->
     <main
       data-scroll-container
-      class="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-4 py-5 sm:px-6 sm:py-8"
+      class="relative flex-1 overflow-y-auto overflow-x-clip overscroll-contain px-4 py-5 sm:px-6 sm:py-8"
     >
       <div class="mx-auto w-full" :class="widthClass">
         <RouterView v-slot="{ Component, route: r }">
