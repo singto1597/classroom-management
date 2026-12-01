@@ -2,7 +2,7 @@
 
 <!-- TOC:START — สร้างด้วย `node scripts/skills-toc.mjs` ห้ามแก้ด้วยมือ -->
 
-**สารบัญ 303 หัวข้อ** — เลื่อนด้วยลิงก์ หรือ `Ctrl+F` ชื่อหัวข้อ
+**สารบัญ 304 หัวข้อ** — เลื่อนด้วยลิงก์ หรือ `Ctrl+F` ชื่อหัวข้อ
 
 - [📝 \[2026-05-16\] Initial Project Audit Findings](#2026-05-16-initial-project-audit-findings)
 - [🛠️ Auth Service - OAuth Linking Validation & Idempotency Patterns](#auth-service---oauth-linking-validation-idempotency-patterns)
@@ -307,6 +307,7 @@
 - [🧭 `scrollBehavior` ของ vue-router ไม่ช่วยเมื่อตัวเลื่อนคือ `<main>` — หน้าขาวหลังเปิดเอกสารจากลิสต์ยาว](#scrollbehavior-ของ-vue-router-ไม่ช่วยเมื่อตัวเลื่อนคือ-หน้าขาวหลังเปิดเอกสารจากลิสต์ยาว)
 - [🏷️ `displayName()` เติมคำนำหน้าแล้ว — หน้าจอห้ามต่อ `prefix` ซ้ำ ("นายนาย")](#displayname-เติมคำนำหน้าแล้ว-หน้าจอห้ามต่อ-prefix-ซ้ำ-นายนาย)
 - [🎯 ทะเบียนเอกสาร: backend ตัดสิน `void_target` — frontend ห้ามเดา endpoint จาก `doc_type`](#ทะเบียนเอกสาร-backend-ตัดสิน-voidtarget-frontend-ห้ามเดา-endpoint-จาก-doctype)
+- [💰 ใบแจ้งหนี้รวมยอด/ใบรับทราบ ต้องนับ **ค่าปรับ** ด้วย — predicate ของเอกสารต้องตรงกับยอดที่หน้าจอโชว์](#ใบแจ้งหนี้รวมยอดใบรับทราบ-ต้องนับ-ค่าปรับ-ด้วย-predicate-ของเอกสารต้องตรงกับยอดที่หน้าจอโชว์)
 
 <!-- TOC:END -->
 
@@ -4911,7 +4912,7 @@
 - **Correct Pattern/Solution:**
   - `line_items: Optional[List[Union[ReceiptInvoiceLineItem, ReceiptLineItem]]]` — ตัวแรก `model_config = ConfigDict(extra="forbid")` มี 3 คีย์เดิม วาง **ซ้าย** (แคบก่อนกว้าง): dict ใบแจ้งหนี้จับตัวแรกและ serialize 3 คีย์; dict v2 มีคีย์เกิน ⇒ fail ⇒ ตกไปตัวที่สองและได้ฟิลด์ครบเหมือนเดิม ห้ามแก้เทสต์เดิมเพื่อตามโมเดล
   - ทะเบียนเดิม: `AND (R.layout_version = 1 OR R.doc_type = 'invoice')` — INV ต้องเห็นเพราะเป็นทางเดียวที่ผู้ใช้ตามหาใบที่เพิ่งออก; REC/DEP v2 ยังซ่อน (P2.2 test ยึด) จน P5.1/P5.2 registry ใหม่มาแทน
-  - `_document_context_invoice_v2` ต้อง re-hydrate คีย์ legacy ที่ `_document_context_v2` ตั้งเป็น `None` เสมอ — เคสจริง: `collection_title` ("ยอดค้างชำระรวม N โครงการ") ถูกสร้างใน `_shape_receipt_detail` แต่ context v2 ล้างทิ้ง ⇒ ใบหายหัวข้อ
+  - `_document_context_invoice_v2` ต้อง re-hydrate คีย์ legacy ที่ `_document_context_v2` ตั้งเป็น `None` เสมอ — เคสจริง: `collection_title` ("ยอดค้างชำระรวม N รายการ") ถูกสร้างใน `_shape_receipt_detail` แต่ context v2 ล้างทิ้ง ⇒ ใบหายหัวข้อ
   - ถ้อยคำ INV ยึด A4: `<td class="k">เรียกเก็บจาก</td>` + ท้ายใบ "ต้นฉบับ — สำหรับผู้รับแจ้งเก็บไว้ตรวจสอบยอด"; **ห้าม** ใส่ "ผู้รับเงิน" (คนละคำกับ "ผู้รับแจ้ง") และไม่เพิ่มช่องเซ็นผู้รับ
 - **Rule:** (1) 🔴 เพิ่มฟิลด์ optional ให้โมเดลที่รับหลายรูปข้อมูล = ต้องแยก subtype ด้วย `extra="forbid"` แล้ว Union เรียงแคบ→กว้าง (2) 🔴 เปลี่ยน layout ของเอกสารชนิดใด ต้องทบทวนตัวกรองทะเบียนของชนิดนั้นทันที — "ซ่อน v2" ไม่ใช่กฎถาวร (3) 🔴 context v2 ต้องตั้งคีย์ legacy ครบ **ด้วยค่าจริง** ไม่ใช่ `None` เมื่อแถวยังมีค่านั้น (4) 🔴 ป้ายบนกระดาษลอกจากมาตรฐาน A4 คำต่อคำ; "ผู้รับแจ้ง" ≠ "ผู้รับเงิน"
 - **Tests/Verification:** `backend/tests/test_finance_invoice_channels_ack.py` (snapshot ≤3/primary first, mask, QR fixed/open, 400 ไม่เผาเลข, ACK total/entries/ไม่ขยับเงิน/idempotent/all-or-nothing), `test_finance_invoices.py` (line item 3 คีย์), `test_finance_receipts.py` (ทะเบียนเห็น INV, ถ้อยคำ INV), `test_finance_receipt_v2_template.py`
@@ -5195,3 +5196,15 @@
 - **Rule:** (1) 🔴 endpoint void เลือกจาก `void_target.method` เท่านั้น (2) 🔴 409/400 (บิลถูกอ้าง/กระเป๋าไม่พอ/RPT ไม่ใช่ฉบับล่าสุด) ต้องแสดงใน modal โดยไม่ปิด (3) 🔴 legacy revert ไม่รับ reason
 - **Tests/Verification:** `backend/tests/test_finance_document_void_target.py`, `test_finance_document_registry.py::test_registry_void_target_per_doc_type`, `frontend/src/utils/__tests__/documentVoid.spec.ts`, `frontend/src/components/finance/__tests__/VoidReasonModal.spec.ts`
 - **Date Added:** 2026-11-27
+
+### 💰 ใบแจ้งหนี้รวมยอด/ใบรับทราบ ต้องนับ **ค่าปรับ** ด้วย — predicate ของเอกสารต้องตรงกับยอดที่หน้าจอโชว์
+- **Context/Problem:** 2026-12-01 ผู้ใช้เปิดค่าปรับล่าช้า (ระบบออก 6 ใบ) แล้วออกใบแจ้งหนี้รวมต่อคน — ยอดบนใบ **ไม่รวมค่าปรับ** ขณะที่กล่องยืนยันก่อนออก (คำนวณจาก `outstanding_total` ของบัญชีรายบุคคล) รวมค่าปรับ ⇒ ตัวเลขสองที่ไม่ตรงกัน และผู้ปกครองเห็นยอดคนละชุด
+- **Root Cause:** `_load_student_outstanding` / `_list_room_debtors` กรอง `FC.collection_kind = 'project'` (ออกแบบไว้ตั้งแต่ P6.1 เพราะค่าปรับมี INV- รายใบ) แต่ยอดค้างที่ผู้ใช้เห็น (`get_all_debtors`, บัญชีรายบุคคล, MyDebts, รายงานอายุหนี้) **ไม่กรอง kind** ⇒ "predicate drift" ที่เทสต์ P6.1 เคยเขียนเตือนไว้เอง (ยอดบนใบต้องเท่ากับหน้าลูกหนี้)
+- **Correct Pattern/Solution:**
+  - เอา `collection_kind = 'project'` ออกจากทั้งสอง query — ใบแจ้งหนี้รวมและ ACK (`_collect_ack_entries`) จึงนับทุกบิลอัตโนมัติ
+  - ค่าปรับยังมี INV- รายใบของตัวเอง (`_issue_fine_invoice`) — ใบรวมคือ **ภาพยอดค้างทั้งหมด ณ วันออก** เอกสารสองชุดใช้คู่กันได้
+  - `_AGGREGATE_TITLE_TEMPLATE` เปลี่ยน "ยอดค้างชำระรวม N โครงการ" → "**N รายการ**" (บรรทัดอาจเป็นค่าปรับ ไม่ใช่โครงการ)
+  - "ออกทั้งห้อง" ต้องไม่ข้ามคนที่ค้างเฉพาะค่าปรับ — มีเทสต์บังคับ
+- **Rule:** (1) 🔴 ยอดที่ใบแจ้งหนี้/ACK เรียกเก็บ = ยอดค้างที่หน้าลูกหนี้/บัญชีรายบุคคลโชว์ — predicate ต้องชุดเดียวกัน (2) 🔴 ห้ามกรอง `collection_kind` เฉพาะฝั่งเอกสาร เว้นแต่ UI กรองด้วยชุดเดียวกันและบอกผู้ใช้ (3) 🔴 เปลี่ยนชื่อหัวข้อเอกสารที่ผู้ใช้เห็น ต้องอัปเดตเทสต์ assertions ทุกจุดที่ยึดสตริงนั้น
+- **Tests/Verification:** `backend/tests/test_finance_invoices.py` (ใบรวมนับค่าปรับ + ยอดเท่าหน้าลูกหนี้, ออกทั้งห้องได้ถึงคนที่ค้างเฉพาะค่าปรับ), `test_finance_receipts.py` (หัวข้อ "N รายการ"), `test_finance_acknowledgements.py`
+- **Date Added:** 2026-12-01

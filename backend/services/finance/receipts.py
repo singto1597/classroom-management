@@ -47,7 +47,7 @@ from core.rbac import require_permission, require_member
 from .base import _lock_payments_in_order, _lock_room_money, service_logger
 from .baht_text import baht_text
 from .constants import (
-    BATCH_SOURCE_AUTO, BATCH_SOURCE_ROOM, COLLECTION_KIND_PROJECT,
+    BATCH_SOURCE_AUTO, BATCH_SOURCE_ROOM,
     BUDDHIST_ERA_OFFSET, DOC_STATUS_ACTIVE, DOC_STATUS_VOIDED,
     DOC_TYPE_ACKNOWLEDGEMENT, DOC_TYPE_DEPOSIT,
     DOC_TYPE_INCOME, DOC_TYPE_INVOICE, DOC_TYPE_LABELS, DOC_TYPE_PREFIXES,
@@ -82,9 +82,9 @@ _DOC_DATE = "COALESCE(R.event_at, R.issued_at)"
 #    ⇒ ถ้าปล่อยไว้จะอ่านเหมือน "สองเส้นทางนี้ยังรับ invoice อยู่" ทั้งที่ไม่รับแล้ว
 #    (กับดักชนิดเดียวกับ index ที่ predicate ไม่ตรงกับความเชื่อของคนอ่าน)
 
-# 📋 ใบแจ้งหนี้ "รวมยอดต่อคน" — 1 ใบต่อ 1 นักเรียน (ยอดค้างรวมทุกโครงการ) ไม่ใช่ 1 ใบต่อ 1 บิล
+# 📋 ใบแจ้งหนี้ "รวมยอดต่อคน" — 1 ใบต่อ 1 นักเรียน (ยอดค้างรวมทุกบิล: โครงการ + ค่าปรับ)
 #    ⇒ ใบพวกนี้มี `collection_id = NULL` จึงไม่มีชื่อแคมเปญให้แสดง ต้องสร้างชื่อจาก snapshot
-_AGGREGATE_TITLE_TEMPLATE = "ยอดค้างชำระรวม {count} โครงการ"
+_AGGREGATE_TITLE_TEMPLATE = "ยอดค้างชำระรวม {count} รายการ"
 
 # 🖨️ จำนวนบรรทัดสูงสุดในตารางรายการ — กันใบที่ค้าง 30 โครงการล้นไปหน้า 2
 #    สัญญาของ PDF รวมคือ "หน้าละคน" ⇒ ใบที่ล้นหน้าทำให้สัญญานั้นเป็นเท็จ
@@ -446,13 +446,14 @@ class ReceiptsMixin:
         """บิลที่ยังค้างของนักเรียน 1 คน — **ทีละแถวต่อบิล** พร้อมยอดที่ต้องใช้คำนวณ
 
         🔴 predicate ต้อง **เหมือน `CollectionsMixin.get_all_debtors` เป๊ะ** — ใช้
-           `OPEN_BILL_PREDICATE` ตัวกลาง (ไม่กรอง `FC.status`) + กรองของโปรเจกต์เท่านั้น
+           `OPEN_BILL_PREDICATE` ตัวกลาง (ไม่กรอง `FC.status`, **ไม่กรอง `collection_kind`**)
            หน้าลูกหนี้โชว์ยอดด้วย predicate ชุดนี้ ⇒ ถ้าที่นี่กรองต่างออกไป ใบแจ้งหนี้
            จะมียอดไม่เท่ากับตัวเลขที่ครูเพิ่งเห็นบนจอ แล้วครูเถียงกับผู้ปกครองไม่ได้
            (มีเทสต์บังคับความเท่ากันนี้ตรง ๆ — ดู `test_finance_invoices.py`)
 
-        🚫 `collection_kind = 'project'` — ใบแจ้งหนี้ **รวมยอด** เป็นของโปรเจกต์เท่านั้น
-           ค่าปรับมีใบ INV- รายบิลของตัวเอง (ดู `_issue_fine_invoice`)
+        💰 **รวมบิลค่าปรับ** (ผู้ใช้ตัดสิน 2026-12-01) — ค่าปรับมี INV- รายบิลของตัวเอง
+           อยู่แล้ว (ดู `_issue_fine_invoice`) แต่ใบแจ้งหนี้รวมคือ **ภาพยอดค้างทั้งหมด**
+           ที่ผู้ปกครองเห็นบนจอ ⇒ ต้องตรงกัน เอกสารค่าปรับรายใบยังใช้คู่กันได้ตามเดิม
 
         🎯 ไม่มี `HAVING` ⇒ นักเรียนที่ไม่ค้างเลยได้ **0 แถว** (ไม่ใช่แถวที่ยอด 0)
            ⇒ ผู้เรียกแยก "ไม่มีอะไรให้แจ้งหนี้" ออกจาก "ยอด 0" ได้ตรง ๆ
@@ -464,6 +465,7 @@ class ReceiptsMixin:
         """
         return await conn.fetch(f"""
             SELECT SP.id AS payment_id, FC.id AS collection_id, FC.title,
+                   FC.collection_kind,
                    FC.amount AS bill_amount, COALESCE(SP.paid_amount, 0) AS paid_amount,
                    (FC.amount - COALESCE(SP.paid_amount, 0)
                              - COALESCE(SP.written_off_amount, 0)) AS outstanding,
@@ -475,9 +477,8 @@ class ReceiptsMixin:
             JOIN fee_collections FC ON SP.collection_id = FC.id
             WHERE S.id = $1 AND S.room_id = $2
               AND {cls._open_bill_predicate()}
-              AND FC.collection_kind = $3
             ORDER BY FC.due_date ASC, FC.id ASC
-        """, student_id, room_id, COLLECTION_KIND_PROJECT)
+        """, student_id, room_id)
 
     @classmethod
     async def _list_room_debtors(cls, conn: asyncpg.Connection, room_id: int) -> List:
@@ -486,7 +487,8 @@ class ReceiptsMixin:
         🎯 ยอดรวมต่อคนคำนวณใน SQL ที่นี่ (ไม่ดึงบิลทุกแถวมากองใน Python) เพราะเส้นทาง
            "ออกทั้งห้อง" ต้องการแค่ยอดต่อคนเพื่อตัดสินว่าใครออกได้/ใครถูกข้าม
            ส่วนรายละเอียดรายบรรทัดถูกอ่านอีกครั้งต่อคนใน `_issue_invoice_aggregate`
-           ⇒ predicate ยังเป็นชุดเดียวกับ `get_all_debtors` ตามกฎด้านบน
+           ⇒ predicate ยังเป็นชุดเดียวกับ `get_all_debtors` ตามกฎด้านบน (รวมค่าปรับ —
+           คนที่ค้างแต่ค่าปรับต้องได้ใบแจ้งหนี้ด้วย ไม่ใช่ถูกข้าม)
         """
         return await conn.fetch(f"""
             SELECT S.id AS student_id, S.student_no,
@@ -498,10 +500,9 @@ class ReceiptsMixin:
             JOIN student_payments SP ON S.id = SP.student_id
             JOIN fee_collections FC ON SP.collection_id = FC.id
             WHERE S.room_id = $1 AND {cls._open_bill_predicate()}
-              AND FC.collection_kind = $2
             GROUP BY S.id, S.student_no, U.prefix, U.first_name, U.last_name, U.first_name_en
             ORDER BY S.student_no ASC
-        """, room_id, COLLECTION_KIND_PROJECT)
+        """, room_id)
 
     @staticmethod
     def _debtor_display_name(row) -> str:
@@ -777,7 +778,7 @@ class ReceiptsMixin:
         cls, conn: asyncpg.Connection, target_room_id: int, student_id: int,
         user_id: int, user_name: str, note: Optional[str], issued_at_db: datetime,
     ):
-        """ออกใบแจ้งหนี้ **1 ใบต่อ 1 นักเรียน** = ยอดค้างรวมทุกโครงการ — caller เป็นเจ้าของ transaction
+        """ออกใบแจ้งหนี้ **1 ใบต่อ 1 นักเรียน** = ยอดค้างรวมทุกบิล (โครงการ + ค่าปรับ) — caller เป็นเจ้าของ transaction
 
         คืน **แถวดิบ** จาก INSERT (caller เป็นคน `_shape_receipt` + เก็บเข้ารายการ)
 
