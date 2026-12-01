@@ -103,6 +103,23 @@ def test_normalize_national_id_and_ewallet():
     )
 
 
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "\u200b001234567890123",  # ZWSP ติดมากับ copy/paste (เคสจริง 2026-12-01)
+        "\ufeff001234567890123",  # BOM
+        "001234567890123\u00ad",  # soft hyphen
+        "0012\u200b345\u200e678\u200f90123",  # ซ่อนหลายจุด
+        "\u0e50\u0e50\u0e51\u0e52\u0e53\u0e54\u0e55\u0e56\u0e57\u0e58\u0e59\u0e50\u0e51\u0e52\u0e53",  # เลขไทย 001234567890123
+        "\uff10\uff10\uff11\uff12\uff13\uff14\uff15\uff16\uff17\uff18\uff19\uff10\uff11\uff12\uff13",  # fullwidth
+        "0012-345-678-901-23",
+    ],
+)
+def test_normalize_ewallet_with_invisible_or_localized_digits(raw):
+    """e-wallet 15 หลักต้องผ่านแม้มีอักขระล่องหน/เลขคนละชุดปนมา"""
+    assert normalize_promptpay_id(raw) == "001234567890123"
+
+
 @pytest.mark.parametrize("raw", ["", "12", "12345", "08123abc78", "0" * 12])
 def test_normalize_rejects_short_or_alpha(raw):
     with pytest.raises(QrError) as exc:

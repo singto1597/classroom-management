@@ -27,6 +27,7 @@
 """
 import io
 import re
+import unicodedata
 from decimal import Decimal, InvalidOperation
 
 import segno
@@ -41,6 +42,21 @@ VALID_QR_MODES = ("open", "fixed")
 
 _SEPARATORS = re.compile(r"[\s\-]")
 _DIGITS_ONLY = re.compile(r"[0-9]+")
+
+# 🔢 ๐–๙ (ไทย) และ ０–９ (fullwidth) → 0–9 — ผู้ใช้ที่พิมพ์ด้วยคีย์บอร์ดไทย/ญี่ปุ่น
+_DIGIT_TRANSLATION = str.maketrans(
+    {chr(0x0E50 + i): str(i) for i in range(10)}
+    | {chr(0xFF10 + i): str(i) for i in range(10)}
+)
+
+
+def _strip_invisible(text: str) -> str:
+    """ลบอักขระล่องหนที่ติดมากับ copy/paste — ZWSP, BOM, soft hyphen, RLM/LRM ฯลฯ
+
+    ⚠️ `str.strip()` ไม่แตะ U+200B เพราะไม่ใช่ whitespace ⇒ ต้องกรองด้วย Unicode
+    category `Cf` (format) ไม่งั้นเลข 15 หลักที่ดูปกติจะถูกตีกลับว่า "ไม่ใช่ตัวเลข"
+    """
+    return "".join(ch for ch in text if unicodedata.category(ch) != "Cf")
 
 
 class QrError(ValueError):
@@ -62,7 +78,9 @@ def normalize_promptpay_id(raw: str) -> str:
 
     ⚠️ ผลลัพธ์คือค่าที่ **ใช้สร้าง QR** ⇒ DB เก็บค่านี้ และ API ต้อง mask ก่อนคืนเสมอ
     """
-    cleaned = _SEPARATORS.sub("", raw or "")
+    cleaned = _strip_invisible(_SEPARATORS.sub("", raw or "")).translate(
+        _DIGIT_TRANSLATION
+    )
     if not cleaned or not _DIGITS_ONLY.fullmatch(cleaned):
         raise QrError(
             "INVALID_PROMPTPAY_ID",
