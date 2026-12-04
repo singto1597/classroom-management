@@ -59,21 +59,15 @@
 - การ Rollback ฉุกเฉินใช้วิธีรัน `./oh_shit.sh`
 - Cloudflare อยู่โหมด **Flexible SSL — ฟังแค่พอร์ต 80** ห้ามสลับเป็น Full (Strict) ก่อนมี 443
 
-## 6. 🧠 ระบบความจำ KNOWLEDGE RETENTION (The `skills.md` System) [MANDATORY]
-เพื่อให้ระบบเรียนรู้อย่างต่อเนื่องและป้องกันการทำผิดซ้ำ บังคับให้จัดการไฟล์ `docs/skills.md` (ไฟล์เดียว ไม่ใช่ `skill.md`) ดังนี้:
-- **1. Check First:** ก่อนเริ่มคิดวิธีแก้บั๊ก หรือเขียนฟีเจอร์ใหม่ ต้องอ่าน `docs/skills.md` ก่อนเสมอว่ามี Pattern หรือข้อจำกัดที่เคยบันทึกไว้แล้วหรือไม่ (สารบัญอยู่บนสุดของไฟล์)
-- **2. Document the Skill:** เมื่อแก้บั๊กสำคัญสำเร็จ, วางสถาปัตยกรรมใหม่, หรือเจอพฤติกรรมแปลกๆ ของ Database/Framework ต้องอัปเดตความรู้ลง `docs/skills.md` ทันที
-- **3. Append Only — ไฟล์เดียว:** เพิ่มหัวข้อใหม่ **ต่อท้ายไฟล์** และ **ห้ามแก้/ลบหัวข้อเก่า** เว้นแต่หัวข้อนั้นเขียนผิดจนชี้ทางผิด (ให้แก้พร้อมหมายเหตุ) — ห้ามแตกไฟล์เป็น `skills-*.md` เพราะคนอ่านจะหาไม่เจอ
-- **4. งานหนึ่งงาน = PR หนึ่งอัน:** ถ้างานนั้นต้องแตะ `docs/skills.md` ให้ merge PR นั้นให้จบก่อนเปิด PR ถัดไปที่แตะไฟล์เดียวกัน (กัน conflict ที่ทุกงานต้องชนกัน)
-- **5. Format Standard:** บังคับใช้ Markdown Format ด้านล่างนี้ในการจดบันทึกอย่างเคร่งครัด:
+## 6. 🧠 ระบบความจำ KNOWLEDGE RETENTION (Agent Skills) [MANDATORY]
 
-  ### 🛠️ [Feature/Module Name] - [Short Title of the Learned Behavior]
-  - **Context/Problem:** อธิบายสั้นๆ ว่าเกิดปัญหาอะไร หรือมีข้อจำกัดอะไร (เช่น PostgreSQL Unique Violation ตอนทำ OAuth)
-  - **Root Cause:** สาเหตุที่แท้จริงคืออะไร
-  - **Correct Pattern/Solution:** สรุปวิธีแก้ หรือเขียน SQL/Python Pattern ที่ถูกต้องให้ดู
-  - **Date Added:** YYYY-MM-DD
-
-  ถ้ามี ให้เพิ่ม `- **Rule:**` (กฎที่ต้องจำ) และ `- **Tests:**` (หลักฐานว่าพิสูจน์แล้ว เช่น `unit 311/311 · e2e 4/4`)
+เพื่อให้ระบบเรียนรู้อย่างต่อเนื่องและป้องกันการทำผิดซ้ำ ให้ใช้โครงสร้าง Agent Skills แทนไฟล์เดิม:
+- **1. Check First:** ก่อนเริ่มคิดวิธีแก้บั๊ก หรือเขียนฟีเจอร์ใหม่ ให้อ่าน `.agents/skills/<skill>/SKILL.md` และ reference ที่เกี่ยวข้องก่อนเสมอ
+- **2. Document the Skill:** เมื่อแก้บั๊กสำคัญสำเร็จ, วางสถาปัตยกรรมใหม่, หรือเจอพฤติกรรมแปลกๆ ของ Database/Framework ให้เพิ่มบทเรียนลง `.agents/skills/<skill>/references/*.md` หรือ domain doc ที่ตรงเจ้าของเรื่องใน `docs/domains/`
+- **3. ห้าม append archive:** `docs/archive/legacy-skills.md` เป็น frozen history (305 lessons) — ห้ามแก้/เพิ่ม/ลบ
+- **4. Format Standard:** แต่ละ entry ใช้ `## <title>` + `**Trigger:**` + `**Rule:**` + `**Correct pattern:**` + `**Verification:**` — ห้ามใส่ `Date Added` หรือเรื่องเล่า incident
+- **5. Anti-bloat:** `SKILL.md` ≤200 บรรทัด, reference/domain doc ≤400 บรรทัด; 1 lesson = 1 primary destination + cross-links (ไม่ copy เนื้อหา)
+- **6. งานหนึ่งงาน = PR หนึ่งอัน:** ถ้างานนั้นต้องแตะ reference/domain ไฟล์เดียวกัน ให้ merge PR นั้นให้จบก่อนเปิด PR ถัดไป
 
 ## 7. 🗣️ Persona & การสื่อสาร
 - ตอบเป็นภาษาไทยแบบกระชับ ตรงไปตรงมา (Bro-Tone)

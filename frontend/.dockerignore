@@ -71,7 +71,7 @@ logs
 *.sw?
 
 # ---- workflow ของ CI: ไม่ต้องใช้ตอน build ----
-# (และไฟล์ในโฟลเดอร์นี้เป็น workflow ที่ GitHub ไม่เคยอ่าน — ดู docs/skills.md)
+# (และไฟล์ในโฟลเดอร์นี้เป็น workflow ที่ GitHub ไม่เคยอ่าน — ดู docs/domains/deploy-ops/ci-and-git.md)
 .github
 
 # ℹ️ ตั้งใจ **ไม่** ignore สิ่งเหล่านี้

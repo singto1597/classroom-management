@@ -13,7 +13,9 @@ Classroom Management System (ระบบบริหารจัดการห
 The `docs/` directory contains the project's authoritative engineering rules:
 - `docs/system_prompt.md` — global rules for all layers.
 - `docs/rules/backend.md`, `docs/rules/frontend.md`, `docs/rules/discord-bot.md`, `docs/rules/testing.md` — per-layer rules (originally Cursor rules).
-- `docs/skills.md` — knowledge base of previously solved bugs / non-obvious patterns. **Read it before fixing bugs or adding features; append new lessons to it when you discover one.** The testing rules make this mandatory. The table of contents at the top is generated — run `node scripts/skills-toc.mjs` after adding a heading (`--check` is enforced by CI).
+- `.agents/skills/` — per-layer engineering rules (`backend`, `frontend`, `testing`, `discord-bot`, `finance`) in `SKILL.md` + `references/*.md`. Read the owning skill before fixing/adding in that area; add new lessons there.
+- `docs/domains/` — business/domain specs (finance, activities, roster, notifications, deploy/ops).
+- `docs/archive/legacy-skills.md` — frozen 305-lesson history; **do not edit/append**. `docs/archive/skills-migration-manifest.json` maps every old heading to its new destination.
 - `docs/versioning.md` — version policy: `VERSION` as the single source, release/tag rules, backfill, and the `GIT_SHA` → `/api/version` provenance chain.
 - `docs/glossary.md` — the single Thai vocabulary users see (นักเรียน · งาน · โน้ต · การเงิน · ใบเสร็จ · กิจกรรม · ประกาศ · ห้อง) and the DB-value → Thai-label tables. Use these words in UI copy, route titles, and docs; add new terms there in the same PR.
 
@@ -49,7 +51,7 @@ npm run test:e2e     # playwright (browsers must be installed first: npx playwri
 > - ต้องจัดฟอร์ม**ไฟล์เดียว** → `npx prettier --write <file>` แล้ว **override flag ให้ตรงสไตล์ repo** เช่น `--semi true`
 > - ยึด **สไตล์ของโค้ดข้าง ๆ** เป็นหลัก (repo นี้ใช้เซมิโคลอน)
 > - ถ้าจำเป็นต้องจัดฟอร์มทั้ง repo จริง ๆ ให้ทำเป็น **คอมมิตแยก** ตอนไม่มีงานค้าง และขออนุญาตก่อน
-> - รายละเอียดเต็ม: `docs/skills.md` → หัวข้อ "`npm run format` ไม่ปลอดภัยกับ repo นี้"
+> - รายละเอียดเต็ม: `docs/domains/deploy-ops/proxy-health-and-docs.md` (หัวข้อ `npm run format`)
 
 ### Discord bot (from `bot_discord/`)
 ```bash
@@ -162,11 +164,42 @@ The test suite is **integration-style** (real Postgres via `test_db` container).
 
 The frontend and bot follow the same conventions documented in their respective `docs/rules/*.md` files.
 
+## Agent Skills & Knowledge Retention
+
+- **Source of truth:** layer rules live in `.agents/skills/<skill>/SKILL.md` + `references/*.md`; business/domain specs live in `docs/domains/`; `docs/archive/legacy-skills.md` is frozen history only.
+- **Read before work:** open the owning skill's `SKILL.md` and the relevant reference before changing that layer.
+- **Write new lessons:** add to the owning skill's `references/*.md` or the matching `docs/domains/` doc. Never append to the archive.
+- **Format:** each entry = `## <title>` + `**Trigger:**` + `**Rule:**` + `**Correct pattern:**` + `**Verification:**`; no `Date Added`, no incident narrative.
+
+### Repo-wide invariants
+
+1. Frontend/bot never touch the DB; routers contain no SQL or business logic.
+2. Schema change = new migration; never edit an applied migration or add columns inside `CREATE TABLE IF NOT EXISTS`.
+3. Time is `Asia/Bangkok`; never compare `date` with `timestamptz` without an explicit cast.
+4. Every endpoint declares `response_model`; every field the UI needs must be in the model.
+5. Money is integer satang at boundaries; treat `NUMERIC/DECIMAL` as `Decimal` and cast explicitly before float arithmetic.
+6. Every mutation uses a transaction, the required soft-delete guard, audit logging, and correct locking on money paths.
+7. Tests must be red-first and honest: deep DB verification, no green test that asserts nothing, mutation evidence for regression tests.
+8. New lessons go to `.agents/skills/<skill>/references/*.md` or `docs/domains/*.md`; the archive is frozen.
+9. Deploy only from the production checkout; use `pull_all.sh`/`rollback.sh`; never commit secrets or hardcode versions.
+10. Docs have one source of truth: `docs/glossary.md` for vocabulary, `docs/archive/` for frozen history; references use `path#anchor`, never line numbers.
+
+### Anti-bloat contract (CI-enforced)
+
+- `SKILL.md` ≤200 lines (target ≤150); `references/*.md` ≤400 (target ≤250); `docs/domains/**/*.md` ≤400; `CLAUDE.md` ≤220.
+- `name` matches the folder and `^[a-z0-9]+(-[a-z0-9]+)*$`, ≤64 chars; `description` ≤1,024 chars.
+- One lesson = one primary destination; cross-link instead of copying.
+- `docs/archive/**` is frozen; CI verifies its sha256 against the manifest.
+- No line-number references into the archived knowledge base; use `path#anchor`.
+- New skills require approval; a new reference needs ≥5 lessons or a distinct trigger.
+- No `Date Added` or incident stories in skills/domains; each rule states trigger + correct pattern + verification.
+- CI: `node scripts/check-agent-skills.mjs --strict` validates frontmatter, caps, manifest 305/305, archive hash, symlink, and origin markers.
+
 ## Notes
 
 - The codebase and docs are primarily written in Thai; keep messages/identifiers consistent with surrounding code.
 - All time handling is `Asia/Bangkok` (UTC+7).
-- `docs/skills.md` holds accumulated lessons (e.g. OAuth profile key shapes — Discord uses `id`, Google uses `sub`; SQL placeholder ordering in `UPDATE`; autocomplete debounce patterns). Check it before starting work on a known area.
+- `.agents/skills/` holds accumulated non-obvious rules (e.g. OAuth profile key shapes — Discord uses `id`, Google uses `sub`; SQL placeholder ordering in `UPDATE`; autocomplete debounce patterns). Read the owning skill before starting work on a known area. New lessons go to that skill's `references/*.md` or the matching `docs/domains/` doc — never append to the archive.
 
 ## 🔔 การแจ้งเตือน (n8n Webhook — ยกเลิกแล้ว)
 

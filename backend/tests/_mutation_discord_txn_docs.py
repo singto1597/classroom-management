@@ -12,7 +12,7 @@
   • mutation รอด (เทสต์เขียว)   = เทสต์หลอกตัวเอง ❌  ← ต้องแก้เทสต์
 
 ⚠️ mutation ที่ "รอด" อาจเป็น **equivalent mutant** (เปลี่ยนโค้ดแต่พฤติกรรมเท่ากัน)
-   ⇒ ก่อนแก้เทสต์ให้ถอยไปตรวจ invariant ก่อนเสมอ (ดู `docs/skills.md`)
+   ⇒ ก่อนแก้เทสต์ให้ถอยไปตรวจ invariant ก่อนเสมอ (ดู `.agents/skills/testing/references/mutation-testing.md`)
 
 ⚠️ รันแบบ **ทีละตัวเท่านั้น** — `docker-compose.test.yml` ใช้ Postgres พอร์ต 5433 ร่วมกัน
 

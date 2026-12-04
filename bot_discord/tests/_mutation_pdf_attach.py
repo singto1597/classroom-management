@@ -16,7 +16,7 @@
 🔴 F6/PR-6 เพิ่ม BM7-BM11 — และ **แก้ anchor ของ BM4** เพราะ signature ของ
    `_spawn_pdf_task` เปลี่ยนจาก `(server_id, data)` เป็น `(handler, server_id, data)`
    ⇒ ปล่อย anchor เก่าไว้ = STALE เงียบ ๆ ซึ่งอ่านเผิน ๆ เหมือน "ผ่าน"
-   (บทเรียนเดียวกับที่ PR-5 ทำ harness ฝั่ง backend พัง — ดู `docs/skills.md`)
+   (บทเรียนเดียวกับที่ PR-5 ทำ harness ฝั่ง backend พัง — ดู `.agents/skills/testing/references/mutation-testing.md`)
 
 ═══════════════════════════════════════════════════════════════════════════════
 ⚠️ ทำไมสคริปต์นี้ใช้ `docker run` + `unittest` ไม่ใช่ pytest/compose เหมือนฝั่ง backend

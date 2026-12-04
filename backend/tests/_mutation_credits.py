@@ -40,7 +40,7 @@ PYTEST_SUMMARY_RE = re.compile(r"\b\d+ (?:passed|failed)\b")
 #    "เทสต์มีฟันครบ" ⇒ ไม่มีใครกลับไปตรวจ
 #    พิสูจน์สองบรรทัด: `sh -c "false | tail -1"` → 0 · `sh -c "false"` → 1
 #    และ dash ไม่มี `PIPESTATUS` ให้กู้ ⇒ ตัด pipe ทิ้ง แล้วให้ Python ตัด tail เอง
-#    (ดูบทเรียนเต็มใน `docs/skills.md`)
+#    (ดูบทเรียนเต็มใน `.agents/skills/testing/references/mutation-testing.md`)
 COMPOSE = ["docker", "compose", "-f", "docker-compose.test.yml", "run", "--rm",
            "test_runner", "sh", "-c",
            "export PYTHONDONTWRITEBYTECODE=1 && python -m pytest "
@@ -205,7 +205,7 @@ MUTATIONS = [
 #       ⇒ harness ต้องรายงาน 🟡 EQUIV ไม่ใช่ ❌ SURVIVE และ **ห้ามนับเป็นความล้มเหลว**
 #       🔴 เดิมไม่มีกลไกนี้ ⇒ M9 มีคอมเมนต์พิสูจน์ครบในไฟล์แล้ว แต่ harness ยังพิมพ์ ❌
 #          ⇒ คนอ่านเห็น "รอด 1" แล้วเข้าใจว่ามีช่องว่างของเทสต์ทั้งที่ไม่มี
-#          (คอมเมนต์ที่ไม่มีโค้ดรองรับ = คำอ้างที่ระบบไม่เคยบังคับใช้ — บทเรียนเดิมใน `docs/skills.md`)
+#          (คอมเมนต์ที่ไม่มีโค้ดรองรับ = คำอ้างที่ระบบไม่เคยบังคับใช้ — บทเรียนเดิมใน `.agents/skills/testing/references/mutation-testing.md`)
 MUTATIONS = [m if len(m) == 6 else (*m, "catch") for m in MUTATIONS]
 
 

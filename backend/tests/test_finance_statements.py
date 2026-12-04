@@ -863,7 +863,7 @@ def _find_row_containing(rows: list, col: int, fragment: str) -> tuple:
     """หาแถวแรกที่ช่อง `col` **มี** `fragment` อยู่ข้างใน — ทนต่อการเติมต่อท้ายป้าย.
 
     ใช้กับป้ายที่เคยถูกเติม suffix มาแล้ว เช่น "รวมทั้งสิ้น" → "รวมทั้งสิ้น (Grand Total)"
-    (การเติม suffix แบบนี้คือสาเหตุที่เทสต์เดิมของ export พัง — ดู docs/skills.md)
+    (การเติม suffix แบบนี้คือสาเหตุที่เทสต์เดิมของ export พัง — ดู .agents/skills/testing/references/pytest-backend.md)
     """
     for r in rows:
         if r and isinstance(r[col], str) and fragment in r[col]:

@@ -22,7 +22,7 @@ repo นี้ **ไม่มี test harness ของบอทเลย** — 
 3. **เดือน+ปีของ `/finance summary` ต้องส่งคู่กันหรือไม่ส่งเลย** — `get_summary` ฝั่ง backend
    รับ `month`/`year` เป็น optional แยกกัน แต่จะได้ช่วงเวลาที่ไม่ตั้งใจถ้าส่งมาแค่ตัวเดียว
    ⇒ validate ที่นี่ที่เดียว (cog แค่ส่งค่าที่ผู้ใช้เลือกมา)
-4. **`paid_at` เป็น naive UTC** ตามมาตรฐานของโปรเจกต์ (ดู `docs/skills.md`) → ห้ามเรียก
+4. **`paid_at` เป็น naive UTC** ตามมาตรฐานของโปรเจกต์ (ดู `.agents/skills/backend/references/timezone-dates.md`) → ห้ามเรียก
    `.astimezone()` ตรง ๆ ต้อง `.replace(tzinfo=utc)` ก่อน ไม่งั้นเวลาจะเพี้ยนตาม TZ ของเครื่องที่รันบอท
 """
 from datetime import datetime, timezone, timedelta

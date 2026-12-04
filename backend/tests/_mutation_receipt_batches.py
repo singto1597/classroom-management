@@ -15,7 +15,7 @@
    ในการรายงานจึงแยก "จับโดยเทสต์ที่เล็ง" กับ "จับโดยเทสต์อื่นในไฟล์" ออกจากกัน
 
 ⚠️ mutation ที่ "รอด" อาจเป็น **equivalent mutant** (เปลี่ยนโค้ดแต่พฤติกรรมเท่ากัน)
-   ⇒ ก่อนแก้เทสต์ให้ถอยไปตรวจ invariant ก่อนเสมอ (ดู `docs/skills.md`)
+   ⇒ ก่อนแก้เทสต์ให้ถอยไปตรวจ invariant ก่อนเสมอ (ดู `.agents/skills/testing/references/mutation-testing.md`)
 
 ⚠️ รันแบบ **ทีละตัวเท่านั้น** — `docker-compose.test.yml` ใช้ Postgres พอร์ต 5433
    ร่วมกัน ⇒ สอง container พร้อมกันจะชนกัน
@@ -43,7 +43,7 @@ PYTEST_SUMMARY_RE = re.compile(r"\b\d+ (?:passed|failed)\b")
 #    "เทสต์มีฟันครบ" ⇒ ไม่มีใครกลับไปตรวจ
 #    พิสูจน์สองบรรทัด: `sh -c "false | tail -1"` → 0 · `sh -c "false"` → 1
 #    และ dash ไม่มี `PIPESTATUS` ให้กู้ ⇒ ตัด pipe ทิ้ง แล้วให้ Python ตัด tail เอง
-#    (ดูบทเรียนเต็มใน `docs/skills.md`)
+#    (ดูบทเรียนเต็มใน `.agents/skills/testing/references/mutation-testing.md`)
 COMPOSE = ["docker", "compose", "-f", "docker-compose.test.yml", "run", "--rm",
            "test_runner", "sh", "-c",
            "export PYTHONDONTWRITEBYTECODE=1 && python -m pytest "

@@ -78,7 +78,7 @@ class TransactionCreate(BaseModel):
     #    ไม่ใช่ 422 ดิบของ Pydantic ที่พูดถึง JSON schema
     #    💡 ผลพลอยได้ที่สำคัญ: เทสต์ที่ POST รายจ่ายโดยคาด 400 จากเหตุอื่น
     #       (ยอดเกิน / หมวดผิด) **ยังทดสอบสิ่งที่มันตั้งใจทดสอบ** ไม่กลายเป็น
-    #       false positive ที่ผ่านเพราะไปติดด่านใหม่นี้แทน (ดู `docs/skills.md`)
+    #       false positive ที่ผ่านเพราะไปติดด่านใหม่นี้แทน (ดู `.agents/skills/backend/references/layering-and-api.md`)
     #    ⚠️ `payee_name` ใช้ทั้งสองทิศ: ฝั่งรายจ่าย = "ผู้เบิก/ผู้รับเงิน"
     #       ฝั่งรายรับ = "ผู้จ่ายเงิน (คนที่ให้เงินกับห้อง)" — เพราะเอกสารทั้งสองใบ
     #       ต้องระบุ "อีกฝ่าย" เสมอ · ช่องเดียวที่ป้ายเปลี่ยนตามแท็บ ดีกว่าสองช่องที่ไม่มีใครรู้ว่าต่างกันยังไง
@@ -295,7 +295,7 @@ class FeeCollectionResponse(BaseModel):
     due_date: Optional[date] = None
     status: str
     # ⏰ นโยบายค่าปรับล่าช้า — ต้องประกาศที่นี่ ไม่งั้น `response_model` กรองทิ้งเงียบ ๆ
-    #    (หน้าจอจะแก้ไม่ได้เพราะไม่อ่านค่าปัจจุบัน — ดูบทเรียน response_model ใน skills.md)
+    #    (หน้าจอจะแก้ไม่ได้เพราะไม่อ่านค่าปัจจุบัน — ดูบทเรียน response_model ใน .agents/skills/backend/references/layering-and-api.md)
     late_fee_mode: str = "none"
     late_fee_amount: float = 0.0
     late_fee_grace_days: int = 0
@@ -431,7 +431,7 @@ class IncomeStatementResponse(BaseModel):
 
     start_date/end_date เป็น **ISO string** ที่ service echo กลับมา (`.isoformat()`)
     และเป็น **ค่าที่ผู้ใช้ส่งมา ไม่ใช่ค่าที่ถูก clamp แล้ว** — ตัวเลขอาจครอบช่วงแคบกว่านั้น
-    frontend ต้องแสดง `note` ให้เด่น ไม่งั้นอ่านผิด (ดู docs/skills.md)
+    frontend ต้องแสดง `note` ให้เด่น ไม่งั้นอ่านผิด (ดู .agents/skills/backend/references/layering-and-api.md)
     """
     start_date: str
     end_date: str
@@ -801,7 +801,7 @@ class BatchPaymentConfirmResponse(SuccessResponse):
 
     🔴 ทำไมต้องมีคลาสนี้แทน `SuccessResponse` เฉย ๆ: FastAPI ตัดฟิลด์ที่ไม่อยู่ใน
        `response_model` ทิ้ง **เงียบ ๆ** ⇒ ต่อให้ service คืน `receipts` มา หน้าจอก็ไม่เห็น
-       และจะไม่มีอะไรฟ้องเลย (บทเรียนเดียวกับ `docs/skills.md` เรื่อง response_model)
+       และจะไม่มีอะไรฟ้องเลย (บทเรียนเดียวกับ `.agents/skills/backend/references/layering-and-api.md` เรื่อง response_model)
 
     📄 `receipts` เป็น `ReceiptResponse` ทั้งก้อน (ไม่ใช่แค่เลขที่) เพื่อให้หน้าจอ
        **ดาวน์โหลด PDF รวมได้ทันที** จากคำตอบนี้โดยไม่ต้องยิง `GET /finance/receipts` ซ้ำ
@@ -1101,7 +1101,7 @@ class ReceiptBatchSetReceipts(BaseModel):
     """**ตั้งสมาชิกทั้งชุด** = เพิ่มและถอดในคำขอเดียว (ไม่ใช่ "เพิ่มเข้า")
 
     🔒 ไม่รับ `receipt_nos` ทาง query string โดยเจตนา — เลี่ยงกับดัก axios ที่ serialize
-       array เป็น `receipt_nos[]=...` (ดู `docs/skills.md`) ⇒ เลขที่ไปใน body เท่านั้น
+       array เป็น `receipt_nos[]=...` (ดู `.agents/skills/backend/references/layering-and-api.md`) ⇒ เลขที่ไปใน body เท่านั้น
     """
     receipt_nos: List[str] = Field(..., min_length=1)
 
@@ -1613,7 +1613,7 @@ class AckIssueResponse(BaseModel):
     status: str = "success"
     message: Optional[str] = None
     # 🔴 ประกาศ `entries`/`invoice_receipt_nos` ที่นี่เสมอ — ไม่งั้น `response_model`
-    #    จะตัดทิ้งเงียบ ๆ (กับดักเดิมของ FastAPI ใน `docs/skills.md`)
+    #    จะตัดทิ้งเงียบ ๆ (กับดักเดิมของ FastAPI ใน `.agents/skills/backend/references/layering-and-api.md`)
     receipt: ReceiptResponse
     entries: List[AckEntryResponse]
     invoice_receipt_nos: List[str] = Field(default_factory=list)

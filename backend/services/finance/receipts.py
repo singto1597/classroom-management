@@ -1297,7 +1297,7 @@ class ReceiptsMixin:
            **พี่น้อง** ไม่ใช่สาขากัน — `_issue_one` ผูกกับบิล (`_load_payment` →
            `_resolve_event`), `_issue_income_doc` เป็นเงินเข้า, และตัวนี้ต้องเขียน
            `voucher_snapshot` (jsonb) ที่อีกสองตัวไม่มี · การยัดสาขาเข้าไปในตัวใดตัวหนึ่ง
-           จะทำให้ทุกจุดที่อ่าน `doc_type` ต้องคิดถึง 3 กรณี (กับดักที่ `docs/skills.md` บันทึกไว้)
+           จะทำให้ทุกจุดที่อ่าน `doc_type` ต้องคิดถึง 3 กรณี (กับดักที่ `.agents/skills/finance/references/receipts-and-numbering.md` บันทึกไว้)
 
         🔑 idempotency มาจาก `idx_finance_receipts_voucher_active` ซึ่งเป็น index ของตัวเอง
            (เหตุผลเดียวกับ income/deposit: `student_payment_id` เป็น NULL ⇒
@@ -1396,7 +1396,7 @@ class ReceiptsMixin:
         """ประกอบ `voucher_snapshot` (jsonb) ของใบสำคัญจ่าย — คืน **สตริง JSON**
 
         🔴 ทำไมต้อง snapshot ไม่ JOIN สดตอนพิมพ์:
-           (ก) `docs/skills.md` — เอกสารที่แจกแจงรายการต้อง snapshot ห้าม recompute
+           (ก) `.agents/skills/finance/references/receipts-and-numbering.md` — เอกสารที่แจกแจงรายการต้อง snapshot ห้าม recompute
                (แก้ชื่อหมวด/เลขบัญชี/งบทีหลัง ต้องไม่ย้อนไปเปลี่ยนกระดาษที่พิมพ์ไปแล้ว)
            (ข) `_render_documents_pdf` อ่านแค่ `finance_receipts` — JOIN จะผูกทุกใบ
                ที่พิมพ์เข้ากับ 3 ตารางใหม่ตลอดไป
@@ -2149,7 +2149,7 @@ class ReceiptsMixin:
         """งบที่ครอบรายการ (จาก snapshot) → แถวสำหรับพิมพ์
 
         🔴 อ่านจาก `budgets` ของ snapshot **เท่านั้น ห้าม query ใหม่** — งบที่ถูกแก้หรือลบ
-           หลังออกเอกสารต้องไม่ย้อนไปเปลี่ยนกระดาษที่แจกไปแล้ว (`docs/skills.md`)
+           หลังออกเอกสารต้องไม่ย้อนไปเปลี่ยนกระดาษที่แจกไปแล้ว (`.agents/skills/finance/references/receipts-and-numbering.md`)
 
         ⚠️ จัดรูปวันที่ + cast `float` ที่นี่ ไม่ใช่ในเทมเพลต: snapshot เก็บ ISO string
            (`"2026-09-01"`) แต่กระดาษต้องได้ "1 ก.ย. 2569" แบบเดียวกับวันที่อื่นทั้งใบ
@@ -2286,7 +2286,7 @@ class ReceiptsMixin:
             #       `is_receipt` ราว 8 จุด ทุกจุดเป็น "ใบเสร็จ หรือ ใบแจ้งหนี้" ⇒ เพิ่มชนิด
             #       ที่สาม = ทุกจุดกลายเป็นสามทาง และ **ลืมจุดเดียว = พิมพ์ "เรียกเก็บจาก" /
             #       "ยอดค้างชำระ" บนใบสำคัญจ่ายโดยไม่มี error ฟ้อง** (กับดักที่บันทึกไว้ใน
-            #       `docs/skills.md`) ⇒ แยกไฟล์แล้ว **ไม่มี `is_receipt` อยู่ในเส้นทางของ
+            #       `.agents/skills/finance/references/receipts-and-numbering.md`) ⇒ แยกไฟล์แล้ว **ไม่มี `is_receipt` อยู่ในเส้นทางของ
             #       ใบสำคัญเลย** จึงไม่มีอะไรให้ลืม
             #    ⚠️ เป็น `{% include %}` ไม่ใช่ shell ที่สอง: ผู้ใช้ติ๊กใบเสร็จปนกับใบสำคัญ
             #       ในคำขอเดียวได้ และทั้งไฟล์ถูกเรนเดอร์ครั้งเดียวผ่าน Gotenberg ⇒ `<style>`

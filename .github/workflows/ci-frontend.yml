@@ -8,7 +8,7 @@
 #
 # 📌 ไฟล์นี้ **ตรวจอย่างเดียว ไม่ deploy อะไรทั้งสิ้น**
 #    การ deploy ยังเป็นการรัน `./pull_all.sh` ด้วยมือจาก checkout ของ production เท่านั้น
-#    ⇒ merge เข้า main ไม่ทำให้ production เปลี่ยน (ดู docs/skills.md)
+#    ⇒ merge เข้า main ไม่ทำให้ production เปลี่ยน (ดู docs/domains/deploy-ops/ci-and-git.md)
 #
 # 🔎 ทำไมแยกไฟล์ต่อ service แทนที่จะเป็นไฟล์เดียวหลาย job:
 #    `paths` ของ GitHub เป็นตัวกรอง **ระดับ workflow** ไม่ใช่ระดับ job

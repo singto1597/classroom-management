@@ -1,6 +1,6 @@
 """Name utilities — English-primary identity + Thai display + NFC normalization.
 
-เหตุผล (ดู docs/skills.md + งาน refactor นี้):
+เหตุผล (ดู .agents/skills/backend/references/layering-and-api.md + งาน refactor นี้):
 - ระบบยึดชื่อภาษาอังกฤษเป็น "กุญแจตัวตน" (identity/dedupe/search) เพราะชื่อไทยมีปัญหา
   Unicode composition: สระ อำ เขียนได้ 2 แบบคือ อำ (U+0E33 precomposed) กับ อา+นิคหิต
   (U+0E32 + U+0E4D decomposed) — เป็น codepoint คนละตัวแต่ความหมายเดียวกัน → match กันไม่เจอ

@@ -113,7 +113,7 @@ def _read_journal(excel_file) -> tuple:
 
     ⚠️ ลำดับแผ่น/ชื่อแผ่นคือ **สัญญาของไฟล์ที่ส่งให้นักบัญชี** (แก้ที่ commit 44b5499)
        และ **ป้ายแถวรวมอยู่คอลัมน์ D (index 3)** ไม่ใช่คอลัมน์ A — ช่อง A ของแถวนั้นว่าง
-       ทั้งสองอย่างนี้คือเหตุที่เทสต์ชุดนี้เคยพัง ดู docs/skills.md
+       ทั้งสองอย่างนี้คือเหตุที่เทสต์ชุดนี้เคยพัง ดู .agents/skills/finance/references/journal-and-reports.md
     """
     wb = openpyxl.load_workbook(excel_file)
     assert wb.sheetnames == [

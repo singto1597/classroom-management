@@ -187,7 +187,7 @@ async def test_management_export_fee_and_ar_sheets_match_db(db_pool):
     s1 = await _insert_student(db_pool, room_id, await _insert_user(db_pool, first_name="Kid", last_name="One"), 1)
     s2 = await _insert_student(db_pool, room_id, await _insert_user(db_pool, first_name="Kid", last_name="Two"), 2)
 
-    c1 = await _insert_collection(db_pool, room_id, "ค่าเทอม", 100.0, due_date=date(2026, 11, 30))
+    c1 = await _insert_collection(db_pool, room_id, "ค่าเทอม", 100.0, due_date=date(2099, 12, 31))
     await _insert_student_payment(db_pool, c1, s1, status="pending", paid_amount=30.0)  # ทยอยจ่าย 30/100
     await _insert_student_payment(db_pool, c1, s2, status="pending", paid_amount=0.0)   # ยังไม่จ่าย
 
@@ -271,7 +271,7 @@ async def test_management_export_fee_and_ar_sheets_match_db(db_pool):
     age_rows = age_all[3:]
     age_data = [r for r in age_rows if isinstance(r[0], int)]
     assert len(age_data) == 2
-    # กำหนดชำระ 30/11/2026 ยังไม่ถึง ⇒ ทุกแถวอยู่ถัง "ยังไม่ครบกำหนด"
+    # กำหนดชำระ 31/12/2099 ยังไม่ถึง ⇒ ทุกแถวอยู่ถัง "ยังไม่ครบกำหนด"
     assert {r[6] for r in age_data} == {"ยังไม่ครบกำหนด"}
     age_grand = [r for r in age_rows if r[0] and str(r[0]).startswith("รวมผู้ค้างชำระทั้งสิ้น")]
     assert float(age_grand[0][7]) == 170.0
@@ -550,7 +550,7 @@ async def test_accounting_export_six_sheets_and_matches_db(db_pool):
     # แผ่น GJ มี 15 คอลัมน์ (index 0-14) — "Journal ID" (journal_entry_id) คือคอลัมน์สุดท้าย
     # ⚠️ ไม่มีคอลัมน์ "Journal Line ID" ในไฟล์: `journal_rows` ยังคำนวณ `journal_line_id`
     #    (export.py) แต่ตัวเขียนแผ่นไม่เคยเขียนคอลัมน์นั้นออกมา → บรรทัดที่เป็น entry
-    #    เดียวกันจึงแยกกันด้วย UUID ไม่ได้ ดูบันทึกใน docs/skills.md
+    #    เดียวกันจึงแยกกันด้วย UUID ไม่ได้ ดูบันทึกใน .agents/skills/finance/references/documents-and-pdf.md
     assert sp[14]                          # Journal Entry ID (UUID)
 
 

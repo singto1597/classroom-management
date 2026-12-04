@@ -1007,7 +1007,7 @@ async def test_web_export_finance_excel_month_filter(client, db_pool):
     )
     async with db_pool.acquire() as conn:
         rows = await conn.fetch("SELECT id FROM finance_transactions WHERE room_id = $1 ORDER BY id", room_id)
-        # คอลัมน์ TIMESTAMP ต้องส่ง datetime object (asyncpg ปฏิเสธ string — ตาม docs/skills.md)
+        # คอลัมน์ TIMESTAMP ต้องส่ง datetime object (asyncpg ปฏิเสธ string — ตาม .agents/skills/backend/references/sql-asyncpg.md)
         await conn.execute(
             "UPDATE finance_transactions SET created_at = $2 WHERE id = $1",
             rows[1]["id"], datetime(2026, 2, 10, 10, 0, 0),
@@ -1371,7 +1371,7 @@ async def test_batch_confirm_payments_issues_one_receipt_per_bill(client, db_poo
     nos = [r["receipt_no"] for r in body["receipts"]]
     assert len(set(nos)) == bill_count, "เลขที่เอกสารต้องไม่ซ้ำกัน"
     assert all(r["doc_type"] == "receipt" for r in body["receipts"])
-    # 🔴 `response_model` ต้องไม่ตัดฟิลด์ทิ้ง (บทเรียน docs/skills.md) — ตรวจว่ามีจริง
+    # 🔴 `response_model` ต้องไม่ตัดฟิลด์ทิ้ง (บทเรียน .agents/skills/backend/references/layering-and-api.md) — ตรวจว่ามีจริง
     assert all(r["receipt_no"] and r["amount"] > 0 for r in body["receipts"])
 
     async with db_pool.acquire() as conn:

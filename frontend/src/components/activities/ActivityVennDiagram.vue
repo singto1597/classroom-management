@@ -18,7 +18,7 @@
  *
  * 🎨 สี: `brand-*` + `ink/line/canvas` เท่านั้น (frontend.md §6)
  *    - คลาสทั้งหมดเป็น **literal ใน array คงที่** เพราะ Tailwind JIT ไม่ compile
- *      คลาสที่ประกอบตอน runtime (skills.md — บั๊กเดียวกับ `ExportStudent`)
+ *      คลาสที่ประกอบตอน runtime (docs/domains/activities.md — บั๊กเดียวกับ `ExportStudent`)
  *    - ไม่ใช้สีเป็นช่องทางเดียว: แต่ละวงมี `stroke-dasharray` ต่างกัน + มีป้ายชื่อกิจกรรม
  *      กำกับข้างวง ⇒ ผู้ใช้ที่แยกสีไม่ได้ก็ยังรู้ว่าวงไหนคือกิจกรรมไหน
  *
@@ -134,7 +134,7 @@ const diagramRegions = computed<PlacedRegion[]>(() => {
     const names = pillNames(region)
     const layout = layoutPill(names)
     const membership = regionMembershipLabel(region, sortedActivities.value)
-    // ชื่อครบทุกคนใน tooltip/aria — ป้ายมีที่จำกัดแต่ข้อมูลต้องไม่หาย (skills.md:679)
+    // ชื่อครบทุกคนใน tooltip/aria — ป้ายมีที่จำกัดแต่ข้อมูลต้องไม่หาย (docs/domains/activities.md)
     const everyone = names.join(', ') || 'ไม่มีผู้เข้าร่วม'
     placed.push({
       key: region.key,
@@ -152,7 +152,7 @@ const diagramRegions = computed<PlacedRegion[]>(() => {
   return placed
 })
 
-/** ภูมิภาคที่ไม่มีตำแหน่งบนแผนภาพ — ต้องบอกผู้ใช้ ไม่ใช่เงียบหาย (skills.md:679) */
+/** ภูมิภาคที่ไม่มีตำแหน่งบนแผนภาพ — ต้องบอกผู้ใช้ ไม่ใช่เงียบหาย (docs/domains/activities.md) */
 const unplacedCount = computed(
   () => props.regions.length - diagramRegions.value.length,
 )

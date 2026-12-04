@@ -81,4 +81,4 @@ npm run lint
 - จัดฟอร์ม**ไฟล์เดียว** → `npx prettier --write <file>` (ถ้าผลลัพธ์ไม่ตรงสไตล์ repo ให้ override flag เช่น `--semi true`)
 - ยึด **สไตล์ของโค้ดข้าง ๆ** เป็นหลัก — repo นี้ใช้เซมิโคลอน
 - ต้องจัดฟอร์มทั้ง repo จริง ๆ → ทำเป็นคอมมิตแยกตอนไม่มีงานค้าง และขออนุญาตก่อน
-- รายละเอียดเต็ม: `../docs/skills.md` → หัวข้อ "`npm run format` ไม่ปลอดภัยกับ repo นี้"
+- รายละเอียดเต็ม: `../docs/domains/deploy-ops/proxy-health-and-docs.md` (หัวข้อ `npm run format`)

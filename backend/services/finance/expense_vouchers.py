@@ -136,7 +136,7 @@ class ExpenseVouchersMixin:
         🗓️ ปี พ.ศ. มาจาก **เวลาที่จ่ายจริง** (`finance_transactions.created_at` naive
            UTC) ไม่ใช่เวลาที่กดออกเอกสาร
         🔁 SAVEPOINT ครอบ INSERT — ห้ามจับ `UniqueViolationError` แล้วอ่าน `conn`
-           ใน transaction ที่ aborted (`25P02`) ⇒ ต้องมี savepoint (บทเรียน skills.md)
+           ใน transaction ที่ aborted (`25P02`) ⇒ ต้องมี savepoint (บทเรียน .agents/skills/backend/references/sql-asyncpg.md)
         """
         event_at = _as_utc(first_txn_created_at)
         issued_at = await conn.fetchval("SELECT CURRENT_TIMESTAMP")

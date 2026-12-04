@@ -9,7 +9,7 @@
 ⚠️ `{target_id}` = room_id (web) หรือ server_id (บอท) — service เป็นผู้ resolve
 ⚠️ **static ก่อน dynamic**: `duplicate-check` (static) ต้องประกาศก่อน route
    `{collection_id}/fund-type` เพื่อไม่ให้ถูก parse เป็น `{id}` แล้วตอบ 422
-   (กับดักเดียวกับ `budgets/overview`, ดู `docs/skills.md`)
+   (กับดักเดียวกับ `budgets/overview`, ดู `.agents/skills/finance/references/money-core.md`)
 🔴 จับ `BillAdjustmentConflictError` **ก่อน** `ValueError` — ตัวหลังเป็น base class
    ของตัวแรก ถ้าสลับลำดับ 409 จะกลายเป็น 400 หมด
 """
