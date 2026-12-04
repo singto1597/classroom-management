@@ -374,7 +374,7 @@ async def _bare_transaction(pool, room_id: int, account_id: int, category_id: in
     🔴 จำเป็นสำหรับเทสต์ที่เล็ง **issuer** โดยตรง: ถ้าสร้างผ่าน `add_transaction` เอกสาร
        จะถูกออกไปแล้ว ⇒ เรียก issuer ซ้ำจะเจอ `_find_existing_income` แล้ว **return เร็ว
        ก่อนถึงโค้ดที่ต้องการทดสอบ** (ทั้งด่านเกินเลขและ SAVEPOINT) = เทสต์ที่เขียวโดย
-       ไม่ได้ทดสอบอะไรเลย — กับดักเดียวกับ mutant ที่ไม่คอมไพล์ใน `docs/skills.md`
+       ไม่ได้ทดสอบอะไรเลย — กับดักเดียวกับ mutant ที่ไม่คอมไพล์ใน `.agents/skills/testing/references/mutation-testing.md`
     """
     async with pool.acquire() as conn:
         row = await conn.fetchrow(
@@ -394,7 +394,7 @@ async def _issue_income(pool, room_id: int, tx_id: int, amount: float, user_id: 
 
     ⚠️ `event_at_db`/`issued_at_db` รับ override ได้ **โดยเจตนา**: ถ้าเทสต์ส่งค่าทั้งสอง
        เป็น instant เดียวกันเสมอ จะ **แยกไม่ออก** ว่าเลขมาจากตัวไหน ⇒ mutant ที่สลับแหล่ง
-       ที่มาของปี พ.ศ. จะรอดทั้งที่โค้ดผิด (บทเรียนจาก M6 — ดู `docs/skills.md`)
+       ที่มาของปี พ.ศ. จะรอดทั้งที่โค้ดผิด (บทเรียนจาก M6 — ดู `.agents/skills/finance/references/receipts-and-numbering.md`)
     """
     async with pool.acquire() as conn:
         async with conn.transaction():
@@ -412,7 +412,7 @@ async def test_issuing_twice_for_the_same_transaction_reuses_the_number(db_pool,
 
     ⚠️ ทดสอบที่ระดับ issuer โดยตรง เพราะผ่าน API ไม่มีทางเรียกซ้ำได้ (`add_transaction`
        สร้าง `finance_transactions` แถวใหม่ทุกครั้ง ⇒ `transaction_id` ใหม่เสมอ)
-       — เหตุผลเดียวกับที่ mutant ของ `_issue_deposit` เป็น equivalent (ดู `docs/skills.md`)
+       — เหตุผลเดียวกับที่ mutant ของ `_issue_deposit` เป็น equivalent (ดู `.agents/skills/testing/references/mutation-testing.md`)
 
     🔴 และนี่คือเทสต์ที่จับกับดัก **"จับ `UniqueViolationError` แล้วอ่าน `conn` ต่อ
        ใน transaction ที่ aborted"** (`25P02`) — ถ้า issuer ไม่มี SAVEPOINT ครอบ INSERT
@@ -991,7 +991,7 @@ async def test_voucher_prints_all_covering_budgets_when_periods_overlap(client, 
 async def test_voucher_budget_block_is_a_snapshot_not_recomputed(client, db_pool, admin_headers):
     """🔴 งบที่ถูกแก้/ลบ **หลัง** ออกเอกสาร ต้องไม่ย้อนไปเปลี่ยนกระดาษที่พิมพ์ไปแล้ว
 
-    (สัญญาเดียวกับ `line_items` ของใบแจ้งหนี้ — `docs/skills.md`: เอกสารที่แจกแจง
+    (สัญญาเดียวกับ `line_items` ของใบแจ้งหนี้ — `.agents/skills/finance/references/documents-and-pdf.md`: เอกสารที่แจกแจง
      รายการต้อง snapshot ห้าม recompute ตอนพิมพ์)
     """
     room_id = admin_headers.room_id

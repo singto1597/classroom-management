@@ -2582,7 +2582,7 @@ async def test_the_room_lock_funnels_the_same_race_into_layer_one(db_pool, admin
 async def test_a_child_row_lock_stops_the_other_issuer_before_the_index(db_pool, admin_headers):
     """**กลไก** ที่ทำให้ชั้นที่ 2 ไม่ถูกเรียก: FK lock บน `student_payments` มาก่อน unique index
 
-    🎯 นี่คือหลักฐานเชิงประจักษ์ของข้อสรุปใน `docs/skills.md` ว่า "ภายใต้ lock protocol นี้
+    🎯 นี่คือหลักฐานเชิงประจักษ์ของข้อสรุปใน `.agents/skills/backend/references/sql-asyncpg.md` ว่า "ภายใต้ lock protocol นี้
       ชั้น idempotency ที่ 2 ไม่มีทางถูกเรียก" — ไม่ใช่การให้เหตุผลลอย ๆ:
       แถวลูกของ `finance_receipts` ทุกแถวถือ **`FOR KEY SHARE`** บนแถว `student_payments`
       ของตัวเอง (FK trigger ทำเอง) และ Key Share **ชนกับ `FOR UPDATE`** ที่ `_load_payment` ยึด

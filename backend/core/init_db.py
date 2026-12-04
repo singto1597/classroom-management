@@ -830,7 +830,7 @@ async def init_db(pool: asyncpg.Pool):
             await conn.execute("ALTER TABLE rooms ADD COLUMN IF NOT EXISTS minor_notify_channel_id BIGINT;")
 
             # 🌟 ชื่อภาษาอังกฤษ (identity/dedupe/search) — เพิ่มให้ users ที่ deploy ไปแล้ว
-            # (ต้องมีทั้งใน CREATE TABLE ด้านบน และ ALTER ตรงนี้ ตามกฎ skills.md)
+            # (ต้องมีทั้งใน CREATE TABLE ด้านบน และ ALTER ตรงนี้ ตามกฎ .agents/skills/backend/references/schema-migrations.md)
             await conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS first_name_en TEXT;")
             await conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS last_name_en TEXT;")
             await conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS nickname_en TEXT;")
@@ -860,7 +860,7 @@ async def init_db(pool: asyncpg.Pool):
 
             # 🌟 identity_claimed = เจ้าตัวยืนยันตัวตนแล้ว (เดิมใช้เป็นประตู PII — เปลี่ยนนโยบาย 2026-11-01:
             #    PII เห็นได้เฉพาะผู้จัดการห้อง ⇒ คอลัมน์นี้เหลือหน้าที่ "สถานะยืนยันตัวตน" + ตัวกระตุ้น merge)
-            # ต้องมีทั้งใน CREATE TABLE ด้านบน และ ALTER ตรงนี้ ตามกฎ skills.md
+            # ต้องมีทั้งใน CREATE TABLE ด้านบน และ ALTER ตรงนี้ ตามกฎ .agents/skills/backend/references/schema-migrations.md
             await conn.execute("ALTER TABLE students ADD COLUMN IF NOT EXISTS identity_claimed BOOLEAN NOT NULL DEFAULT FALSE;")
             await conn.execute("ALTER TABLE students ADD COLUMN IF NOT EXISTS added_by INTEGER REFERENCES users(id) ON DELETE SET NULL;")
             await conn.execute("ALTER TABLE students ADD COLUMN IF NOT EXISTS claim_meta JSONB DEFAULT '{}'::jsonb;")

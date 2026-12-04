@@ -178,7 +178,7 @@ async def health_check():
     ⇒ `curl -f` ใน healthcheck ของ Swarm (ดู `docker-compose.app.yml`) **ผ่านตลอด**
     ⇒ task ที่ต่อ DB ไม่ได้ถูกนับว่า healthy ⇒ ระหว่าง rolling update Swarm
     อาจสลับ request ไปหาตัวที่ให้บริการไม่ได้จริง (บั๊กชนิดเดียวกับที่ frontend
-    เจอตอนไม่มี healthcheck — ดู docs/skills.md)
+    เจอตอนไม่มี healthcheck — ดู docs/domains/deploy-ops/proxy-health-and-docs.md)
 
     ⚠️ ผลข้างเคียงที่ตั้งใจ: task ที่ DB หลุดจะถูก Swarm ฆ่าแล้วเริ่มใหม่
     ซึ่งเป็นพฤติกรรมที่ถูกต้อง — task นั้นให้บริการไม่ได้อยู่แล้ว และการตาย

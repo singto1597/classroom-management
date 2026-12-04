@@ -42,7 +42,7 @@ const safeParseArray = <T,>(raw: string | null): T[] => {
  * ห้องที่ใช้ได้จริง — กรองข้อมูลผีที่อาจค้างอยู่ใน storage
  *
  * ⚠️ ต้องกรอง ไม่งั้นค่าอย่าง `room_name: undefined` จะไหลเข้าไปใน UI เงียบ ๆ
- *    (บทเรียนเดิมของ repo นี้ — ดู docs/skills.md หัวข้อ `room_name: undefined`)
+ *    (บทเรียนเดิมของ repo นี้ — ดู .agents/skills/frontend/references/vue-reactivity-and-data.md หัวข้อ `room_name: undefined`)
  */
 const isUsableRoom = (room: UserRoom | null | undefined): room is UserRoom =>
   !!room &&

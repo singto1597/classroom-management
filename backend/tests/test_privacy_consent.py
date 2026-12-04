@@ -67,7 +67,7 @@ async def _insert_room(pool, owner_id: int, room_name="Test Room"):
 
 
 def _parse_claim_meta(raw) -> dict:
-    """asyncpg คืน JSONB เป็น str/dict ตามเวอร์ชัน → normalize (ตาม lesson skills.md)"""
+    """asyncpg คืน JSONB เป็น str/dict ตามเวอร์ชัน → normalize (ตาม lesson .agents/skills/backend/references/sql-asyncpg.md)"""
     if not raw:
         return {}
     if isinstance(raw, dict):

@@ -446,7 +446,7 @@ class CollectionsMixin:
                             #    ไม่มีทาง match ⇒ สาขา `reused` ตายในเส้นทางนี้
                             #    🔒 **ห้ามลบสาขาทิ้ง** — `_issue_one` เป็นฟังก์ชันกลางที่ผู้เรียกอื่น
                             #    (เช่นออกซ้ำจากทะเบียน) reuse ได้จริง ⇒ มันเป็นสัญญาของฟังก์ชันกลาง
-                            #    ไม่ใช่โค้ดตายของที่นี่ (ดู lesson ใน `docs/skills.md`)
+                            #    ไม่ใช่โค้ดตายของที่นี่ (ดู lesson ใน `.agents/skills/finance/references/money-core.md`)
                             if out["reused"]:
                                 reused += 1
                             else:

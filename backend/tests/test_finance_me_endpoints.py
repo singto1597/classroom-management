@@ -341,7 +341,7 @@ async def test_my_debts_via_server_target_matches_the_bot_path(client, db_pool, 
     ⚠️ เลือก guild_id ให้ **พอดี int32** โดยตั้งใจ: guild จริงของ Discord เป็น snowflake
     ~19 หลัก ซึ่งเกินช่วง `rooms.id` (SERIAL/int4) ⇒ เส้นทาง "ลืม target_type" จะไม่คืน 404
     แต่จะไปตายที่ asyncpg `OverflowError` → **HTTP 500** (บั๊กเดิมของ `resolve_room_id`
-    ที่บันทึกเป็นงานแยกไว้ — ดู `docs/skills.md`) เทสต์นี้ตั้งใจพิสูจน์ *กับดัก target_type*
+    ที่บันทึกเป็นงานแยกไว้ — ดู `.agents/skills/discord-bot/references/api-and-redis.md`) เทสต์นี้ตั้งใจพิสูจน์ *กับดัก target_type*
     ไม่ใช่พิสูจน์บั๊กนั้น จึงใช้ค่าที่อยู่ในช่วงเพื่อให้ assertion สื่อความหมายเดียว
     """
     server_id = 1_234_567_890  # < 2^31-1 ⇒ ตีความเป็น room_id ได้ (แล้วไม่พบ) ไม่ใช่ overflow

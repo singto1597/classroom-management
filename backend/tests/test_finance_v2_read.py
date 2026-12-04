@@ -621,7 +621,7 @@ async def test_v2_returns_empty_when_room_has_no_journal(db_pool):
 #
 # ⚠️ เทสต์กลุ่มนี้ต้องเป็น integration test กับ Postgres จริงเท่านั้น — ถ้า mock pool
 #    แล้วป้อน dict เข้าไปจะ **ไม่จับบั๊กนี้เลย** เพราะ asyncpg ต่างหากที่เป็นคนคืนสตริง
-#    (เทสต์จะเขียวทั้งที่ของจริงพัง — ตรงกับกับดักที่ `docs/skills.md` เตือนไว้)
+#    (เทสต์จะเขียวทั้งที่ของจริงพัง — ตรงกับกับดักที่ `.agents/skills/testing/references/pytest-backend.md` เตือนไว้)
 
 
 async def test_metadata_to_dict_accepts_both_str_and_dict():

@@ -1,7 +1,7 @@
 """🧬 Mutation testing สำหรับ [BUG 2026-09-14] — `metadata` (jsonb) อ่านเป็น dict.
 
 ทำไมต้องมีไฟล์นี้: เทสต์ถดถอยที่ "ผ่าน" ไม่ได้พิสูจน์ว่ามันจับบั๊กได้ — ต้อง**ถอดการแก้
-ออกแล้วเห็นเทสต์ล้มจริง** (docs/rules/testing.md บังคับ; บทเรียน docs/skills.md)
+ออกแล้วเห็นเทสต์ล้มจริง** (docs/rules/testing.md บังคับ; บทเรียน .agents/skills/testing/references/mutation-testing.md)
 
 วิธีรัน (ในคอนเทนเนอร์เทสต์):
     docker compose -f docker-compose.test.yml run --rm -T test_runner \\

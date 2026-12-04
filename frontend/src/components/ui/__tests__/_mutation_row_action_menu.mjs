@@ -3,7 +3,7 @@
  *
  * ทำไมต้องมีไฟล์นี้: เทสต์ถดถอยที่ "ผ่าน" ไม่ได้พิสูจน์ว่ามันจับบั๊กได้ — ต้อง
  * **ถอดการป้องกันออกแล้วเห็นเทสต์ล้มจริง** (docs/rules/testing.md บังคับ;
- * บทเรียน docs/skills.md) ตัวนี้คือคู่ขนานฝั่ง frontend ของ
+ * บทเรียน .agents/skills/testing/references/mutation-testing.md) ตัวนี้คือคู่ขนานฝั่ง frontend ของ
  * `backend/tests/_mutation_jsonb_meta.py`
  *
  * วิธีรัน (จากโฟลเดอร์ frontend):

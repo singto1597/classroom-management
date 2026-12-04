@@ -103,7 +103,7 @@ async def _insert_category(pool, room_id: int, category_name="ค่าอาห
 
 
 async def _set_created_at(pool, tx_id: int, dt) -> None:
-    """คอลัมน์ TIMESTAMP ต้องส่ง datetime object (asyncpg ปฏิเสธ string) — ตาม docs/skills.md"""
+    """คอลัมน์ TIMESTAMP ต้องส่ง datetime object (asyncpg ปฏิเสธ string) — ตาม .agents/skills/backend/references/sql-asyncpg.md"""
     async with pool.acquire() as conn:
         await conn.execute("UPDATE finance_transactions SET created_at = $2 WHERE id = $1", tx_id, dt)
 

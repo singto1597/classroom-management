@@ -55,7 +55,7 @@ def _is_date_only(text: str) -> bool:
 def _render(dt: datetime) -> str:
     """'1 ตุลาคม 2569 13:00 น.' — วันไม่เติมศูนย์หน้า, ชั่วโมง/นาทีเติมสองหลัก"""
     # 🔴 naive = เวลานาฬิกาไทยอยู่แล้ว (ค่ามาจาก <input type="datetime-local"> ของผู้ใช้ไทย)
-    #    ⇒ ห้าม .astimezone() บนค่า naive ตรง ๆ เด็ดขาด (บทเรียน timezone ใน docs/skills.md)
+    #    ⇒ ห้าม .astimezone() บนค่า naive ตรง ๆ เด็ดขาด (บทเรียน timezone ใน .agents/skills/backend/references/timezone-dates.md)
     #    ค่าที่มี tzinfo มาแล้วเท่านั้นจึงจะถูกเลื่อนเข้าเวลาไทย
     if dt.tzinfo is not None:
         dt = dt.astimezone(THAI_TZ)

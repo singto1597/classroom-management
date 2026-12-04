@@ -66,7 +66,7 @@ REFERENCE_TYPE_LABELS = {
 # 🔴 รหัสบัญชี "เงินรับล่วงหน้า" — **หนี้สิน ไม่ใช่รายได้**
 #    เงินที่รับมาก่อนที่จะมีบิลยังไม่ใช่รายได้ของห้อง (ยังไม่มีสิ่งที่ส่งมอบให้)
 #    ⇒ รับเงิน = Dr สินทรัพย์ / Cr หนี้สิน, และรายได้เกิดตอน **หักปิดบิล** เท่านั้น
-#    ดู docs/skills.md หัวข้อ "ขาเงินพักต้องเป็น liability/equity"
+#    ดู .agents/skills/finance/references/money-core.md หัวข้อ "ขาเงินพักต้องเป็น liability/equity"
 #
 # ⚠️ รหัสนี้อยู่ใน "ชุดที่ระบบ provision เอง" ไม่ใช่ 1xxxx/4xxxx/5xxxx/3000/3001 ที่ผูกกับ
 #    ตาราง legacy — เป็น ledger ที่ไม่มี `legacy_account_id` (ดูกติกาใน `_resolve_advance_ledger`)
@@ -502,7 +502,7 @@ DOC_TYPE_PREFIXES[DOC_TYPE_CERTIFICATE] = "CERT"
 
 # ℹ️ ไม่เพิ่ม ACK/CERT เข้า RECEIPT_LIKE_DOC_TYPES โดยเจตนา:
 #    - ACK ไม่มีการรับเงิน (ลายเซ็น ≠ เงิน) ⇒ ห้ามพิมพ์ถ้อยคำ "ได้รับเงินจาก"
-#    - CERT เป็นใบรับรองแทนใบเสร็จ ⇒ ต้องใช้ถ้อยคำของตัวเอง (ดู docs/skills.md
+#    - CERT เป็นใบรับรองแทนใบเสร็จ ⇒ ต้องใช้ถ้อยคำของตัวเอง (ดู .agents/skills/finance/references/receipts-and-numbering.md
 #      เรื่อง "เอกสารที่ไม่มีบิลต้องมีถ้อยคำของตัวเอง")
 
 # 🏦 ledger ของระบบ: หนี้สูญของบิลโครงการ (59001 = หนี้สูญค่าปรับอยู่แล้ว)

@@ -678,7 +678,7 @@ export const FinanceService = {
     //    ⇒ ของเดิมได้ **422 `{"loc":["query","student_ids"],"type":"missing"}`** เพราะ FastAPI
     //    มองชื่อพารามิเตอร์ว่าเป็น `student_ids[]` ไม่ใช่ `student_ids` แล้วหา `student_ids` ไม่เจอ
     //    ⚠️ กับดักนี้ **เทสต์ฝั่ง backend จับไม่ได้เลย** เพราะ TestClient ส่งคีย์ซ้ำให้เองอยู่แล้ว
-    //       (เจอจากการเรนเดอร์หน้าจริงในเบราว์เซอร์แล้วดักดู URL ที่ออกไป — ดู docs/skills.md)
+    //       (เจอจากการเรนเดอร์หน้าจริงในเบราว์เซอร์แล้วดักดู URL ที่ออกไป — ดู .agents/skills/backend/references/layering-and-api.md)
     //    ⇒ ใช้ `URLSearchParams` สร้างสตริงเอง แบบเดียวกับ `ActivityService.getActivities`
     const query = new URLSearchParams({ target_type: 'room' });
     studentIds.forEach((id) => query.append('student_ids', String(id)));

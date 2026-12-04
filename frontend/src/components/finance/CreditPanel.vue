@@ -8,7 +8,7 @@
  *  1. **ยกเลิกตรงได้เฉพาะรายการที่ไม่ได้มาจากใบรับเงิน** (`payment_event_id = null`)
  *     แถวที่มาจาก payment event ต้องยกเลิกที่ใบรับเงินนั้น (void engine, P6.1)
  *     ⇒ ห้ามแสดงปุ่มยกเลิกให้แถว event เด็ดขาด (กดแล้วได้ 409 เปล่า ๆ)
- *  2. ตัวเลขเงินใช้ `formatMoney` และ **ห้าม `truncate`** (ดู `docs/skills.md`)
+ *  2. ตัวเลขเงินใช้ `formatMoney` และ **ห้าม `truncate`** (ดู `.agents/skills/frontend/references/mobile-and-css.md`)
  *  3. แผงนี้ **ไม่เรียก API เอง** — parent เป็นเจ้าของการโหลด/คำขอ (idempotency อยู่ที่ฟอร์ม)
  *  4. `entry_type_label` มาจาก backend — ไม่เขียนฉลากซ้ำที่นี่
  */

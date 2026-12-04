@@ -84,7 +84,7 @@ async def compare_activities(
         raise HTTPException(status_code=404, detail=str(e))
     except Exception:
         # 🔴 ห้าม echo str(e) ที่นี่ — endpoint นี้สมาชิกห้องทุกคนเรียกได้ ข้อความดิบอาจมี
-        #    DSN/hostname ของ DB ติดมา (บทเรียน error message ที่เปิดกว้างเกินไปใน docs/skills.md)
+        #    DSN/hostname ของ DB ติดมา (บทเรียน error message ที่เปิดกว้างเกินไปใน .agents/skills/backend/references/rbac-and-audit.md)
         raise HTTPException(status_code=500, detail="เปรียบเทียบกิจกรรมไม่สำเร็จ กรุณาลองใหม่อีกครั้ง")
 
 

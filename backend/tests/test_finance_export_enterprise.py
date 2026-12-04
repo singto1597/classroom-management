@@ -550,7 +550,7 @@ async def test_accounting_export_six_sheets_and_matches_db(db_pool):
     # แผ่น GJ มี 15 คอลัมน์ (index 0-14) — "Journal ID" (journal_entry_id) คือคอลัมน์สุดท้าย
     # ⚠️ ไม่มีคอลัมน์ "Journal Line ID" ในไฟล์: `journal_rows` ยังคำนวณ `journal_line_id`
     #    (export.py) แต่ตัวเขียนแผ่นไม่เคยเขียนคอลัมน์นั้นออกมา → บรรทัดที่เป็น entry
-    #    เดียวกันจึงแยกกันด้วย UUID ไม่ได้ ดูบันทึกใน docs/skills.md
+    #    เดียวกันจึงแยกกันด้วย UUID ไม่ได้ ดูบันทึกใน .agents/skills/finance/references/documents-and-pdf.md
     assert sp[14]                          # Journal Entry ID (UUID)
 
 

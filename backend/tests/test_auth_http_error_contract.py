@@ -22,7 +22,7 @@ programming ที่ดีด้วยซ้ำ ⇒ การอ่านโค
 
 ⚠️ ไฟล์นี้ตั้ง `pytestmark` ระดับโมดูล ⇒ **ทุกเทสต์ต้องเป็น `async def`** แม้ตัวที่
    ไม่ `await` อะไรเลย (เทสต์ sync ในไฟล์ที่มี mark จะได้ `PytestWarning` ซึ่งกลายเป็น
-   เสียงรบกวนที่ทำให้ warning ของจริงถูกมองข้าม — ดู docs/skills.md)
+   เสียงรบกวนที่ทำให้ warning ของจริงถูกมองข้าม — ดู .agents/skills/backend/references/rbac-and-audit.md)
 """
 import pytest
 import pytest_asyncio

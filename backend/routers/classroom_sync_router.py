@@ -82,7 +82,7 @@ async def get_room_data(
     client_source, actor = get_audit_context(request, user_ctx)
     # 🤖 Bot system (X-API-Key + bot user id ที่ไม่ใช่สมาชิก): บอทใช้ endpoint นี้
     # เพื่อหา announcement_channel_id → ข้าม require_member (ส่ง user_id=None)
-    # (เป็น system RPC เดียวกับ get_daily_summary — ดู docs/skills.md)
+    # (เป็น system RPC เดียวกับ get_daily_summary — ดู .agents/skills/backend/references/rbac-and-audit.md)
     # 🌐 Web path (JWT) หรือ bot ที่เป็น user จริง: ยังบังคับ require_member กันอ่านข้ามห้อง
     is_bot_system = user_ctx.get("is_bot_system") is True
     try:
@@ -407,7 +407,7 @@ async def get_daily_summary(
     request: Request,
     target_date: date,
     # ⚠️ system RPC — บอทเป็นผู้เรียก (loop แจ้งเตือน + slash command) ซึ่งไม่เป็นสมาชิกห้องใด
-    #    จึงใช้ verify_api_key ไม่ใช่ get_current_user/require_member (ดู docs/skills.md)
+    #    จึงใช้ verify_api_key ไม่ใช่ get_current_user/require_member (ดู .agents/skills/backend/references/rbac-and-audit.md)
     # ⚠️ ต้องวาง "ก่อน" resolve_target_to_room_id — ถ้าวางหลัง จะเกิด enumeration oracle:
     #    target ที่มีอยู่จริง → 401 แต่ที่ไม่มี → 404 ⇒ แยกออกได้ว่าห้องไหนมีจริงโดยไม่ต้องมี credential
     api_key: str = Depends(verify_api_key),

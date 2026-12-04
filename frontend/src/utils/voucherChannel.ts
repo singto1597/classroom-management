@@ -7,7 +7,7 @@
  *
  * 1. **`=== null` ไม่จับ `undefined`** — ของเดิมเขียน `if (d.account_kind === null) return null`
  *    แล้วตกไปสาขาสุดท้าย ⇒ เมื่อ backend ไม่ได้ส่งคีย์นี้มา (ซึ่งเกิดจริง:
- *    `response_model=` ตัดทิ้ง — ดู `docs/skills.md`) ค่าที่ได้คือ `undefined`
+ *    `response_model=` ตัดทิ้ง — ดู `.agents/skills/backend/references/layering-and-api.md`) ค่าที่ได้คือ `undefined`
  *    การเทียบ `=== null` เป็น **false** ⇒ ใบสำคัญจ่าย **ทุกใบ** รวมใบที่จ่ายเงินสด
  *    ขึ้นว่า "โอนเข้าบัญชี" = เอกสารบอกเงินสด แต่จอบอกโอน ซึ่ง **แย่กว่าจอขาว**
  *    เพราะไม่มีใครรู้ว่าผิด
@@ -20,7 +20,7 @@
  *    ⚠️ บทเรียนจากการทำ mutation: ด่านนี้ **กลืนเคส `undefined`/`null`/`''` ไปด้วย**
  *       ⇒ การเติม `if (!d.account_kind) return null` อีกชั้นเป็นบรรทัดที่ **ไม่มีเทสต์ใด
  *       ป้องกันได้** (สลับเป็น `=== null` แล้วเทสต์ยังเขียวทั้งชุด) ⇒ ตัดออก เหลือด่านเดียว
- *       ที่ทุกบรรทัดมี mutant คุม (ดู `docs/skills.md` เรื่อง equivalent mutant)
+ *       ที่ทุกบรรทัดมี mutant คุม (ดู `.agents/skills/testing/references/mutation-testing.md` เรื่อง equivalent mutant)
  *
  * 🎯 กติกาที่ล็อกไว้: **ไม่รู้จัก ⇒ ซ่อน** (`null`) ห้ามเดา และห้ามพิมพ์ช่องว่าง
  *    — `null` หมายถึง "ไม่แสดงแถวนี้เลย" ส่วนสตริงว่างจะกลายเป็นช่องว่างบนหน้าจอ
@@ -54,7 +54,7 @@ export function voucherChannel(d: VoucherChannelFields | null | undefined): stri
   //       เพิ่มอีกชั้นก็ไม่ผิด แต่ **เป็นบรรทัดที่ไม่มีเทสต์ใดป้องกันได้** (พิสูจน์แล้ว:
   //       สลับเป็น `=== null` แล้วเทสต์ยังเขียวทั้ง 8 ตัว เพราะด่านนี้จับให้อยู่แล้ว)
   //       ⇒ ตัดออกตามกฎ "บรรทัดที่ mutant รอดโดยไม่มีคำอธิบาย = บรรทัดที่ต้องตัดหรือต้องมีเทสต์"
-  //       (ดู `docs/skills.md` เรื่อง equivalent mutant)
+  //       (ดู `.agents/skills/testing/references/mutation-testing.md` เรื่อง equivalent mutant)
   if (d.account_kind !== KIND_TRANSFER) return null;
   const parts = [d.bank_name, d.bank_account_no, d.bank_account_name].filter(
     (part): part is string => Boolean(part),

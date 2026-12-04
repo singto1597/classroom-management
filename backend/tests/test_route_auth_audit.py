@@ -91,7 +91,7 @@ def test_every_route_declares_auth_dependency():
         + "\n\nถ้า route เหล่านี้ควรเป็น public จริง ให้เพิ่มลง PUBLIC_ROUTES พร้อมเหตุผล\n"
         "ถ้าเป็น system RPC ของบอท ให้ใช้ Depends(verify_api_key)\n"
         "ถ้าเป็นของเว็บ ให้ใช้ Depends(get_current_user)\n"
-        "⚠️ อย่าใช้ require_member กับ system RPC — ดู docs/skills.md"
+        "⚠️ อย่าใช้ require_member กับ system RPC — ดู .agents/skills/backend/references/rbac-and-audit.md"
     )
 
 

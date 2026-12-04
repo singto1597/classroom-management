@@ -13,7 +13,7 @@
   • mutation รอด (เทสต์เขียว)   = เทสต์หลอกตัวเอง ❌  ← ต้องแก้เทสต์
 
 ⚠️ mutation ที่ "รอด" อาจเป็น **equivalent mutant** (เปลี่ยนโค้ดแต่พฤติกรรมเท่ากัน)
-   ⇒ ก่อนแก้เทสต์ให้ถอยไปตรวจ invariant ก่อนเสมอ (ดู `docs/skills.md`)
+   ⇒ ก่อนแก้เทสต์ให้ถอยไปตรวจ invariant ก่อนเสมอ (ดู `.agents/skills/testing/references/mutation-testing.md`)
 
 ⚠️ รันแบบ **ทีละตัวเท่านั้น** — `docker-compose.test.yml` ใช้ Postgres พอร์ต 5433
    ร่วมกัน ⇒ สอง container พร้อมกันจะชนกัน
@@ -36,7 +36,7 @@ PYTEST_SUMMARY_RE = re.compile(r"\b\d+ (?:passed|failed)\b")
 
 # 🔴 **ห้ามต่อ `| tail` ในคำสั่งนี้เด็ดขาด** — `sh` เป็น dash ⇒ exit code ของ pipeline
 #    คือของ **ตัวสุดท้าย** ⇒ `proc.returncode` เป็น 0 เสมอ ⇒ harness รายงาน CATCH
-#    ให้ mutant ทุกตัวโดยไม่มีเทสต์จับอะไรเลย (ดูบทเรียนเต็มใน `docs/skills.md`)
+#    ให้ mutant ทุกตัวโดยไม่มีเทสต์จับอะไรเลย (ดูบทเรียนเต็มใน `.agents/skills/testing/references/mutation-testing.md`)
 COMPOSE = ["docker", "compose", "-f", "docker-compose.test.yml", "run", "--rm",
            "test_runner", "sh", "-c",
            "export PYTHONDONTWRITEBYTECODE=1 && python -m pytest "
