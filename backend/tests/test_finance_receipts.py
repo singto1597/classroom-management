@@ -1753,12 +1753,13 @@ async def test_pdf_prints_thai_buddhist_dates_that_agree_with_its_own_doc_number
     )
     # เลขเอกสารกับวันที่ต้องเป็นปี พ.ศ. เดียวกัน (เอกสารไม่ขัดแย้งกับตัวเอง)
     assert str(year_be) in receipt_no
-    # (ข) ห้ามมี ค.ศ. โผล่ที่ไหนเลย — มันจะขัดกับเลขเอกสารที่เป็น พ.ศ.
-    assert str(year_ce) not in html, (
+    # (ข) ห้ามมี ค.ศ. ใน **เนื้อหาที่ผู้ใช้เห็น** — มันจะขัดกับเลขเอกสารที่เป็น พ.ศ.
+    #    ตัด <style>/<script> ออกก่อน เพราะคอมเมนต์ CSS มีวันที่ ค.ศ. ได้ (ไม่ใช่เนื้อหาเอกสาร)
+    visible_html = re.sub(r"<(style|script)\b[^>]*>.*?</\1>", "", html, flags=re.S | re.I)
+    assert str(year_ce) not in visible_html, (
         f"พบปี ค.ศ. {year_ce} บนเอกสารที่มีเลขเป็น พ.ศ. ({receipt_no}) — เอกสารขัดแย้งกับตัวเอง"
     )
-    assert re.search(rf"\b{year_ce}-\d{{2}}-\d{{2}}\b", html) is None, "พบวันที่แบบ ISO"
-    assert re.search(rf"\b{year_ce}-\d{{2}}-\d{{2}}\b", html) is None, "พบวันที่แบบ ISO"
+    assert re.search(rf"\b{year_ce}-\d{{2}}-\d{{2}}\b", visible_html) is None, "พบวันที่แบบ ISO"
 
 
 # ══════════════════════════════ 13. 🗓️ "วันที่ของเอกสาร" = เวลาของเหตุการณ์ (#62)
