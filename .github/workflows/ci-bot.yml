@@ -61,5 +61,5 @@ jobs:
       - name: unittest
         env:
           API_KEY: test-api-key
-        # ใช้ stdlib unittest (ไม่ใช่ pytest) ตาม docs/skills.md — image บอทไม่มี pytest
+        # ใช้ stdlib unittest (ไม่ใช่ pytest) ตาม .agents/skills/testing/references/verification-gates.md — image บอทไม่มี pytest
         run: python -m unittest discover -s tests -t . -v

@@ -1,0 +1,4630 @@
+{
+ "schema_version": 1,
+ "generated_by": "phase-1-audit (read-only classifier + manual quality review)",
+ "generated_at": "2026-12-04",
+ "source": {
+  "path": "docs/skills.md",
+  "moved_to": "docs/archive/legacy-skills.md",
+  "lines": 5226,
+  "bytes": 1449201,
+  "sha256": "9142401c5c69ae21f1a9f559daaf9b98a7e75627b7169415ea0982e93e59e85e",
+  "heading_count": 305
+ },
+ "archive_sha256": "9142401c5c69ae21f1a9f559daaf9b98a7e75627b7169415ea0982e93e59e85e",
+ "totals": {
+  "headings": 305,
+  "skill": 246,
+  "domain": 49,
+  "archive": 10,
+  "unmapped": 0,
+  "low_confidence": 0
+ },
+ "destinations": {
+  "archive": 10,
+  "skill:backend/layering-and-api": 17,
+  "skill:testing/pytest-backend": 16,
+  "skill:backend/sql-asyncpg": 20,
+  "skill:frontend/forms-and-navigation": 9,
+  "skill:backend/rbac-and-audit": 13,
+  "domain:roster-and-onboarding": 5,
+  "skill:backend/schema-migrations": 13,
+  "skill:finance/money-core": 13,
+  "skill:finance/journal-and-reports": 12,
+  "skill:discord-bot/api-and-redis": 7,
+  "domain:notifications": 4,
+  "skill:frontend/mobile-and-css": 7,
+  "domain:activities": 12,
+  "domain:deploy-ops/ci-and-git": 8,
+  "skill:frontend/ui-and-design-system": 10,
+  "skill:testing/vitest-frontend": 10,
+  "skill:frontend/vue-reactivity-and-data": 11,
+  "skill:backend/timezone-dates": 6,
+  "skill:testing/harness-honesty": 9,
+  "domain:deploy-ops/proxy-health-and-docs": 7,
+  "skill:finance/receipts-and-numbering": 11,
+  "skill:finance/documents-and-pdf": 18,
+  "skill:frontend/async-events-and-downloads": 9,
+  "skill:testing/mutation-testing": 15,
+  "skill:testing/verification-gates": 6,
+  "skill:finance/payables-credits-history": 10,
+  "skill:discord-bot/commands-and-embeds": 4,
+  "domain:deploy-ops/deploy-and-rollout": 13
+ },
+ "entries": [
+  {
+   "id": "L317",
+   "original_heading": "### 📝 [2026-05-16] Initial Project Audit Findings",
+   "original_line": 317,
+   "section_sha256": "5669e983d45771064b2ec153dea7b0197334500cd1d52510a932bccaa64a8430",
+   "kind": "archive",
+   "destination": "docs/archive/legacy-skills.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Audit findings superseded by later sections; no unique durable rule",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L338",
+   "original_heading": "### 🛠️ Auth Service - OAuth Linking Validation & Idempotency Patterns",
+   "original_line": 338,
+   "section_sha256": "abd242ac1a00eed092ef4bb5b8ae9a4aef33908028fea1eeea16895fba8ca8cb",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/layering-and-api.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "OAuth profile key shapes (Discord id vs Google sub) are API-layer contract",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L351",
+   "original_heading": "### 🛠️ Auth Test Suite - Patterns for 100% Pass",
+   "original_line": 351,
+   "section_sha256": "9c356e3ae01b9b5df681f097c54b7bb1f0cf5ff90fdd23fc1e5f1f35f9aa5b1b",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/pytest-backend.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Backend pytest patterns for OAuth endpoints without real auth",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L363",
+   "original_heading": "### 🛠️ Class Roadmap Org Chart View - Frontend Implementation",
+   "original_line": 363,
+   "section_sha256": "4fea9fc10ddbc42a30aed59c71807c9d66aebb35228063d3d900adb31a4bbfcd",
+   "kind": "archive",
+   "destination": "docs/archive/legacy-skills.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "One-off dashboard org-chart view; superseded implementation detail",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L379",
+   "original_heading": "### 🛠️ User Onboarding Profile Update - SQL Parameter Order Alignment",
+   "original_line": 379,
+   "section_sha256": "f86a582ba5c49f5f9b8894dc755d1e142b1dba2a7dfe8d74ee89f3434b637800",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/sql-asyncpg.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "SQL placeholder order in UPDATE is a query-mechanics trap",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L385",
+   "original_heading": "### 🛠️ Frontend Onboarding Guard - Required Profile Fields Enforcement",
+   "original_line": 385,
+   "section_sha256": "03089a4b731efb9c55063b9e8710ddf177ecee8b090c2bda49938c31f7316628",
+   "kind": "skill",
+   "destination": ".agents/skills/frontend/references/forms-and-navigation.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Onboarding router guard requires prefix+phone; navigation guard rule",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L391",
+   "original_heading": "### 🛠️ Frontend Onboarding Form - Expanded Profile Fields Collection",
+   "original_line": 391,
+   "section_sha256": "61bcd9e0e22910f489970e9b372be68ea64627acee7c87f3e7758fcca4733b04",
+   "kind": "archive",
+   "destination": "docs/archive/legacy-skills.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Early onboarding form field expansion; implementation diary",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L397",
+   "original_heading": "### 🛠️ Frontend Onboarding Form - Pre-fill, Validation, and Payload Refactor",
+   "original_line": 397,
+   "section_sha256": "dff7bde2d1e1a8aa61ba2281f5ee677bcb4fa85a7201b18279bad2158c4bbc28",
+   "kind": "archive",
+   "destination": "docs/archive/legacy-skills.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Onboarding form refactor detail; no reusable rule",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L403",
+   "original_heading": "### 🛠️ Frontend Onboarding Form - Dynamic Required Fields & Direct Payload (Implementation Detail)",
+   "original_line": 403,
+   "section_sha256": "02d82e769835d33816f91e084031ced3a5be8c13f6047531779c6d9686101f9f",
+   "kind": "archive",
+   "destination": "docs/archive/legacy-skills.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Onboarding dynamic required-fields implementation detail",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L409",
+   "original_heading": "### 🛠️ Frontend Onboarding Form - Thai Address Autocomplete with `thailand-address`",
+   "original_line": 409,
+   "section_sha256": "4e803939b048de737137d41c4f0dd1ea8e63b7c5911e2c84613b5d76f4604997",
+   "kind": "skill",
+   "destination": ".agents/skills/frontend/references/forms-and-navigation.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Thai address autocomplete form integration pattern",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L415",
+   "original_heading": "### 🛠️ Thai Address Autocomplete - Debounce, Mobile Blur, and Empty-Query Handling",
+   "original_line": 415,
+   "section_sha256": "923361d2ef225219954b1898bec7ae02cf9f6089b16c41309569b1844d097ce6",
+   "kind": "skill",
+   "destination": ".agents/skills/frontend/references/forms-and-navigation.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Autocomplete debounce/mobile blur/empty-query form behavior",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L421",
+   "original_heading": "### 🛠️ RBAC Enforcement - Never Comment Out `require_permission` in Services",
+   "original_line": 421,
+   "section_sha256": "5f83fce345b45383a39446841cec9f355f4728af1387c9d0352fdd877a64a175",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/rbac-and-audit.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Never comment out require_permission in services",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L427",
+   "original_heading": "### 🛠️ RBAC - Read Transparency vs Write: `require_member` for Finance GET",
+   "original_line": 427,
+   "section_sha256": "a098f98e2194110a2240be025fc5b479635a862ce4297204e33f440d779c6d3d",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/rbac-and-audit.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "require_member for finance GET: read transparency vs write",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L433",
+   "original_heading": "### 🛠️ Room Creation - Frontend-Primary, Bot as Optional Adapter",
+   "original_line": 433,
+   "section_sha256": "e19524b71574306b04bc896dde31437284f50023cbe630463d097caa6aaf052d",
+   "kind": "domain",
+   "destination": "docs/domains/roster-and-onboarding.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "quality-review-override",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L443",
+   "original_heading": "### 🛠️ Schema Audit Trap - `rooms` Table Has NO `updated_at` Column",
+   "original_line": 443,
+   "section_sha256": "08a88633540c4a230d456bf8181b8058757fa2c7322b0ab06d795657d5a772e9",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/schema-migrations.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "rooms lacks updated_at; verify schema before writing columns",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L449",
+   "original_heading": "### 🛠️ `users` Table Has NO `discord_username` Column - Sync Discord Endpoint Was Always Broken",
+   "original_line": 449,
+   "section_sha256": "e8d14188a56fdc33756a7a0fdde56ff8f1187fcd397c900bcd15f5e1ec80f99e",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/schema-migrations.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "users lacks discord_username; schema drift broke sync endpoint",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L455",
+   "original_heading": "### 🛠️ get_audit_logs - SELECT อ้างคอลัมน์ schema เก่า (user_name/detail) ที่ไม่มีอยู่จริง",
+   "original_line": 455,
+   "section_sha256": "a10d8f5935920e872e7de9382b4a2b5d022af165c95b5dff4f6f77ae9f5d8801",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/sql-asyncpg.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Query referenced removed audit columns; verify against schema",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L461",
+   "original_heading": "### 🛠️ get_daily_summary - query ไร้ `deleted_at IS NULL` → ข้อมูล soft-delete ยังโผล่",
+   "original_line": 461,
+   "section_sha256": "385e146eca2590e210a43afdcc8901bb9e7fa28dd18d02d4827845ab1e2b3424",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/sql-asyncpg.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Missing deleted_at IS NULL leaks soft-deleted rows",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L467",
+   "original_heading": "### 🛠️ asyncpg JSONB Returns `str` or `list` Depending on Version",
+   "original_line": 467,
+   "section_sha256": "6809ae97b89df6928f27b9b3f46dea02537a10d6fedd8469797b8cf1a057a8a9",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/sql-asyncpg.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "asyncpg jsonb type varies by version (str vs list)",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L473",
+   "original_heading": "### 🛠️ Classroom Task Mutations Missed Soft-Delete Guards — work on \"deleted\" tasks",
+   "original_line": 473,
+   "section_sha256": "089f12900e3d0726a9e33a3caf91e1aa407953feff40f63cafb30ec4e3a71250",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/sql-asyncpg.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Soft-delete guards missing in task mutations",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L482",
+   "original_heading": "### 🛠️ AuditLogger Fallback Can Mask the Real Exception (FK violation on phantom room_id)",
+   "original_line": 482,
+   "section_sha256": "99c0c8a536132813fe11ae4003dfdbf0571ef321cc68f506328287dc325bae0d",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/rbac-and-audit.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Audit logger fallback can mask the real FK exception",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L488",
+   "original_heading": "### 🛠️ Read RPC → `require_member` Design: Where It Is NOT Safe to Add",
+   "original_line": 488,
+   "section_sha256": "7fb955dd46ee5e9e1b3ccfafa6e916e1b51837ca9cdb85331b24f7fc69d97530",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/rbac-and-audit.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "quality-review-override",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L496",
+   "original_heading": "### 🛠️ ลำดับ dependency ของ FastAPI สร้าง Enumeration Oracle ได้ — วาง auth ไว้ก่อนเสมอ",
+   "original_line": 496,
+   "section_sha256": "bca41d9328062b93dc22869c2824208fcdd375576f72f671c2ab45195c038107",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/rbac-and-audit.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "FastAPI dependency order can create an enumeration oracle",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L512",
+   "original_heading": "### 🔍 เทสต์ที่เรียก service ตรง ๆ ไม่ผ่าน HTTP layer จะจับ auth ที่หายไปไม่ได้เลย",
+   "original_line": 512,
+   "section_sha256": "db03c3556506f13d86d3f422a188f682b31491c94574528b0521d40779223a4d",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/pytest-backend.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Tests calling services directly cannot catch missing HTTP auth",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L518",
+   "original_heading": "### 🛠️ Flaky Summary Test — `datetime.now()` UTC vs `THAI_TZ` Midnight Rollover",
+   "original_line": 518,
+   "section_sha256": "9591e308c9e8a4e51bb2fed2687877690db367637fc54149ed7964b7afc7c9a1",
+   "kind": "archive",
+   "destination": "docs/archive/legacy-skills.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Specific flaky midnight-rollover test; timezone class covered elsewhere",
+    "confidence": "low"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L524",
+   "original_heading": "### 🛠️ Finance transfer_money — โอนเงินข้ามห้องได้ (cross-room money leak) ตรวจไม่เจอปลายทาง",
+   "original_line": 524,
+   "section_sha256": "c7958cb9ffc010206ddf0b7ff49a14a883d3c2f897036dbe0d7fe5f2cb7bf263",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/money-core.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "transfer_money allowed cross-room money leak",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L530",
+   "original_heading": "### 🛠️ Finance confirm_payment — ไม่มี RBAC + รับ overpay ได้ (สองจุดที่ต้อง flag)",
+   "original_line": 530,
+   "section_sha256": "ee660c441e18325a895005d46a257b10b50578cb5a0a2118915f62688d6a35ef",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/money-core.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "confirm_payment lacked RBAC and accepted overpayment",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L536",
+   "original_heading": "### 🛠️ Finance service: asyncpg ปฏิเสธ `str` ใส่คอลัมน์ TIMESTAMP — ต้องใช้ datetime object",
+   "original_line": 536,
+   "section_sha256": "912ab819b5a6330b018885ea344c3ee3e21941c860f978f060c2060ea0433927",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/sql-asyncpg.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "asyncpg rejects str for TIMESTAMP; pass datetime objects",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L542",
+   "original_heading": "### 🛠️ TaskStatus.ALL — enum มีค่า \"all\" แต่ service ยัง `WHERE status=$2` → Web ดูงานเสร็จไม่ได้",
+   "original_line": 542,
+   "section_sha256": "af20fa2ba24310eff3c1f3b5844e7cb433a15f0432ce85760629ab90d82f6707",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/sql-asyncpg.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "quality-review-override",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L548",
+   "original_heading": "### 🛠️ Finance — `DECIMAL` column กลับมาเป็น `decimal.Decimal` แต่ Pydantic ส่ง `float` → เปรียบเทียบ `Decimal < float` พัง (เทส edge case จับได้ 5 จุด)",
+   "original_line": 548,
+   "section_sha256": "4d442cff453a4ffd97c50635e6028e0cc747af411bf696ff40860f853ec49ff1",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/sql-asyncpg.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "asyncpg NUMERIC returns Decimal; float comparison breaks",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L554",
+   "original_heading": "### 🛠️ Finance — `add_student_to_collection` ไม่เช็ค `students.status='active'` → เพิ่ม pending/left student เข้าแคมเปญเก็บเงินได้",
+   "original_line": 554,
+   "section_sha256": "b5dc6ba396fac226085ab6d35343d866ac1459fc9d2fb0059ec5cf5f0bc970ab",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/money-core.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "add_student_to_collection accepted non-active students",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L560",
+   "original_heading": "### 🛠️ Finance — `delete_account` hard-delete โดยไม่เช็ค `finance_transactions` → ประวัติรายรับ/รายจ่ายที่ผูกบัญชีโดน `ON DELETE SET NULL` (ประวัติหาย)",
+   "original_line": 560,
+   "section_sha256": "0ba180766f378405bcf2c4895cf12a795e87b0c9098eb03d95ebb48b95aa2502",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/money-core.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "delete_account hard-deleted accounts with transaction history",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L566",
+   "original_heading": "### 🛠️ Finance — `confirm_payment` รับเงินแคมเปญที่ `status='closed'` ได้ + `get_summary(month)` ที่ไม่มี `year` ทำ params เลื่อน (SQL 500)",
+   "original_line": 566,
+   "section_sha256": "28a15265a820696fee25f9b1e36f9330c6530c580332c47846d4a51781d964d3",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/money-core.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "confirm_payment accepted closed collections; month/year param shift",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L572",
+   "original_heading": "### 🛠️ Finance Excel Export — รวมขาโอนเงินก่อนเขียนไฟล์ + placeholder เริ่มที่ $2 + timestamp ต้องเป็น datetime",
+   "original_line": 572,
+   "section_sha256": "ba85e6c6616845281b3f306ca40a1cbf458d52cd4a71f61b3b745496fcf62d50",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/journal-and-reports.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Finance Excel export: transfer legs, $2 placeholder, datetime",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L582",
+   "original_heading": "### 🛠️ Room create_room — seed หมวดหมู่/บัญชีค่าเริ่มต้นให้ห้องใหม่",
+   "original_line": 582,
+   "section_sha256": "05e24be38a087d326c9d90131f76c2e2ba3b2bbf0c404e2116affb4d2e08e256",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/money-core.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "quality-review-override",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L587",
+   "original_heading": "### 🛠️ Finance Phase 4 — Time-Based Routing ระหว่าง Single-Entry กับ Double-Entry (Strangler Fig)",
+   "original_line": 587,
+   "section_sha256": "d9c8f987fe4ac7875d42aca42607f9a63423cee69c4eba744b847a3d069e8b47",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/journal-and-reports.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Single-entry/double-entry time-based routing (strangler fig)",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L607",
+   "original_heading": "### 🛠️ Backend Full-Audit Pass (2026-08-05) — RBAC, IDOR, dead code, debt",
+   "original_line": 607,
+   "section_sha256": "a42a769412c5d3d90e5da83a8aa4193d7d4f0a80c0bc83b8cd09a7f9102748b6",
+   "kind": "archive",
+   "destination": "docs/archive/legacy-skills.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Broad backend audit pass; findings folded into later lessons",
+    "confidence": "medium"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L623",
+   "original_heading": "### 🛠️ Redis Pub/Sub — Backend กับ Bot ต้องชี้ Redis instance เดียวกัน (compose override แค่ฝั่งเดียว = ฟังไม่เห็น)",
+   "original_line": 623,
+   "section_sha256": "30895b7950ea959ed14a989356df37d58edfe22ad19c634003a67c2580da138c",
+   "kind": "skill",
+   "destination": ".agents/skills/discord-bot/references/api-and-redis.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Backend and bot must point at the same Redis instance",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L635",
+   "original_heading": "### 🛠️ Web→Discord ประกาศ — action endpoint (service-layer) + RBAC `MANAGE_CLASSROOM_SETTINGS`",
+   "original_line": 635,
+   "section_sha256": "ae3aade526ec609c1ade585fcfa33a7c2d0c1ee1d2635a2b53720eb21c98e449",
+   "kind": "domain",
+   "destination": "docs/domains/notifications.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "quality-review-override",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L646",
+   "original_heading": "### 🛠️ GET /{target_id} — แก้ด้วย `get_current_user_or_bot` (bot system identity ผ่าน, web ยังเข้ม)",
+   "original_line": 646,
+   "section_sha256": "67884c7cef3833ac182289152f8b7f5e1844e0b5f6fa293de19c23065df53406",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/layering-and-api.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "get_current_user_or_bot: bot system identity vs web auth",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L656",
+   "original_heading": "### 🛠️ GET /{target_id} (get_room_data) — สลับคอลัมน์ WHERE ใน query ตรง ๆ แทน resolve แยก (กัน 404 งง ๆ)",
+   "original_line": 656,
+   "section_sha256": "32998f502cc0c6b2e011448c1c591defb4a587d52fa09ce41b29b7c986f6323e",
+   "kind": "skill",
+   "destination": ".agents/skills/discord-bot/references/api-and-redis.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "quality-review-override",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L667",
+   "original_heading": "### 🛠️ GET /{target_id} (get_room_data) — 404 จริง ๆ มาจาก `get_current_user` ว่าบอท identity ไม่มีใน users ไม่ใช่ server_id query",
+   "original_line": 667,
+   "section_sha256": "9371999bc84b89e7b6b617f8ac3242b9ac66bbbf831f46483b0bd2804232d152",
+   "kind": "skill",
+   "destination": ".agents/skills/discord-bot/references/api-and-redis.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "quality-review-override",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L675",
+   "original_heading": "### 🛠️ Discord Notifications — `mention` + `category` ใน payload (แยก @everyone vs แจ้งเฉยๆ)",
+   "original_line": 675,
+   "section_sha256": "ae21d72df9f498b5a9768622aa7cbce010e060c8ae94f78fcd3b57cbab6927a9",
+   "kind": "domain",
+   "destination": "docs/domains/notifications.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Discord notification payload: mention vs category fields",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L686",
+   "original_heading": "### 🛠️ Student Excel Export — openpyxl 2 แผ่น (สรุป + รายชื่อ) + วันเกิดแบบไทย พ.ศ.",
+   "original_line": 686,
+   "section_sha256": "2573956808a87513e772b43f781e58d666af9b4fb3936e592fed1f1ef08f7b19",
+   "kind": "domain",
+   "destination": "docs/domains/roster-and-onboarding.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Student Excel export: roster summary sheet + Thai BE birthday",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L699",
+   "original_heading": "### 🛠️ rooms รองรับห้องแฮปปี้เบิร์ดเดย์ + ห้องแจ้งเตือนงานเล็กๆน้อยๆ (mini-channels)",
+   "original_line": 699,
+   "section_sha256": "4c772084d17c0dfb953943cafb770708e5e8ef4154de74bc6275c273d7cf3589",
+   "kind": "domain",
+   "destination": "docs/domains/notifications.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "quality-review-override",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L710",
+   "original_heading": "### 🛠️ Finance — รับเงินรวบยอด (Batch) — frontend ลูปยิงทีละบิล → backend batch endpoint + notification เดียว",
+   "original_line": 710,
+   "section_sha256": "99fb984cb85abbe8df2ab66c1405824562d3d1ef246cb7252d5084357ae31c7f",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/money-core.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Batch payment endpoint replaces per-bill frontend loop",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L723",
+   "original_heading": "### 🛠️ Frontend Mobile-Responsive Overhaul — design tokens + บัคที่พบ (h-dvh, dropdown teleport, mobile-card pattern)",
+   "original_line": 723,
+   "section_sha256": "86589a7dcd071cc881bcfe2096065a34b7da1f17e434dcd901ab5785c6d8800f",
+   "kind": "skill",
+   "destination": ".agents/skills/frontend/references/mobile-and-css.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Mobile overhaul: h-dvh, dropdown teleport, mobile-card tokens",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L743",
+   "original_heading": "### 🛠️ Activity & Role Management — ระบบกิจกรรม/ผู้เข้าร่วม (JSONB metadata + soft-delete + NEW_ACTIVITY)",
+   "original_line": 743,
+   "section_sha256": "8975a2f6dd763ea7ecf2d68648bc8c755c7bc2ef050ad9708bfe3a7907202e33",
+   "kind": "domain",
+   "destination": "docs/domains/activities.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Activity/participant/role model with JSONB metadata + soft delete",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L760",
+   "original_heading": "### 🛠️ Dynamic Smart Forms — Field Selector (required_fields) + Type A/B + Batch Apply",
+   "original_line": 760,
+   "section_sha256": "3f8ce2e8e79b11e5fddbe4dcbc78823c3822ce11f605be353908dfe3ab7aeba7",
+   "kind": "domain",
+   "destination": "docs/domains/activities.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Dynamic smart forms: required_fields selector + batch apply",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L775",
+   "original_heading": "### 🛠️ Git Push/PR ติด DNS — วน retry จนกว่าจะได้ (เป็นปกติช่วงนี้)",
+   "original_line": 775,
+   "section_sha256": "3bec424c28396ff7ce4dfe53c083b5bdfd7cb5f0da62d3abc916c9847c26c50f",
+   "kind": "domain",
+   "destination": "docs/domains/deploy-ops/ci-and-git.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Git push/PR DNS timeout; retry loop",
+    "confidence": "medium"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L784",
+   "original_heading": "### 🛠️ Activity Edit — Participant Reconcile (`_reconcile_participants`) + per-activity duty positions",
+   "original_line": 784,
+   "section_sha256": "4d72607e51a5d89005630ff5d7a206333c604f24722e5cedeb10337f9ed0c55d",
+   "kind": "domain",
+   "destination": "docs/domains/activities.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Activity edit participant reconcile in one transaction",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L796",
+   "original_heading": "### 🛠️ Activity UX Overhaul — custom_fields (หัวข้อ+ค่า) + dual-write + batch role_detail + export no-raw-keys",
+   "original_line": 796,
+   "section_sha256": "6468f1028605fc1f38bbb63aba3ff96457c76079dc17724d68855a83dc2122b5",
+   "kind": "domain",
+   "destination": "docs/domains/activities.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Activity custom_fields dual-write + batch role_detail",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L806",
+   "original_heading": "### 🛠️ Activity Detail — read-only roster (โหมดแสดงเฉย ๆ) + นำออกซ่อนในเมนูจุด 3 จุด",
+   "original_line": 806,
+   "section_sha256": "707d1a3e6a9615556b5ac0b55f23dd2dcbc526ed15dd390b12884f89e8c10dc1",
+   "kind": "archive",
+   "destination": "docs/archive/legacy-skills.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "One-off activity-detail read-only UI change",
+    "confidence": "medium"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L817",
+   "original_heading": "### 🛠️ English-Primary Name Refactor — ชื่ออังกฤษเป็น \"กุญแจตัวตน\", ชื่อไทยใช้แสดงผล (แก้ อำ/อํา)",
+   "original_line": 817,
+   "section_sha256": "dfbe4a68e390fe2a6ad3ce99e5de2e876fa2868697af3f702b53e9fd3973cc06",
+   "kind": "domain",
+   "destination": "docs/domains/roster-and-onboarding.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "English-primary name identity; Thai display; อำ normalization",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L831",
+   "original_heading": "### 🛠️ Activity Part 1 — เช็คชื่อแยกแผ่น + Bulk Update ขยาย + เพิ่มนักเรียน + Dynamic Fields",
+   "original_line": 831,
+   "section_sha256": "d4fc78275d0cac114cfc146ac1091a27b96db9e02a3951c3eaf78aaab285cc52",
+   "kind": "domain",
+   "destination": "docs/domains/activities.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Activity check-in sheets, bulk update, dynamic fields",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L842",
+   "original_heading": "### 🛠️ Activity Excel Export ปรับปรุง — สถานะไทย + ชื่อไฟล์ + รูปแบบสวยงาม",
+   "original_line": 842,
+   "section_sha256": "47ae0c416b1577f559acc27e58f59b7bb678bc7ec2e99bcd8cee02bbdfe8ddf1",
+   "kind": "archive",
+   "destination": "docs/archive/legacy-skills.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Activity Excel export polish; layout-only change",
+    "confidence": "medium"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L852",
+   "original_heading": "### 🛠️ Global Font: Noto Sans Thai — ฟอนต์หลักของแอป (กัน fallback เป็น serif)",
+   "original_line": 852,
+   "section_sha256": "ecaa7a455b72d9cbe3b4b7a39918cada5b1ac7dbfb00feb4637c6f7b375fc0b5",
+   "kind": "skill",
+   "destination": ".agents/skills/frontend/references/ui-and-design-system.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Global Noto Sans Thai font to avoid serif fallback",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L863",
+   "original_heading": "### 🏠 Room-owned roster + hybrid profile — รายชื่อเป็นของห้อง, โปรไฟล์ = บัญชีกลาง + override ต่อห้อง",
+   "original_line": 863,
+   "section_sha256": "ac88ad37a2421e1895048909a336f311d98b26a65738bb8d7500fe55185ac5d0",
+   "kind": "domain",
+   "destination": "docs/domains/roster-and-onboarding.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Room-owned roster with hybrid central profile + per-room override",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L881",
+   "original_heading": "### 🛠️ สร้าง PR ตอน `gh` token หมดอายุ — ใช้ git credential store + GitHub REST API แทน",
+   "original_line": 881,
+   "section_sha256": "90294155801bc4af0fbf5ea9aae41f8021810d44bfd6099bee965de58d4b3fb5",
+   "kind": "domain",
+   "destination": "docs/domains/deploy-ops/ci-and-git.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "gh token expired: use git credential store + GitHub REST API",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L894",
+   "original_heading": "### 🛠️ Excel สรุปรายการนับโอนเงินเป็นรายจ่าย + สร้าง export สมุดรายวัน (General Journal)",
+   "original_line": 894,
+   "section_sha256": "fea185fa7c1154366976cfb14231c5f6d45ac278ff2782188a7e23d3ab5087f7",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/journal-and-reports.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Finance workbook counted transfers as expense; general journal export",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L906",
+   "original_heading": "### 🛠️ เทส summary ที่ไม่ระบุเดือน \"กลายเป็นเทสเก่า\" เมื่อเวลาจริงเลย CUTOFF_DATE (2026-09-01) — ยกระดับเป็นบัญชีคู่ หรือยัดวันที่ยุคเก่าให้ชัด",
+   "original_line": 906,
+   "section_sha256": "6d07c8123c78e895f8f3560382b61189efa4c14805ac4208d80e1046dcab20e9",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/pytest-backend.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Time-dependent test rots when real date passes CUTOFF",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L916",
+   "original_heading": "### 🛠️ Reconciliation Script — กระทบยอด Legacy ↔ บัญชีคู่: ยึด `finance_accounts.balance` เป็นจริง แล้วปรับ journal (equity 3001 เป็นขาสะท้อน)",
+   "original_line": 916,
+   "section_sha256": "4fe74394a7792551e46d730fc524d8ba6b0c44ca9674dc6ecf0bb3d578decf45",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/journal-and-reports.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Reconciliation script anchors to finance_accounts.balance",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L931",
+   "original_heading": "### 🐛 SQL — กรอง `JE.status <> 'voided'` ต้องอยู่ใน WHERE ของ subquery ไม่อยู่ใน ON clause ของ LEFT JOIN",
+   "original_line": 931,
+   "section_sha256": "40b48816829e59f60e32ab820d567ab5253eb598e64cea7b7328fcad6a26feb3",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/sql-asyncpg.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "JE.status filter must be in subquery WHERE, not LEFT JOIN ON",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L949",
+   "original_heading": "### 🛠️ Excel Export ระดับ Enterprise (ERP) — ข้อมูล \"ลูกหนี้/โปรเจค\" เป็น Real-time, sheet Tab ≤ 31 ตัวอักษร, แยก data-fetch ออกจาก builder",
+   "original_line": 949,
+   "section_sha256": "eae1871c7791d39dfec77024d33bd076b70824b33fe53e41202c0d66ede1831d",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/journal-and-reports.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Enterprise Excel export: real-time debtors, sheet tab limit, split fetch",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L962",
+   "original_heading": "### 🎨 Frontend — เปลี่ยน Design System ทั้งระบบเป็น \"Academic Ledger\" (stone paper + น้ำเงินเดียว + เส้นบาง)",
+   "original_line": 962,
+   "section_sha256": "0babf79a326a7232b13317fc17f765258f71c4e801e1c175d7f0828c10b3ef85",
+   "kind": "skill",
+   "destination": ".agents/skills/frontend/references/ui-and-design-system.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Academic Ledger design-system switch (tokens, palette, lines)",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L981",
+   "original_heading": "### 📱 Frontend — บั๊คมือถือ 3 ตัวที่ \"มองไม่เห็น\" จนกว่าจะรู้กลไก: หัวข้อถูกบีบ, `sm:p-*` ทับระยะกันแท็บล่าง, และคอมเมนต์ในแท็ก",
+   "original_line": 981,
+   "section_sha256": "6d1450273cda536e0918a905894e9cb5f933ea7a3615f4b8bd6cc1c85dc07b80",
+   "kind": "skill",
+   "destination": ".agents/skills/frontend/references/mobile-and-css.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Mobile bugs: squeezed headings, sm:p overlap, tag comments",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1005",
+   "original_heading": "### 🧩 Frontend — แผนที่ lookup ใน Vue template (`Record<string, T>`) พัง type-check เพราะ `noUncheckedIndexedAccess`",
+   "original_line": 1005,
+   "section_sha256": "0d013f07dce5e275a2f44a7d043fe89d3ee5dac4e1dc2676a5440c18939cb042",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/vitest-frontend.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "noUncheckedIndexedAccess breaks Vue template lookup maps",
+    "confidence": "medium"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1019",
+   "original_heading": "### 📱 Frontend — `truncate` บน \"ข้อมูลที่อ่านอย่างเดียว\" = ซ่อนข้อมูลถาวรบนมือถือ",
+   "original_line": 1019,
+   "section_sha256": "535f47acc66ecaef4654b2ba732e0419bc5f7efc319e2f9bbb4c7803d1d3b539",
+   "kind": "skill",
+   "destination": ".agents/skills/frontend/references/mobile-and-css.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "truncate on read-only data hides information on mobile",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1028",
+   "original_heading": "### 🤖 Process — แปล enum เดียวกันด้วยเอเจนต์ขนานกัน = ข้อความไม่ตรงกันข้ามหน้า",
+   "original_line": 1028,
+   "section_sha256": "f550283b993557bc6dfd2abf46109e3a8627c57c95eb51789239089f2d9f8e22",
+   "kind": "domain",
+   "destination": "docs/domains/deploy-ops/ci-and-git.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Parallel agents translating same enum produce inconsistent labels",
+    "confidence": "medium"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1045",
+   "original_heading": "### 📄 Frontend — เปลี่ยน \"จำนวนแถวต่อหน้า\" ต้องรีเซ็ต/หนีบ page ด้วย ไม่งั้นได้ \"ไม่พบรายการ\" ปลอม",
+   "original_line": 1045,
+   "section_sha256": "4cde779eaf74daf3207657aab89d518d29af8bedce645a1d6636d7e79fbd10da",
+   "kind": "skill",
+   "destination": ".agents/skills/frontend/references/vue-reactivity-and-data.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Rows-per-page change must reset/clamp page",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1067",
+   "original_heading": "### 🐛 Timezone — `datetime` แบบ naive เทียบกับคอลัมน์ `timestamptz` = asyncpg ตีความเป็น \"เวลาท้องถิ่นของเครื่อง\" ไม่ใช่ UTC (งบการเงินกินข้อมูลข้ามวัน)",
+   "original_line": 1067,
+   "section_sha256": "e5c13ccd71d180057514e9f25f069e2d936265082176adc10fa8ba955d298eee",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/timezone-dates.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Naive datetime vs timestamptz interpreted as local time",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1084",
+   "original_heading": "### 🐛 Finance — `_compose_balance_sheet` ฮาร์ดโค้ด `liability_total = 0.0` → `is_balanced` เป็นเท็จหลอก ๆ บนเอกสารที่พิมพ์ออกมา",
+   "original_line": 1084,
+   "section_sha256": "b941dc02fed255b68560f3126ec95d74a4c168b6ccdb69996b5b4649ae26c655",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/journal-and-reports.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Balance sheet hardcoded liability_total=0 gives false unbalanced flag",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1092",
+   "original_heading": "### 🐛 Routers — `from models.finance_schemas import *` ทำให้การเพิ่ม `__all__` ในไฟล์ schema พังทั้ง router",
+   "original_line": 1092,
+   "section_sha256": "5e2aa191940a049cdfc5ef067d670c88cc37abcfe16d4a9185c5c78cbdbbe852",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/layering-and-api.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Wildcard schema import breaks router when __all__ added",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1100",
+   "original_heading": "### 🧪 Tests — เทสต์ export ที่ assert ด้วย **index ของคอลัมน์/แถว** เน่าเงียบ ๆ เมื่อ layout ขยับ (แต่ assert ด้วย **ป้ายชื่อ** ก็ยังเน่าได้ถ้าป้ายถูกเติม suffix)",
+   "original_line": 1100,
+   "section_sha256": "1c77c6c19d7e84749be745f45f92b6f2bb89b00c7424ff09ad0b3174b9339475",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/pytest-backend.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Export tests bound to column/row index rot on layout change",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1113",
+   "original_heading": "### 🧪 Tests — `clean_database` เป็น autouse + `TRUNCATE ... CASCADE` ⇒ fixture ที่สร้าง room/user ต้อง **function-scoped** และห้าม hardcode id",
+   "original_line": 1113,
+   "section_sha256": "ae7966af434bb3230ad69462189c4ebcf601fccadff8f279647a9ccf078eb13c",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/pytest-backend.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "clean_database autouse TRUNCATE: function-scoped fixtures, no hardcoded ids",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1121",
+   "original_heading": "### 🕐 Dates — แก้ขอบเขตเวลาแบบ **ไม่ครบทุกจุดในไฟล์เดียวกัน** ทำให้ไฟล์ที่เคย \"ผิดเหมือนกันทั้งไฟล์\" กลายเป็น \"ขัดแย้งกันเองในไฟล์เดียว\"",
+   "original_line": 1121,
+   "section_sha256": "92f7db1d9379b1764d65542f7e3cee3b49184269cea94e7c6cef3dc2bb380cdc",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/timezone-dates.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Incomplete time-bound fix leaves file internally inconsistent",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1130",
+   "original_heading": "### 🧭 Timezone — **`TIMESTAMP DEFAULT CURRENT_TIMESTAMP` ไม่ได้แปลว่า \"เวลาไทย\"** และการแก้ TZ บางส่วนทำให้ **คนละ endpoint ใช้ปฏิทินคนละใบ**",
+   "original_line": 1130,
+   "section_sha256": "9108c9f0d380fede686420e6173bfd99657a44fff87f88518098b57bd2607b1a",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/timezone-dates.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "TIMESTAMP DEFAULT CURRENT_TIMESTAMP is not Thai time",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1144",
+   "original_heading": "### 🧾 Tests — ก่อนเชื่อว่า \"เทสต์ที่ล้มเป็นของเดิม\" ต้อง **A/B ด้วย subset** และ **อย่าเชื่อจำนวนที่บันทึกไว้ก่อนหน้า**",
+   "original_line": 1144,
+   "section_sha256": "7afdbb3f54fc1cd65e5a5922ac4e2294652dfcbddd1b70783e97df72ce2facf8",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/harness-honesty.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "A/B failing tests with subset; don't trust prior counts",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1162",
+   "original_heading": "### 🕐 Timezone — หลังตัดสินใจยึด \"เวลาไทย\" ต้องแก้ **สองทิศทาง**: ขาเข้า (SQL) และขาออก (API) — ขาออกนี่คือตัวที่ผู้ใช้ **เห็น** ผิด",
+   "original_line": 1162,
+   "section_sha256": "0bbe183eb55989d9eb7ab625743e4b20fce8eb1eb41f32f753a79e1df8c6a310",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/timezone-dates.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Thai calendar must be fixed on input (SQL) and output (API)",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1175",
+   "original_heading": "### 📊 Finance — เทียบ `date` กับคอลัมน์ `timestamptz` = Postgres แปลงเป็น **เที่ยงคืน UTC (07:00 ไทย)** ⇒ ยอด \"เดือนนี้\" ของ dashboard ไม่ตรงกับงบกำไรขาดทุน",
+   "original_line": 1175,
+   "section_sha256": "9d21753a9044eb19a4d5160d4782c8f2a85bf449b26b179be39c688871577c98",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/timezone-dates.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "date vs timestamptz comparison yields midnight UTC (07:00 Thai)",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1188",
+   "original_heading": "### 🧪 Tests — เทสต์ Excel export ที่ผูกกับ \"ชื่อ/ลำดับแผ่น + index ของแถวรวม\" เน่าพร้อมกัน **6 ตัวจาก commit เดียว** และวิธีซ่อมให้ไม่เน่าซ้ำ",
+   "original_line": 1188,
+   "section_sha256": "a9bcae72566af7a6d53094b97b12bb29b92f3600c642d7ba9d165d2ef332b3c8",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/pytest-backend.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Export tests tied to sheet names/order/row index rot together",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1200",
+   "original_heading": "### ⚠️ Finance — **KNOWN GAP**: แถว legacy-only ที่ \"วันที่ไทย\" ข้ามเส้นตัด มองไม่เห็นจากทั้งสองผู้อ่าน (ช่วงเปลี่ยนผ่าน ~7 ชั่วโมง)",
+   "original_line": 1200,
+   "section_sha256": "eaac79522bace22e4d1343d8f13a11e851bb2cd2dae43381abf17c81721ac4ed",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/journal-and-reports.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "quality-review-override",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1208",
+   "original_heading": "### 📅 Frontend — ค่าเริ่มต้นของตัวกรองเดือนจาก `new Date().getMonth()` = **ปฏิทินของอุปกรณ์ผู้ใช้** ไม่ใช่ของไทย (เปิดหน้ามาผิดเดือนทั้งหน้า)",
+   "original_line": 1208,
+   "section_sha256": "dcbd3f3c0ae8fce22cd54b2bc658aaedc4200ffbaf26252efe163b8d92ae8fdc",
+   "kind": "skill",
+   "destination": ".agents/skills/frontend/references/vue-reactivity-and-data.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "quality-review-override",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1227",
+   "original_heading": "### 🩹 Finance — แถว Legacy ที่ \"วันที่ไทย\" ข้ามเส้นตัดแล้วแต่ไม่มี journal = **แถวที่ไม่มีผู้อ่านฝั่งใดรับ** (หายจากประวัติทั้งที่ข้อมูลอยู่ครบ)",
+   "original_line": 1227,
+   "section_sha256": "b223dc8f13726a92f59cfb7abc4a42c3f4d31cc17de5a940b7559a3d43285763",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/journal-and-reports.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "quality-review-override",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1257",
+   "original_heading": "### 🤖 Discord bot — `get_target` มี default `target_type=\"room\"` ⇒ บอทที่ลืมส่ง `target_type=server` ได้ **404 \"ไม่พบห้อง\"** ทั้งที่ห้องมีอยู่",
+   "original_line": 1257,
+   "section_sha256": "7993e43b6f2ddba90f95667f3fa1a8a7ad342e5926d515a3772a50ac7f2e5755",
+   "kind": "skill",
+   "destination": ".agents/skills/discord-bot/references/api-and-redis.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Bot get_target default target_type=room causes 404",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1281",
+   "original_heading": "### 🧪 Tests — ลืม prefix `/api/classroom` ⇒ **ทุกเทสต์ได้ 404 `{\"detail\":\"Not Found\"}` ของ FastAPI เอง** และตัวที่ \"ผ่าน\" คือตัวที่ผ่านด้วยเหตุผลผิด",
+   "original_line": 1281,
+   "section_sha256": "aacaa9136d430a608b337ca9103402595c1d726ff35b8e18107aa33ae4b84c99",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/pytest-backend.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Missing /api/classroom prefix makes all tests 404 yet pass",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1297",
+   "original_heading": "### 🐛 Routers — `rooms.id` เป็น SERIAL (int4) ⇒ เอา guild_id ของ Discord (~19 หลัก) ไปหา `WHERE id = $1` ได้ **HTTP 500 `OverflowError`** ไม่ใช่ 404",
+   "original_line": 1297,
+   "section_sha256": "83cee3abb1468c803d41ad2118c3f10969cc8cbec979e21a8929a3078db97ed9",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/layering-and-api.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "rooms.id SERIAL vs Discord guild id causes OverflowError 500",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1310",
+   "original_heading": "### 💰 Finance — `finance_transactions` **ไม่ใช่ตาราง legacy** แต่เป็น dual-write mirror ที่ครบทั้งสองยุค ⇒ งบประมาณอ่านตารางนี้ตารางเดียว ห้าม clamp ที่ CUTOFF และห้ามอ่าน journal",
+   "original_line": 1310,
+   "section_sha256": "0cbeae72e3068c594cf95fd56c08f3b7455aebe5b37201f60c0d32e1b2b28c4b",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/journal-and-reports.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "finance_transactions is a dual-write mirror; budgets read only it",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1319",
+   "original_heading": "### 🕐 SQL — งบประมาณต้องเทียบ \"วันไทย\" กับ **สองชนิดคอลัมน์ที่เก็บโซนต่างกัน** ในคำสั่งเดียว ⇒ `LEFT JOIN LATERAL` เดียวมีสองนิพจน์เวลา",
+   "original_line": 1319,
+   "section_sha256": "602a8425bea5c176a6de202cda14c2c34a13cd24d93dd2b9149faaa04c91c4f5",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/sql-asyncpg.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Budget query compares Thai day against two column types",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1335",
+   "original_heading": "### 🐛 Finance — guard `delete_category` ที่กรอง `deleted_at IS NULL` **ไม่ตรงกับ FK `ON DELETE RESTRICT`** ⇒ ลบงบก่อนแล้วลบหมวด = HTTP 500 ดิบ",
+   "original_line": 1335,
+   "section_sha256": "e42774578f7ade43be118f65715148f6e9ceb65b745dc76bacc6121a668db88b",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/schema-migrations.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "delete_category guard mismatches FK ON DELETE RESTRICT",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1348",
+   "original_heading": "### 🧪 Tests — เทสต์ที่พิสูจน์ว่า SQL clause \"มีผลจริง\" ต้องหาทรงข้อมูลที่ **clause เดียวเปลี่ยนคำตอบได้** ไม่งั้นเทสต์ผ่านทั้งที่ถอด clause ออก",
+   "original_line": 1348,
+   "section_sha256": "e9b52b1f92bc8c00db4d8c84d84f991de69fbbc9f0faec176dc1e9fe9e0a4464",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/pytest-backend.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "To prove a SQL clause matters, test data must make it change result",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1360",
+   "original_heading": "### 🎨 Frontend — `npm run format` **ไม่ปลอดภัยกับ repo นี้**: โค้ดทั้ง repo ไม่เคยถูกจัดฟอร์มด้วย Prettier ภายใต้ config ใดเลย (ไม่ใช่แค่เรื่อง `semi`) ⇒ rewrite 67 ไฟล์เสมอ",
+   "original_line": 1360,
+   "section_sha256": "6dbfe1a1d96d74ac0591fdae7a9fc150a4f0cdd27f7e4a5b9766e051e28282a1",
+   "kind": "domain",
+   "destination": "docs/domains/deploy-ops/proxy-health-and-docs.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "npm run format unsafe: repo never Prettier-formatted (67 files)",
+    "confidence": "medium"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1375",
+   "original_heading": "### 🔢 Finance — เลขรันเอกสารต้องมาจาก `ON CONFLICT DO UPDATE ... RETURNING` ไม่ใช่ `MAX(seq)+1` และต้อง **เก็บ** ไม่ใช่ **คำนวณ**",
+   "original_line": 1375,
+   "section_sha256": "e243c1bdb756d20ade3b25ff578d198d1503cdf57fcabbf65c471860c0eb9043",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/receipts-and-numbering.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Document numbers from ON CONFLICT DO UPDATE RETURNING, not MAX+1",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1392",
+   "original_heading": "### 🧾 Finance — ใบเสร็จ **idempotent** แต่ใบแจ้งหนี้ **point-in-time** — ความไม่สมมาตรนี้ถูกเข้ารหัสไว้ในรูปทรงของ partial unique index",
+   "original_line": 1392,
+   "section_sha256": "78b24b5f472b3cdaf282d0b080c6567598546f6f666e36c222c2f278fe98163a",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/receipts-and-numbering.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Receipt idempotent vs invoice point-in-time in partial unique index",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1408",
+   "original_heading": "### 🗓️ Finance — ปี พ.ศ. ของเลขเอกสารต้องมาจาก **เหตุการณ์รับเงิน** ไม่ใช่ `student_payments.paid_at` (และต้องคิดเป็นเวลาไทย ไม่ใช่ UTC)",
+   "original_line": 1408,
+   "section_sha256": "b99bc28f22a4f70223f4356142dadcb328e10b1c2992d4c2f81bde6a0e25c5a7",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/receipts-and-numbering.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Document BE year comes from payment event, not paid_at",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1421",
+   "original_heading": "### 🖨️ PDF — ฟอนต์ไทยต้อง **ส่งไปกับ request** และต้องเป็นฟอนต์ **static** (variable font → Chromium ถอยไปวาด glyph เป็น Type 3)",
+   "original_line": 1421,
+   "section_sha256": "dae13a02416901a85b8d0d9fe23c6a9adefa0d22c5080729561f3b7c1d232e0d",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/documents-and-pdf.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Thai font must travel with PDF request and be a static font",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1443",
+   "original_heading": "### 🧪 PDF — `grep /FontFile2` ในไฟล์ PDF ดิบ ๆ ได้ **false negative** เพราะ PDF 1.5+ บีบอัด dictionary ไว้ใน object stream (และ Skia เขียน ToUnicode เป็น `bfrange`)",
+   "original_line": 1443,
+   "section_sha256": "e197dbbc5529349f15a73ffffd06ce1872c15b4f7cb5642464d232127c7a24c4",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/documents-and-pdf.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "grep /FontFile2 gives false negative on compressed PDF 1.5",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1451",
+   "original_heading": "### 🧾 ใบเสร็จผูกกับ **งวดรับเงิน** ไม่ใช่ **บิล** — \"ออกใบเสร็จทั้งหมด\" จึงข้ามใบของงวดก่อนหน้าไป",
+   "original_line": 1451,
+   "section_sha256": "fa053bf01abb216340be0065e214a3856a0429d9e799ba1fae8c1f171634c170",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/receipts-and-numbering.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Receipt binds to payment installment, not bill",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1459",
+   "original_heading": "### 🔒 ล็อกสองทรัพยากรคนละระดับ = deadlock ที่กลายเป็น **500** เพราะ asyncpg โยน exception ที่ router ไม่รู้จัก",
+   "original_line": 1459,
+   "section_sha256": "1fd0cfc27edc9dc109d9bd3725a42e00bdf017b65fd925f5d7aa7c724abc83db",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/sql-asyncpg.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Locking two resources at different levels deadlocks into 500",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1472",
+   "original_heading": "### 🚧 `f\"{seq:04d}\"` **ไม่ error** เมื่อเกิน 9999 — มันกว้างขึ้นเอง แต่ path param ที่ผูกกับ pattern 4 หลักจะปฏิเสธตลอดกาล",
+   "original_line": 1472,
+   "section_sha256": "1cd4a366b6c3b1603e76ff34b9da5d704f162388611a93230f30a7877540006c",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/receipts-and-numbering.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "seq:04d widens past 9999 but 4-digit path pattern rejects forever",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1489",
+   "original_heading": "### 📄 เอกสาร \"point-in-time\" ต้องใช้วันที่ **ออกเอกสาร** ไม่ใช่เวลาของเหตุการณ์ล่าสุด (`paid_at` ถูกทับทุกงวด)",
+   "original_line": 1489,
+   "section_sha256": "1c214d0ad57fc5e0d845dd7a3de4cde836b3e5f6d946011d5706bf75c420b457",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/receipts-and-numbering.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Point-in-time document must use issue date, not latest event",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1508",
+   "original_heading": "### 🔐 เส้นทางที่เปิดด้วย `require_member` = **สมาชิกทุกคนอ่านได้** ⇒ ข้อความ error ห้ามมี URL/hostname ภายใน",
+   "original_line": 1508,
+   "section_sha256": "2fc2656cf2379bbb5534872f4f99f217edd47705aecef1a30a349cdd083ecb37",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/rbac-and-audit.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "require_member routes must not leak internal URL/hostname in errors",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1521",
+   "original_heading": "### 🏁 การ fetch ที่ผูกกับตัวกรองต้องมี \"ตัวนับรุ่น\" — ลำดับที่คำตอบกลับมาไม่รับประกัน",
+   "original_line": 1521,
+   "section_sha256": "91a0ea821cadee0f6d104f700e564ebee5227000e7d06e1c09cccc2363826ad0",
+   "kind": "skill",
+   "destination": ".agents/skills/frontend/references/async-events-and-downloads.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Filter-bound fetches need a generation counter",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1541",
+   "original_heading": "### ⏱️ `URL.revokeObjectURL` ต้อง **เลื่อนออกไปหนึ่งคาบ** — revoke ต่อจาก `click()` ทำให้ไฟล์ถูกยกเลิกเงียบ ๆ",
+   "original_line": 1541,
+   "section_sha256": "f084d2f3b0525483253ce400f65def8555ac82ae841437833726a226ee19efe2",
+   "kind": "skill",
+   "destination": ".agents/skills/frontend/references/async-events-and-downloads.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "URL.revokeObjectURL must be deferred past click()",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1555",
+   "original_heading": "### 🧬 เทสต์ regression ที่ \"ผ่านทันที\" ไม่ใช่หลักฐาน — ต้อง **mutation test** ก่อนเชื่อ",
+   "original_line": 1555,
+   "section_sha256": "a464700f1bf6422416b3753528412599a55458a90bc45c8c294cab1d458c0b10",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/mutation-testing.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Green regression test is not evidence; mutation-test first",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1570",
+   "original_heading": "### 🧬 mutation test ที่ \"NOT-CAUGHT\" **ไม่ได้แปลว่าเทสต์ไม่มีฟันเสมอไป** — ต้องแยก equivalent mutant ออกจากช่องโหว่จริงก่อนแก้",
+   "original_line": 1570,
+   "section_sha256": "ebaab455267bc141cee770d41cf62023cf2790e14175207a7f11111ed37e480c",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/mutation-testing.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "NOT-CAUGHT may be an equivalent mutant, not a toothless test",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1582",
+   "original_heading": "### 🛡️ Ops tool ที่บอกว่า \"dry-run ไม่เขียนอะไรเลย\" ต้องพิสูจน์ด้วย **ฐานข้อมูล** ไม่ใช่ด้วย **คำที่มันพิมพ์ออกมา**",
+   "original_line": 1582,
+   "section_sha256": "88564e53f9c3f000b91eacea77f2a6e329760669160b8bd415b6d4836fc0d666",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/harness-honesty.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Dry-run must be proven via DB, not by printed wording",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1604",
+   "original_heading": "### 🔬 ตอนพิสูจน์ว่าเกราะ read-only ทำงาน — \"ได้ exception\" ≠ \"เกราะทำงาน\" ต้อง assert **ชนิด** ของ exception และคำสั่งเขียนต้องเป็น SQL ที่ valid ก่อน",
+   "original_line": 1604,
+   "section_sha256": "305cc194783e3d384ee77f36e61a1a8af3187dd36890d3a17c5ff497a04bd51f",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/harness-honesty.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Read-only armor: assert exception type and use valid write SQL",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1628",
+   "original_heading": "### 🧪 เทสต์ที่ fixture เตรียมทางให้ครบ = เทสต์ที่ไม่เคยเดินบนเส้นทางที่มันอ้างว่าคุม",
+   "original_line": 1628,
+   "section_sha256": "a8b4df21eb957fe408bf22ac316d06b01889298dc86f8969fe01947d44cfa536",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/harness-honesty.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Fixture that pre-clears the path means test never walks it",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1639",
+   "original_heading": "### 🔁 \"แก้เสร็จแล้ว\" ≠ \"แก้ครบ\" — จุดที่รายงานมายกมา 1 จุด มักมีพี่น้องอีก N จุดที่ไม่มีใครพูดถึง",
+   "original_line": 1639,
+   "section_sha256": "0fb32cfc345089705b3ce11f3d0c0834b1aa51c5540bd4728ce48446d7ef49b8",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/verification-gates.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Fixed != fixed completely; one reported point has siblings",
+    "confidence": "medium"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1653",
+   "original_heading": "### 💰 `DECIMAL` เปล่า ๆ = **สเกลไม่จำกัด** ⇒ ยอดต่ำกว่าสตางค์ผ่าน guard มาได้ แล้วไปชน CHECK constraint = 500",
+   "original_line": 1653,
+   "section_sha256": "abafcf7146bee237aa1b70b6b346e483486cf24ba2eecc42172562b7d4368645",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/schema-migrations.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Bare DECIMAL allows sub-cent scale; add precision and CHECK",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1669",
+   "original_heading": "### 🔒 advisory lock ที่ครอบแค่ \"เส้นทางที่กำลังดูอยู่\" ไม่ได้ปิดคลาส deadlock — และ `ORDER BY` + locking clause เชื่อลำดับไม่ได้",
+   "original_line": 1669,
+   "section_sha256": "ed6ab36a7fa0ffc18e5d47b126eec6c5c510be9187acb8e7d82e23460426b3b3",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/sql-asyncpg.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Advisory lock on one path doesn't close the deadlock class",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1685",
+   "original_heading": "### 🏁 หน้าเดียวอาจต้องมี **หลาย guard** และ guard ต้องครอบ `catch`/`finally` ด้วย ไม่ใช่แค่ทางสำเร็จ",
+   "original_line": 1685,
+   "section_sha256": "f439546f08a71e31ec60fcd06289d56bcb45c9898e3b95fab67bf0651be048ad",
+   "kind": "skill",
+   "destination": ".agents/skills/frontend/references/async-events-and-downloads.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "One page may need multiple guards; cover catch/finally",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1702",
+   "original_heading": "### ⏱️ (แก้คำอธิบายเดิม) `setTimeout(..., 0)` **ไม่ได้** การันตีว่าเบราว์เซอร์อ่าน URL ไปแล้ว — และ 0 ms สั้นเกินไปสำหรับไฟล์ใหญ่",
+   "original_line": 1702,
+   "section_sha256": "de77e4d03ff3ae1d7b81f062f3a99651ae6d9a4195ed4f5af1141ed431d2b121",
+   "kind": "skill",
+   "destination": ".agents/skills/frontend/references/async-events-and-downloads.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "setTimeout(0) doesn't guarantee URL consumed; 0ms too short",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1717",
+   "original_heading": "### 🗂️ DDL — `IF NOT EXISTS` **ไม่ได้** แปลว่า \"ทำให้ตรงกับที่เขียนไว้\" — มันแปลว่า \"ถ้ามีแล้วก็ผ่านไป\"",
+   "original_line": 1717,
+   "section_sha256": "c2b5330f3e1d72688c20552ed73452691ccdd6c11e88835eb10433b9073a558a",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/schema-migrations.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "DDL IF NOT EXISTS means skip, not make match",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1729",
+   "original_heading": "### 💥 `except asyncpg.UniqueViolationError` ใน explicit transaction = **ต้องมี SAVEPOINT** ไม่งั้นคำสั่งถัดไปพังเป็น 500",
+   "original_line": 1729,
+   "section_sha256": "bb0247cca69067b7acf15ec5051183592150412fe21a63171b2837e7b2469705",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/sql-asyncpg.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Catching UniqueViolation in a transaction needs SAVEPOINT",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1753",
+   "original_heading": "### 📤 `response_model` ตัดฟิลด์ที่ service คืนมาให้ **เงียบ ๆ** — ฟิลด์ใหม่ต้องประกาศที่โมเดล ไม่ใช่แค่ใน dict",
+   "original_line": 1753,
+   "section_sha256": "ea81e7e2df6893b740a402183e61a8cc2478d45e792ff4b6d1d0c446d30c08d1",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/layering-and-api.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "response_model silently strips fields returned by service",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1766",
+   "original_heading": "### 🔒 สถานะที่ \"ตันสองทาง\" ต้องทำให้ **เกิดไม่ได้ที่ DB** (CHECK) ไม่ใช่พึ่งวินัยของคนเขียนโค้ด",
+   "original_line": 1766,
+   "section_sha256": "b47ebd97d3f5ca348fc07b31a075b733f3952a062bb5bf60264b0a8b8214b20e",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/schema-migrations.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Impossible two-way state must be a DB CHECK, not convention",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1774",
+   "original_heading": "### 🗓️ \"วันที่ของเอกสาร\" ต้องเป็น **ค่าเดียวกันกับที่มาของปีบนเลขเอกสาร** — ไม่ใช่สองนาฬิกาที่บังเอิญตรงกัน",
+   "original_line": 1774,
+   "section_sha256": "f95215a7af7161140c2f7a058f86417802fc23af550b5ff9e7ebcfd8438965fc",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/receipts-and-numbering.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Document date must be the same value that drives the number's year",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1793",
+   "original_heading": "### 🧪 เทสต์ที่ seed สองค่า \"เกือบเท่ากัน\" **แยกไม่ออก** ว่าโค้ดอ่านคอลัมน์ไหน — ต้องบังคับให้ต่างกันก่อน",
+   "original_line": 1793,
+   "section_sha256": "68bdf7528da8e5387037f69bf63c5a5473ff3200b394204dcbab05c40382e476",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/pytest-backend.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Near-equal seeded values cannot prove which column is read",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1810",
+   "original_heading": "### 🔄 `init_db(pool)` รันใน lifespan ของ **ทุก replica** โดยไม่มี advisory lock ⇒ การ `DROP CONSTRAINT` + `ADD CONSTRAINT` มีช่วงแข่ง",
+   "original_line": 1810,
+   "section_sha256": "b114dfd67b49ea22a041f32e9dfb4c284d2c8c45128d492e3670f095559091f0",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/schema-migrations.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "quality-review-override",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1818",
+   "original_heading": "### 💰 ยอดบนเอกสารที่อ้าง \"ยอดค้าง\" ต้องมาจาก **predicate ชุดเดียวกับหน้าจอที่โชว์ยอดนั้น**",
+   "original_line": 1818,
+   "section_sha256": "d5504f3ab2e12d21f9817a1ebd8a8187a18d6f53dd56a58f054598d53d8e3cde",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/payables-credits-history.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Outstanding amount must use the same predicate as the debtor screen",
+    "confidence": "medium"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1835",
+   "original_heading": "### 📋 เอกสารที่แจกแจงรายการต้อง **snapshot** บรรทัดไว้ — ห้าม recompute ตอนพิมพ์",
+   "original_line": 1835,
+   "section_sha256": "3f481f4c7db227441b2b62f2e9e7bc4035e42fede39e44c789ac8065dd90dadd",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/documents-and-pdf.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Itemized documents must snapshot lines, not recompute at print",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1849",
+   "original_heading": "### 🖨️ PDF หลายใบในไฟล์เดียว: `padding` ต้องอยู่ที่ element **ต่อใบ** ไม่ใช่ `body` — วัดได้ 14.0mm",
+   "original_line": 1849,
+   "section_sha256": "36cad1e8894c654f396fdf864b9603f7a190e148d5df16be2e39c12ed2f13991",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/documents-and-pdf.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "quality-review-override",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1872",
+   "original_heading": "### 🔢 เทสต์ที่นับจำนวนครั้งของสตริงใน output — **คอมเมนต์ในเทมเพลตก็ถูกนับด้วย**",
+   "original_line": 1872,
+   "section_sha256": "8051fd3f5b5674537cbf449efdbffe99f4a82b1522a18076317161149a352b8d",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/pytest-backend.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Counting string occurrences in output also counts comments",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1886",
+   "original_heading": "### 💰 เงินรับล่วงหน้า = **หนี้สิน** ไม่ใช่รายได้ — และระบบนี้เพิ่งมี liability ledger ตัวแรก",
+   "original_line": 1886,
+   "section_sha256": "bb9b9a7ee997f1e852f865f5a70d818111a5db117c1bbd46d5b350291f0d5c85",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/payables-credits-history.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Advance payment is a liability, not revenue",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1902",
+   "original_heading": "### 🔇 งบประมาณ (หลัง CUTOFF) อ่าน journal ตาม `reference_type` ⇒ เพิ่ม `reference_type` ใหม่ต้องแก้ `budgets.py` ด้วย ไม่งั้น **ยอดหายเงียบ**",
+   "original_line": 1902,
+   "section_sha256": "4e9e27f473c05649be118467e2796c9b7f3fb27316ed03f6a4a702b0d4be14e5",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/journal-and-reports.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Budgets read journal by reference_type; new type must be added",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1919",
+   "original_heading": "### 🕳️ เอกสารที่ `student_payment_id IS NULL` **ไม่ถูกกันซ้ำ** โดย `idx_finance_receipts_tx_active`",
+   "original_line": 1919,
+   "section_sha256": "1a9e57c9bc8925c46d33267645f37763c7644a7ee1df250cc3adb58e2bd0856e",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/receipts-and-numbering.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "student_payment_id IS NULL documents bypass dedupe index",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1933",
+   "original_heading": "### 🧩 Pydantic `response_model` บังคับฟิลด์ที่ **ตัวสร้าง dict ไม่ได้ใส่** ⇒ 500 ทุกครั้ง (และตัวเลขใน error ชี้ผิดที่)",
+   "original_line": 1933,
+   "section_sha256": "743e562921b3a67c88b9580e40480e9cd8af166960c8e8260c0776534054cd9c",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/layering-and-api.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "response_model requires fields the dict builder didn't add (500)",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1948",
+   "original_heading": "### 🗑️ อ่าน \"ยอดคงเหลือแบบ snapshot\" **หลัง** soft delete แถวที่เป็น snapshot ⇒ คืนเงินสองรอบ",
+   "original_line": 1948,
+   "section_sha256": "487e705af5237ec9642a3aab61737bdf64a6ed1c660f1d46b723aa142ab8b0d2",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/payables-credits-history.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Reading snapshot balance after soft delete refunds twice",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1963",
+   "original_heading": "### 🖨️ Jinja: `{% if d.x is not none %}` บนคีย์ที่ **หายไป** = `True` ⇒ `format(Undefined)` ระเบิด (ใบรับเงินล่วงหน้าดาวน์โหลดไม่ได้ 500)",
+   "original_line": 1963,
+   "section_sha256": "f528ffc16f64d2498fc40c442178351336a0c25953a7ea19a8e2b019e33f3cad",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/documents-and-pdf.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Jinja is-not-none on missing key is True; format(Undefined) explodes",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1983",
+   "original_heading": "### 🧾 เอกสารที่ \"ไม่มีบิล\" ต้องมีถ้อยคำของตัวเอง — `is_receipt`/`doc_type` ที่ไม่ครบจะพิมพ์ด้วยคำของใบแจ้งหนี้ทั้งใบ",
+   "original_line": 1983,
+   "section_sha256": "eb3e2dbbea3fce2d0f31f457cbb2d2db5fbed82a061e865feb82c176f092b537",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/receipts-and-numbering.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Bill-less documents need their own wording, not invoice copy",
+    "confidence": "medium"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L1996",
+   "original_heading": "### 🔗 อาร์เรย์ใน query string: axios ส่ง `student_ids[]=1` แต่ FastAPI ต้องการ `student_ids=1` ⇒ **422 ที่มองไม่เห็นจากฝั่ง backend เลย**",
+   "original_line": 1996,
+   "section_sha256": "50173b2986ffa0230cd2a8c2c9aff40eeb6f48428a5773a0d5f4ca6227f03001",
+   "kind": "skill",
+   "destination": ".agents/skills/frontend/references/async-events-and-downloads.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "axios sends student_ids[]=; FastAPI needs student_ids=",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2014",
+   "original_heading": "### ✂️ `truncate` บนบรรทัดที่มี **ตัวเลขเงิน** = ตัวเลขโกหก (฿1,500.00 อ่านเป็น ฿1,50…)",
+   "original_line": 2014,
+   "section_sha256": "7b58f29a372e9c0413d574182e26ed0f358b2c9e65669bb6fa232d4c0bcd81f1",
+   "kind": "skill",
+   "destination": ".agents/skills/frontend/references/mobile-and-css.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "truncate on money figures shows lying numbers",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2021",
+   "original_heading": "### 🔀 `origin/main` ที่ยังไม่ `git fetch` ⇒ สรุปผิดว่า PR จะมีกี่เรื่อง (และเนื้อหาอะไร)",
+   "original_line": 2021,
+   "section_sha256": "391702edb18b463e7551b5a334ce93fed10804ee636d895990ff45edd9f33afe",
+   "kind": "domain",
+   "destination": "docs/domains/deploy-ops/ci-and-git.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Stale origin/main misreports PR scope",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2028",
+   "original_heading": "### 🚫 `gh pr edit` ล้มด้วย GraphQL \"Projects (classic) is being deprecated\" — และการกลบ stderr ทำให้ดูเหมือนสำเร็จ",
+   "original_line": 2028,
+   "section_sha256": "a2b853504d6e0f5a0b59b231d8a72a2d9cd6d9cb0478ae12728ec81a728c063d",
+   "kind": "domain",
+   "destination": "docs/domains/deploy-ops/ci-and-git.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "gh pr edit breaks on Projects classic deprecation; stderr hidden",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2035",
+   "original_heading": "### 🧩 asyncpg คืนคอลัมน์ `jsonb` เป็น **สตริง** — `if not isinstance(x, dict): x = {}` คือการทิ้งข้อมูลจริงอย่างเงียบ ๆ",
+   "original_line": 2035,
+   "section_sha256": "11d452ffe37af11f0bfbfa1af109b81291654f06579ef2b1366e88e18712f6c7",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/sql-asyncpg.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "asyncpg returns jsonb as string; don't silently discard non-dict",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2059",
+   "original_heading": "### 🎲 `hash()` ของสตริงใน Python ถูกใส่ salt **ต่อโปรเซส** — ห้ามใช้สร้างค่าที่ client อ้างอิง",
+   "original_line": 2059,
+   "section_sha256": "3f9836ac27bc0ef9c2f1ae56775b7564ffe080324ed428b4c38eaf4677f812be",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/layering-and-api.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "quality-review-override",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2071",
+   "original_heading": "### 🧪 harness ของ mutation test ที่ \"พังตอนสตาร์ท\" ถูกรายงานเป็น \"เทสต์จับได้\" — vitest 4 ไม่มี `--reporter=basic`",
+   "original_line": 2071,
+   "section_sha256": "2533b8fb813e7d96ff9bc06fbc4775f479808d0837d8aca99827057470238b0b",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/vitest-frontend.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "vitest mutation harness failing at start reported as caught",
+    "confidence": "low"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2086",
+   "original_heading": "### 🧬 รายการ mutation ที่ \"เราเลือกเอง\" ไม่ได้วัดความครอบคลุม — \"14/14 · รอด 0\" คือความมั่นใจปลอม",
+   "original_line": 2086,
+   "section_sha256": "140c0c9317c95450909f479a2a8b5814c7f63b76e5712a4a810d0cd47f69b48a",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/vitest-frontend.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Self-chosen mutation list gives false coverage confidence",
+    "confidence": "low"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2094",
+   "original_heading": "### 🖱️ `.click()` บนปุ่มที่ `disabled` ไม่ยิง event เลย (ทั้งเบราว์เซอร์และ jsdom) ⇒ เทสต์เขียวเพราะไม่ได้ทดสอบอะไร",
+   "original_line": 2094,
+   "section_sha256": "fc7259faa862ad95cdb643cdd3657a1fc78231616530a41c9261db5a5c7d7757",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/vitest-frontend.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": ".click() on disabled button fires nothing; test tests nothing",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2108",
+   "original_heading": "### 🧭 Safari (macOS) ไม่ย้ายโฟกัสมาที่ `<button>` เมื่อคลิกด้วยเมาส์ — อย่าผูก `Escape` กับ \"โฟกัสอยู่ที่ปุ่ม\"",
+   "original_line": 2108,
+   "section_sha256": "14e4f888da1afbc72d7bb8dabdf6cec7d7c5cd8f11227aa8c1b2aac377e945f0",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/vitest-frontend.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Safari doesn't focus clicked button; don't tie Escape to focus",
+    "confidence": "low"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2118",
+   "original_heading": "### ✂️ เมนู `position: absolute` ใช้ไม่ได้กับตารางที่ `overflow-hidden` + `overflow-x-auto` — ต้อง Teleport ไป `body` + `fixed`",
+   "original_line": 2118,
+   "section_sha256": "22f25cdb561e0b31efa19c67abf90416f568b9f0e84a4f784efc71113e987070",
+   "kind": "skill",
+   "destination": ".agents/skills/frontend/references/ui-and-design-system.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "absolute menu fails in overflow table; Teleport + fixed",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2128",
+   "original_heading": "### 🎨 Tailwind arbitrary value ที่มี `calc()` ต้องใส่ `_` แทนเว้นวรรค ไม่งั้นถูกทิ้งเงียบ ๆ",
+   "original_line": 2128,
+   "section_sha256": "1ff767e37156db2710fd577db5b9ae52b052c2d996ed72f7cfd17e2941fe1f51",
+   "kind": "skill",
+   "destination": ".agents/skills/frontend/references/mobile-and-css.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Tailwind calc() arbitrary value needs underscores",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2136",
+   "original_heading": "### 🗡️ ฆ่า mutation harness กลางคัน = ไฟล์ที่กำลัง mutate ค้างอยู่ในสภาพพัง และ **กู้ไม่ได้ถ้ายังไม่ commit**",
+   "original_line": 2136,
+   "section_sha256": "7e4eb098f3a9550cf9550e380614fd7169548eb19b46ec858b8ba3869cd8c83a",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/mutation-testing.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Killing mutation harness mid-run leaves file broken/unrecoverable",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2152",
+   "original_heading": "### 🧱 คอลัมน์ที่เพิ่มทีหลังต้อง ALTER และ **index ของมันต้องอยู่ในบล็อก ALTER ด้วย** — `CREATE TABLE IF NOT EXISTS` เป็น no-op บน DB ที่ deploy แล้ว",
+   "original_line": 2152,
+   "section_sha256": "282f944c5a207c9cbd0f64a0be2a0492e2482098d08663e99dde193aecb24999",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/schema-migrations.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Late column must ALTER; index belongs in ALTER block too",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2169",
+   "original_heading": "### 🔢 `COUNT(*) OVER (PARTITION BY …)` โกหกเมื่อมี `WHERE` กรองสมาชิกออก — \"ขนาดชุด\" ต้องมาจากคำขอที่สอง",
+   "original_line": 2169,
+   "section_sha256": "75504e5051f41b577d46173496cbf02c4aee511d941ee1f5dc04664ee1cbbaef",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/sql-asyncpg.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "COUNT(*) OVER lies when WHERE filters members; second query needed",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2184",
+   "original_heading": "### 🔗 FK คู่ `(child_id, room_id)` + MATCH SIMPLE = กันเอกสารข้ามห้องที่ระดับ DB และ **ห้าม `ON DELETE SET NULL` เด็ดขาด**",
+   "original_line": 2184,
+   "section_sha256": "202b1bbfb533483e7acf321cfdffa5ff5cf41de188c3f6eaa06c8c554d139179",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/schema-migrations.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Pair FK (child_id, room_id) prevents cross-room docs; no SET NULL",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2199",
+   "original_heading": "### 🧪 `noUncheckedIndexedAccess` ทำให้ **ไฟล์เทสต์** type-check ไม่ผ่านที่ `arr[0]` — ใช้ helper ที่ throw แทน `!`",
+   "original_line": 2199,
+   "section_sha256": "a5d58e97035cb01bd00e82098dec93ffc606db8dbe163d55ca3fb7dfa1dfb635",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/vitest-frontend.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "noUncheckedIndexedAccess breaks test files at arr[0]",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2217",
+   "original_heading": "### 🗡️ (เสริม) mutation harness ภาษา Python ก็ต้องสำรอง **ไฟล์ที่ยังไม่ commit** ออกนอก repo — และงาน F5 mutate ไฟล์ใหม่ทั้งไฟล์",
+   "original_line": 2217,
+   "section_sha256": "2e6ec0da4454214afe4118ae671555559918f3f9aa5b07896e58624859b7f988",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/mutation-testing.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Python mutation harness must back up uncommitted files outside repo",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2226",
+   "original_heading": "### 🧪 mutation harness ที่ตัดสินผลจาก **exit code ของคำสั่งที่มี pipe** = ตาบอดทั้งรอบ — และ \"ผลบวกลวง\" มีสองโหมดตรงข้ามกัน",
+   "original_line": 2226,
+   "section_sha256": "c3e3038b19020060bd28cb6ec2473deb7997b57b5a210a05df4e5252ab53c7b5",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/harness-honesty.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "quality-review-override",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2264",
+   "original_heading": "### 🚦 ด่านที่ **เทียบเท่า** (ถอดออกแล้วสถานะ DB เหมือนเดิมเป๊ะ) ต้องมี **\"ข้อความ\"** เป็น observable — ไม่งั้นเทสต์จับไม่ได้เลย",
+   "original_line": 2264,
+   "section_sha256": "626f5d4209ae9694bb22444a10e2860d81fb0978e757f2e93c8f6bfc736741ea",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/verification-gates.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Equivalent guard needs a message observable to be testable",
+    "confidence": "medium"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2277",
+   "original_heading": "### 🔁 ตัวนับที่เพิ่มเข้ามา \"เผื่อไว้\" ในเส้นทางที่ทุก iteration สร้าง transaction ใหม่ = สาขาที่ **ไม่มีทางเข้า**",
+   "original_line": 2277,
+   "section_sha256": "7aea0d6c5c4897f0103c73481c466c544ffb4cdef19069db9066364eb783b16a",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/mutation-testing.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Counter added just in case in per-iteration transaction is unreachable",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2292",
+   "original_heading": "### 🕳️ ด่านล่วงหน้าที่ \"ดักก่อน\" ทำให้เทสต์ atomicity ที่เคยมีฟัน **กลายเป็นเทสต์เปล่า** โดยไม่มีใครรู้",
+   "original_line": 2292,
+   "section_sha256": "b291cf94007f3ffc34f1a252f385cc6ef1f48d871fb40fb53a055fa01a76cfcb",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/mutation-testing.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Early guard makes atomicity test toothless",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2316",
+   "original_heading": "### 🔑 \"เพิ่ม route ที่ข้ามการตรวจสมาชิก\" — ความเสี่ยงไม่ได้อยู่ที่ route ใหม่ แต่อยู่ที่ route เก่าที่ **ไม่มีเทสต์คุมสัญญา**",
+   "original_line": 2316,
+   "section_sha256": "2bf7e43a0267da67619e884e4adcd5f88663a00ba7f7a604b5df48286ff6e11b",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/rbac-and-audit.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "New bypass route risk is old routes lacking contract tests",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2337",
+   "original_heading": "### 🏷️ `get_audit_context(request, {\"user_id\": None})` เขียน `\"user_id:None\"` ลง DB — ตรวจด้วย `in` ไม่ใช่ truthiness",
+   "original_line": 2337,
+   "section_sha256": "e3fd603dce81ea3a7dcab5147d4fc10ffea02665e688279597f47c067cedd520",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/rbac-and-audit.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "get_audit_context with user_id None writes user_id:None to DB",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2358",
+   "original_heading": "### 📄 นับ \"หน้า\" ในไฟล์ PDF ที่รวมจาก HTML — `'<div class=\"doc'` นับได้ 2 ต่อหน้า เพราะไปโดน `doc-title`",
+   "original_line": 2358,
+   "section_sha256": "ef08829a1bb8e0f4e1b0311a0a47911abfdc780e7b478e8cbd4edfb17d6b0a45",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/documents-and-pdf.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "quality-review-override",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2374",
+   "original_heading": "### 🧬 เทสต์ \"ห้ามมี SQL ใน router\" ต้องใช้ `ast` — `grep` จะฟ้องโค้ดที่ถูก เพราะ docstring ของไฟล์นั้น **พูดถึง** คำต้องห้าม",
+   "original_line": 2374,
+   "section_sha256": "09dcaada960287b1ba2972319be72d9397ea5e6f36be9250ec3d3004bd1c051e",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/verification-gates.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "AST, not grep, for no-SQL-in-router checks",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2396",
+   "original_heading": "### ⏱️ ใส่ `asyncio.create_task` ให้ลูปฟัง Redis = เปลี่ยนสัญญาของ **ทั้งระบบ** ไม่ใช่แค่จุดที่แก้",
+   "original_line": 2396,
+   "section_sha256": "e1d9f954d6fea92b8a0b331b5eb53e171b6bb5fe4026f206a46528b675704483",
+   "kind": "skill",
+   "destination": ".agents/skills/discord-bot/references/api-and-redis.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "asyncio.create_task for Redis loop changes system-wide contract",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2414",
+   "original_heading": "### 🐳 เทสต์ฝั่งบอท: image ของบอท **ไม่มี pytest** ⇒ ใช้ stdlib `unittest` ใน image เดิม ไม่ต้องสร้าง image ใหม่",
+   "original_line": 2414,
+   "section_sha256": "237d700723520f00176d389fdfdb931858e03105698c44fb61091e79e4c4c84b",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/verification-gates.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "quality-review-override",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2432",
+   "original_heading": "### ⚠️ `pytestmark = pytest.mark.asyncio` ระดับโมดูล + เทสต์ **sync** = warning ที่ไม่มีไฟล์ไหนในรีโปเป็นแบบนั้น",
+   "original_line": 2432,
+   "section_sha256": "613e0abfce51dfcad0a8cb7c2431f081cf9f76301c0bdff07bffe8685a0c78cb",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/pytest-backend.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Module-level asyncio pytestmark plus sync tests yields warnings",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2450",
+   "original_heading": "### 🧾 เทสต์ \"ห้าม `None` ขึ้นกระดาษ\" ที่เขียนว่า `\">None<\" not in html` **แคบเกินไป** — mutation harness จับได้ว่าเทสต์หลอกตัวเอง",
+   "original_line": 2450,
+   "section_sha256": "796997c0c118adedf58ed95ac0f2d4d97ac79e70e9fc45fb5c82776c4caeaf17",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/mutation-testing.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "None-substring assertion too narrow; mutation harness caught it",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2468",
+   "original_heading": "### 🔑 การยุบเอกสารด้วย `student_id` (FK) ไม่ใช่ `issued_to_name` (สตริง snapshot) — และเหตุใด `student_id IS NULL` ต้องมีด่านของตัวเอง",
+   "original_line": 2468,
+   "section_sha256": "8d880d4dd996fb58cdcf7f3392a6ab5f752b620c8dc9f7b18ae48775fb3a0a9f",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/documents-and-pdf.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Merge documents by student_id FK, not issued_to_name snapshot",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2485",
+   "original_heading": "### 📄 การยุบเอกสารเปลี่ยน **ลำดับหน้า** — ต้องล็อกด้วยเทสต์ ไม่ใช่ปล่อยเป็นพฤติกรรมบังเอิญ",
+   "original_line": 2485,
+   "section_sha256": "75bcd71a884e08c286f3bbca21be71792e29945e3e6e0988b2c0034927259739",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/documents-and-pdf.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Document merge changes page order; lock with test",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2502",
+   "original_heading": "### 🖨️ ตรวจ \"ใบเดี่ยวไม่เปลี่ยนแม้แต่ไบต์\" ด้วย `git show HEAD:<ไฟล์>` + Jinja ตัวที่สอง — และทำไมมันเป็นได้แค่การตรวจด้วยมือ",
+   "original_line": 2502,
+   "section_sha256": "7d27052adbe6a5994d0fbc8bbedaaf4fd80dc088f38862cb0d7d1b14572fda38",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/verification-gates.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "quality-review-override",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2517",
+   "original_heading": "### 🧩 `{%-` / `-%}` ใน Jinja ต้องเลือก **ด้าน** ให้ถูก — และคอมเมนต์ที่อ้างตัวปิดคอมเมนต์จะปิดตัวเองกลางคัน",
+   "original_line": 2517,
+   "section_sha256": "5b691a21bd9b3d93a2a7b23d5c48b9fefb2c55ae91708d43453f11dde3c3891c",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/documents-and-pdf.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "quality-review-override",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2532",
+   "original_heading": "### 🧬 Mutant ที่ **ไม่คอมไพล์** ไม่ได้แปลว่า \"จับไม่ได้\" — มันแปลว่า **ไม่มีอะไรถูกทดสอบเลย** และ `infra` ก็อ่านไม่ออกว่าเป็นแบบนั้น",
+   "original_line": 2532,
+   "section_sha256": "2f8782844ea9b32b4b384452f6c9028eb8fcd54644f8a49ca12a484033231dbb",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/mutation-testing.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Non-compiling mutant means nothing was tested, not caught",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2546",
+   "original_heading": "### 🎯 Mutant ที่วาง **ผิดตำแหน่ง** = dead code ⇒ รายงาน SURVIVE ปลอม และทำให้เข้าใจผิดว่าเทสต์อ่อน",
+   "original_line": 2546,
+   "section_sha256": "ba58c4356dbc6a5e1b64e946381c5dec9e9775c861ec42212a57e2012896a6ff",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/mutation-testing.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Misplaced mutant is dead code; SURVIVE report is fake",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2571",
+   "original_heading": "### 🗓️ เทสต์ที่ให้ **อินพุตสองตัวเป็นค่าเดียวกัน** จะพิสูจน์ \"แหล่งที่มา\" ของค่าไม่ได้เลย",
+   "original_line": 2571,
+   "section_sha256": "613450861ea58a87eba11a7154283e67e3811a5d061c7e534826867ba96aebef",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/pytest-backend.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Two equal inputs cannot prove value provenance",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2586",
+   "original_heading": "### 🖥️ อย่าต่อ `| tail -N` ท้าย mutation harness — ตารางสรุปพิมพ์ไว้ **ก่อน** รายละเอียดของ mutant ที่มีปัญหา",
+   "original_line": 2586,
+   "section_sha256": "3238038a3f3529e0dbcac53429c34881e17e9bf54e45f1f7085e79bb79f71886",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/harness-honesty.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "quality-review-override",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2593",
+   "original_heading": "### 🔍 ห้ามรันการตรวจแบบ static ใส่ไฟล์ ขณะที่ mutation harness กำลังรันอยู่ — mutant ที่ live จะอ่านเป็น \"โค้ดจริง\"",
+   "original_line": 2593,
+   "section_sha256": "5d6916efe730dd035154e65c63e53667983de6cc4ce9340d22b93f9d6f2e97f8",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/mutation-testing.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Don't run static checks while mutation harness is live",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2601",
+   "original_heading": "### 🧰 `backend/tests/_mutation_*.py` **ไม่ได้ใช้วิธีรันเดียวกัน** — ต้องอ่าน docstring ของแต่ละตัว",
+   "original_line": 2601,
+   "section_sha256": "199e4abc7476fc6495772e4d626401895ca85f0dacc928e950243e56a79e35fc",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/harness-honesty.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "quality-review-override",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2609",
+   "original_heading": "### 🧷 `@classmethod` ที่พารามิเตอร์แรก **ไม่ได้ชื่อ `cls`** ⇒ `TypeError` ตอน **เรียก** ไม่ใช่ตอน import",
+   "original_line": 2609,
+   "section_sha256": "be0ede2c48547338333e1af02e82c5d0ef4d325acb6f6d0438d8b7c97e6e5937",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/layering-and-api.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "quality-review-override",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2624",
+   "original_heading": "### 🗓️ ส่ง `str` ให้พารามิเตอร์ SQL ที่ปลายทางเป็น `DATE` ⇒ `'str' object has no attribute 'toordinal'`",
+   "original_line": 2624,
+   "section_sha256": "6a25ac3defdf1ffac2ec6b71ee030c647463c308afa1746834503bb928891931",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/sql-asyncpg.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Passing str where SQL expects DATE gives toordinal error",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2637",
+   "original_heading": "### 🎭 `except UniqueViolationError` ชั้นที่ 2 ของ issuer ใหม่ = mutant ที่ **รอดอย่างชอบธรรม** (equivalent) — ต้องพิสูจน์ก่อนสรุปว่าเทสต์หลอกตัวเอง",
+   "original_line": 2637,
+   "section_sha256": "e195cdf83b7658377cc405847b4a1c185d7c4033bfd9571ce2d11a357c716adb",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/mutation-testing.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Second-layer UniqueViolation catch is a legitimate equivalent mutant",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2648",
+   "original_heading": "### 🧨 `_issue_deposit` **ยัง** จับ `UniqueViolationError` โดยไม่มี SAVEPOINT — กับดักที่ยัง live และเป็นเหตุผลที่ issuer ใหม่ต้องลอกรูปจาก `_issue_one`",
+   "original_line": 2648,
+   "section_sha256": "a7b48572c0af21d90b0d2e30329fe7590e1d455711f2f1cbca420eb6166f0d64",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/sql-asyncpg.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "_issue_deposit still catches UniqueViolation without SAVEPOINT",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2663",
+   "original_heading": "### 📮 `response_model` ตัดฟิลด์ที่ service คืน **เงียบ ๆ** — เจอเป็นครั้งที่ 3 และเป็นคลาสของบั๊กที่หาไม่เจอด้วยเทสต์ service",
+   "original_line": 2663,
+   "section_sha256": "52c74f038a7d6c159cb39a723744e44ed3dc629c34d28fb30068d10d6ba1ff77",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/layering-and-api.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "response_model strips service fields (3rd occurrence)",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2671",
+   "original_heading": "### 🧩 เทมเพลตที่แตกเป็น partial + `{% include %}`: **ทุกคีย์ที่ partial อ้างต้องถูกตั้งเสมอ** และ **ต้องเปิด `keep_trailing_newline`**",
+   "original_line": 2671,
+   "section_sha256": "4aa905f159cc652f5b7cdd5487d3ca16b027b596faa1780e8e2709797ce56750",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/documents-and-pdf.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "quality-review-override",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2680",
+   "original_heading": "### 🕳️ `{% include Undefined %}` **โยน error** แต่ `{{ Undefined }}` เรนเดอร์เป็นช่องว่าง — และ \"default ที่ปลอดภัย\" อาจเป็นการทำลายด่านกันความผิดพลาด",
+   "original_line": 2680,
+   "section_sha256": "14bde005665dc7e53bd8514f06c2fa7f0a568d27e27569a5ce223045adb8c643",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/documents-and-pdf.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "quality-review-override",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2697",
+   "original_heading": "### 🎯 เทสต์ที่คาด **400 ด้วยเหตุ A** จะกลายเป็น **false positive** ทันทีที่มีการเพิ่มด่าน B ก่อนถึง A",
+   "original_line": 2697,
+   "section_sha256": "19d0c36e677304125013aea6063d075e9ce58a563105ea638420250ce47bb422",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/pytest-backend.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Expect-400-for-reason-A becomes false positive when guard B appears",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2704",
+   "original_heading": "### 📦 **ย้าย/แตกไฟล์เทมเพลต = ทำให้ mutation harness กลายเป็น STALE เงียบ ๆ** — และ STALE อ่านเผิน ๆ เหมือน \"ผ่าน\"",
+   "original_line": 2704,
+   "section_sha256": "35634827f3f8e6faa6c6027d8d515e169734da86c1af62f11bed952009ec3cc8",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/harness-honesty.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Template split makes mutation harness STALE silently",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2714",
+   "original_heading": "### 🔁 บทเรียนที่บันทึกไว้แล้ว **ไม่ได้บังคับใช้ตัวเอง** — ต้องผูกมันเข้ากับขั้นตอน ไม่ใช่ไว้ในหัว",
+   "original_line": 2714,
+   "section_sha256": "edec635676a686e618c5adf6dba5ed543339b30d8db149376ab0348e7a83bf10",
+   "kind": "domain",
+   "destination": "docs/domains/deploy-ops/proxy-health-and-docs.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Recorded lesson doesn't enforce itself; bind to a process step",
+    "confidence": "low"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2721",
+   "original_heading": "### 🙈 `cmd || echo \"✅ สำเร็จ\"` **โกหกได้** — เมื่อ `cmd` ล้มเหลวด้วยเหตุอื่นที่ไม่ใช่ \"ไม่มีอะไรให้ทำ\"",
+   "original_line": 2721,
+   "section_sha256": "97551926ce58706f83ad8b1a3cb89674a88d00697fa8b274d7a1d5ce430b5b2d",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/harness-honesty.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "cmd || echo success lies when cmd fails for another reason",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2728",
+   "original_heading": "### 🏷️ ฟังก์ชันที่ถูกใช้ร่วมสองเส้นทาง ซ่อน \"ค่าคงที่ที่ผูกกับความหมายของเส้นทางแรก\" ไว้",
+   "original_line": 2728,
+   "section_sha256": "a68fe79e57fd4dfc4c617ed4bf85e10094a1d4f0347ba06dc984be31859c4672",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/layering-and-api.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "quality-review-override",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2741",
+   "original_heading": "### 🎛️ handler ที่ฮาร์ดโค้ดไว้ในฟังก์ชัน generic = \"ทางแยกที่สอง\" ที่เงียบสนิท — เทสต์ที่ยืนยันแค่ \"มี call\" จับไม่ได้",
+   "original_line": 2741,
+   "section_sha256": "d117d51865070490140b85f5fdf65630f0718d0aa7a44515f3c8440314f70e71",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/layering-and-api.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "quality-review-override",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2756",
+   "original_heading": "### 💥 mutant ที่ **syntax พัง** รายงานเป็น INFRA — ซึ่งอ่านเผิน ๆ เหมือน \"เทสต์จับได้\" ทั้งที่ไม่มีเทสต์ตัวไหนได้รันเลย",
+   "original_line": 2756,
+   "section_sha256": "d6ab59ab4f17515789edbbd1f4d0d58cd6b3eae8cf977309031952347808f931",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/mutation-testing.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Syntax-broken mutant reported INFRA looks like caught",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2764",
+   "original_heading": "### 🪤 anchor สั้นที่ **เหมือนกันเป๊ะในสองฟังก์ชัน** ⇒ AMBIG · harness จะ \"ไม่ทดสอบอะไรเลย\" แต่รายงานว่าผ่าน",
+   "original_line": 2764,
+   "section_sha256": "0e575aee5acad0f69c92a2c0e89e2541f72d958f0c955ee4e5af6ca6db8d8492",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/mutation-testing.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Ambiguous short anchor in two functions: harness tests nothing",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2783",
+   "original_heading": "### 🧱 \"จอขาว\" ที่ไม่มี error ฝั่งเซิร์ฟเวอร์ = `response_model` ตัดคีย์ → Vue **throw ตอน render** → ทิ้งทั้งหน้า (ครั้งที่ 4 และเป็นครั้งแรกที่ถึงมือผู้ใช้)",
+   "original_line": 2783,
+   "section_sha256": "e847fab528a2eb065fd8eddee60561f0d3cc2c6fb8e949022d73e490ba463f1a",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/layering-and-api.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Blank screen = response_model drops key, Vue render throws",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2803",
+   "original_heading": "### 🪤 `d.x === null` **ไม่จับ** `undefined` — ด่านที่เขียนว่า \"ถ้าไม่มีค่า\" แต่คืนสาขาผิดให้ **ทุกแถว**",
+   "original_line": 2803,
+   "section_sha256": "d08de5e5953a9a4bcaa81909740b23841c41ef5e31a6e7f038bd4231a94b318e",
+   "kind": "skill",
+   "destination": ".agents/skills/frontend/references/vue-reactivity-and-data.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "d.x === null doesn't catch undefined; wrong branch for every row",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2817",
+   "original_heading": "### 🪤 router ที่ **สร้าง response เอง** แทนที่จะคืน dict ของ service = คีย์ใหม่หายเงียบ ๆ ตลอดไป",
+   "original_line": 2817,
+   "section_sha256": "133d7f515f573a5c836fb9ae506a60f0f16808858391ee02f55ed2b2654c4b83",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/layering-and-api.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Router building response itself loses new service keys",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2827",
+   "original_heading": "### 🎭 \"ด่านกันซ้ำสองชั้นที่คืนผลเหมือนกันเป๊ะในระดับ API\" — mutant ที่ปิดชั้นแรกจะ **รอด** ทั้งที่ช่องว่างไม่ได้อยู่ที่เทสต์",
+   "original_line": 2827,
+   "section_sha256": "4a429130f96b2019bf8c08f49df0bf4d98d50d39d259a7c1bf8bdce4bf9f969a",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/mutation-testing.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "First of two identical dedupe guards: mutant survives legitimately",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2852",
+   "original_heading": "### 🟡 harness ที่ไม่มีสถานะ \"เทียบเท่า\" จะรายงาน equivalent mutant เป็น **ความล้มเหลว** — และคอมเมนต์ที่พิสูจน์ไว้จะไม่มีผลอะไรเลย",
+   "original_line": 2852,
+   "section_sha256": "1af6ca5822346e2bc74255fe7c9e49d97752296fbce0ce7027cbf0a195144555",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/mutation-testing.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Harness without equivalent state reports equivalent as failure",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2874",
+   "original_heading": "### 🛠️ เปรียบเทียบกิจกรรม (Intersection/Union/ลบ) + แผนภาพเวน - **ค่า `datetime-local` ถูกเก็บเป็นสตริงดิบใน JSONB ⇒ ต้องจัดรูปแบบตอน \"อ่าน\" โดยยึด declared type ไม่ใช่เดาจากรูปร่างค่า**",
+   "original_line": 2874,
+   "section_sha256": "9ae2d3de30e9c62e5410bdee0b07cb8e125809406203a972924dd0dbdedb2cc2",
+   "kind": "domain",
+   "destination": "docs/domains/activities.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Activity datetime-local stored raw in JSONB; format on read by type",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2892",
+   "original_heading": "### 🛠️ เปรียบเทียบกิจกรรม (Intersection/Union/ลบ) + แผนภาพเวน - **endpoint ที่เปิดด้วย `require_member` ต้องคืน \"allowlist ของชื่อ\" ไม่ใช่ participant record แล้วหวังว่า `response_model` จะกรอง**",
+   "original_line": 2892,
+   "section_sha256": "fa777d3c676bda10b6195197f76298a1b84f63c8705247b02a755d122f834291",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/rbac-and-audit.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "require_member compare endpoint must return name allowlist",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2905",
+   "original_heading": "### 🛠️ เปรียบเทียบกิจกรรม (Intersection/Union/ลบ) + แผนภาพเวน - **`flatten_members` อ่าน metadata ผิดกิจกรรม เพราะ record ที่ติดมากับ region มีแค่ของ \"กิจกรรมแรกที่เจอ\"**",
+   "original_line": 2905,
+   "section_sha256": "70ca05eef9d8e5c11cb3d273a64e66ef9e21f1e0593b77ef6cad3c8b1aae48ce",
+   "kind": "domain",
+   "destination": "docs/domains/activities.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "flatten_members reads metadata of wrong activity",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2917",
+   "original_heading": "### 🛠️ เปรียบเทียบกิจกรรม - **พิกัดป้ายบนแผนภาพต้อง \"พิสูจน์ด้วยคณิตศาสตร์\" ไม่ใช่ดูจากภาพ — ป้ายชี้ผิดภูมิภาคคือบั๊กที่หน้าจอดูปกติทุกอย่าง**",
+   "original_line": 2917,
+   "section_sha256": "b8ee0178aa135d6bed86670e2f40a9fedb4cae20ae8e813b844eef0a287c4eaf",
+   "kind": "domain",
+   "destination": "docs/domains/activities.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Venn label coordinates must be proven, not eyeballed",
+    "confidence": "medium"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2932",
+   "original_heading": "### 🛠️ เปรียบเทียบกิจกรรม - **ข้อความไทยไม่มีช่องว่างระหว่างคำ ⇒ เบราว์เซอร์ตัดบรรทัด \"กลางชื่อ\" ได้ — และ compiler ของ Vue ตัดช่องว่างตัวคั่นทิ้งจนไม่เหลือจุดตัดบรรทัดเลย**",
+   "original_line": 2932,
+   "section_sha256": "82bbb60d81b5136d66662f375000a1ff31dbf76343589205fbe7e7166745b2ce",
+   "kind": "skill",
+   "destination": ".agents/skills/frontend/references/mobile-and-css.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Thai text has no spaces; Vue strips separator whitespace",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2949",
+   "original_heading": "### 🛠️ เปรียบเทียบกิจกรรม - **ป้ายบน SVG ต้องมี \"เพดานความกว้าง/ความสูง\" และพิสูจน์ว่าทุกคู่ไม่ทับกันได้โดยไม่ต้องรู้ข้อมูล**",
+   "original_line": 2949,
+   "section_sha256": "e38b366a93d5ab34892438026e800cab1cc7923deb1e56fb24c0c13bf59875a8",
+   "kind": "skill",
+   "destination": ".agents/skills/frontend/references/ui-and-design-system.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "SVG labels need width/height caps with overlap proof",
+    "confidence": "medium"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2963",
+   "original_heading": "### 🕶️ `tsconfig` ที่ `extends` แล้ว **เขียน `include` ทับ** ⇒ ambient declaration หายจากโปรเจกต์ทดสอบ — type-check แดงแต่ `dev` ทำงานปกติ",
+   "original_line": 2963,
+   "section_sha256": "de925321e8450d1d6abc28afd99698b0ca7846e12e86a5f3d925984e484ad0ab",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/vitest-frontend.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "tsconfig include override drops ambient declarations in test project",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L2987",
+   "original_heading": "### 🫥 ฟังก์ชันที่ \"กลืน error แล้วไม่บอกใคร\" = **สถานะว่างสองความหมายที่แยกออกจากกันไม่ได้**",
+   "original_line": 2987,
+   "section_sha256": "70085cc25229d57afe28ca57daa88ba1806d44637b1215bd6938b2057dadec8f",
+   "kind": "skill",
+   "destination": ".agents/skills/frontend/references/vue-reactivity-and-data.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Swallowed error makes empty states indistinguishable",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L3004",
+   "original_heading": "### 🔢 `ast` `col_offset` เป็น **byte offset (UTF-8)** ไม่ใช่ offset ตัวอักษร — พังเงียบในไฟล์ภาษาไทย",
+   "original_line": 3004,
+   "section_sha256": "d4ef37f798aba0dc2c4e364f45518e8f0d716ee8c2c5d89003350553197b3eec",
+   "kind": "domain",
+   "destination": "docs/domains/deploy-ops/proxy-health-and-docs.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "ast col_offset is UTF-8 byte offset, not character",
+    "confidence": "medium"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L3027",
+   "original_heading": "### 💬 ข้อความ error ที่ความยาวมาจากปลายทาง = ข้อความที่ Discord ปฏิเสธ **ทั้งใบ**",
+   "original_line": 3027,
+   "section_sha256": "485e120e6c5d80c34b9711f6e269a5adc94d0705ecdd47127043857a2d44b9d7",
+   "kind": "skill",
+   "destination": ".agents/skills/discord-bot/references/commands-and-embeds.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Error text length from downstream gets whole Discord message rejected",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L3047",
+   "original_heading": "### 🛠️ `SELECT *` ไหลลง `audit_logs` - **ตาราง audit คือสำเนาข้อมูลส่วนบุคคลทั้งก้อน และผู้เรียกมี 31 จุด ⇒ ต้องดักที่ \"ขอบเขตการเขียน log\" ไม่ใช่ที่ผู้เรียก**",
+   "original_line": 3047,
+   "section_sha256": "ce268c45388967d43018d55d84e881f73886921bccabadf8788af90ba34a620e",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/rbac-and-audit.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "SELECT * into audit_logs copies all PII; guard at write boundary",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L3075",
+   "original_heading": "### 🕳️ `except:` เปล่าไม่ได้แปลว่า \"ดัก error\" — มันแปลว่า \"ดักทุกอย่างที่โยนได้\"",
+   "original_line": 3075,
+   "section_sha256": "0ca794d9ebbf538b1cb41afaf6a79caa5781d2971f6e9032ab3807adba696f2c",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/layering-and-api.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "quality-review-override",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L3105",
+   "original_heading": "### 🕳️ `except Exception as e: raise HTTPException(500, detail=str(e))` — โค้ดที่ \"อ่านแล้วถูกต้องที่สุด\" ในไฟล์ และเป็นบั๊กที่แพงที่สุด",
+   "original_line": 3105,
+   "section_sha256": "1acbf3f09c69d63b5835fbb8aba71682af136597939594f4acae4ae72c432261",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/layering-and-api.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "quality-review-override",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L3139",
+   "original_heading": "### 🐍 `await response.json()` **ก่อน** เช็ค status = ปล่อย exception ที่ **ไม่ใช่** `APIException` หลุดผ่านทุก `except APIException`",
+   "original_line": 3139,
+   "section_sha256": "1bfa05ae955ce241f9f56978153339e06a7705bd1ebb2c6a65e85a34ae07deeb",
+   "kind": "skill",
+   "destination": ".agents/skills/discord-bot/references/api-and-redis.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "await response.json() before status check leaks non-APIException",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L3155",
+   "original_heading": "### 🎫 แถว `students` ที่ `status='pending'` **มี `user_id` ผูกอยู่แล้ว** ⇒ ด่าน \"เป็นสมาชิกไหม\" ที่ไม่กรอง `status` เปิดให้ \"คนที่แค่ถูกเชิญ\" อ่านข้อมูลทั้งห้อง",
+   "original_line": 3155,
+   "section_sha256": "abbc1aed268c18a2359dde2dc4d9cd47e6d5d99e469a653c51b019555666c946",
+   "kind": "domain",
+   "destination": "docs/domains/roster-and-onboarding.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "pending student rows already have user_id; membership check must filter status",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L3169",
+   "original_heading": "### 🍬 SweetAlert2: argument ที่ 2 ของ `Swal.fire(a, b, c)` คือ **`html`** และ `title:` ก็เป็น innerHTML sink — ส่วน `text:` / `titleText:` ปลอดภัยโดยธรรมชาติ",
+   "original_line": 3169,
+   "section_sha256": "f26c2067344e53203bbab09533e3202895b44fef46baaa4216435b959d3d48a1",
+   "kind": "skill",
+   "destination": ".agents/skills/frontend/references/ui-and-design-system.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Swal.fire 2nd arg is html; title is innerHTML sink",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L3190",
+   "original_heading": "### 🧪 jsdom ไม่ implement `innerText` ⇒ เทสต์ที่ยืนยัน `titleText:` ของ SweetAlert2 **เขียวแบบหลอก ๆ**",
+   "original_line": 3190,
+   "section_sha256": "33a867b659a7ce1e295e2b9809e19acc8e5e9ee6ef012fa563b91a8b58687f71",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/vitest-frontend.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "jsdom lacks innerText; Swal title test is fake-green",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L3206",
+   "original_heading": "### 🗃️ `students` **ไม่มีคอลัมน์ชื่อ** — ชื่อ-นามสกุลมาจาก `users` ผ่าน `v_student_profiles` ใน `BASE_STUDENT_SELECT`",
+   "original_line": 3206,
+   "section_sha256": "1a0860d11e2aa24346bc86e4fa4a7f71337c88c5f63e67df23af8b39d8bf25d6",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/schema-migrations.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "students has no name column; names come from users view",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L3222",
+   "original_heading": "### 🧩 discord.py **ไม่ตรวจเพดานของ `Embed` ฝั่ง client เลย** ⇒ เทสต์ที่รอ `ValueError` จะเขียวแบบหลอก ๆ (M11)",
+   "original_line": 3222,
+   "section_sha256": "137549def4359077422775fe5a296390230a052683bfdc08bef41c200b413417",
+   "kind": "skill",
+   "destination": ".agents/skills/discord-bot/references/commands-and-embeds.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "discord.py doesn't validate Embed limits client-side",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L3242",
+   "original_heading": "### 🔌 `while True` ที่สร้าง connection ใหม่ทุกรอบโดยไม่มี `finally` = รั่ว connection ทุกครั้งที่ reconnect (M12)",
+   "original_line": 3242,
+   "section_sha256": "bbe06efb97630e1575993caab15cd791c39a40d2143124c352b6afbd8f7c24f0",
+   "kind": "skill",
+   "destination": ".agents/skills/discord-bot/references/api-and-redis.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "while True opening connection without finally leaks",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L3264",
+   "original_heading": "### 🔒 `followup.send()` **ไม่สืบทอด** `ephemeral` จาก `defer()` (M9)",
+   "original_line": 3264,
+   "section_sha256": "a843d34126444da034d1d70c2bf89ffb462b104441b6e7639f5d11a5c3729ab8",
+   "kind": "skill",
+   "destination": ".agents/skills/discord-bot/references/commands-and-embeds.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "followup.send doesn't inherit ephemeral from defer",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L3280",
+   "original_heading": "### 🌿 ไฟล์ \"หายไป\" จากแบรนช์ ≠ ไฟล์หาย — commit ที่ถูก cherry-pick ไปอยู่คนละเส้นทาง",
+   "original_line": 3280,
+   "section_sha256": "ef4d23e277c63d0b20859c4d6dfcf0dfefb4975f0e69b780832ab02157e8db1c",
+   "kind": "domain",
+   "destination": "docs/domains/deploy-ops/ci-and-git.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "File gone from branch is cherry-pick to another path",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L3295",
+   "original_heading": "### ⚙️ GitHub Actions อ่าน `.github/workflows/` **ที่ราก repo เท่านั้น** — ไฟล์ในโฟลเดอร์ย่อยไม่เคยถูกรัน",
+   "original_line": 3295,
+   "section_sha256": "c258755e593ec96711b77a953ec40f1d00de34f960cab20dfc31cb20fc74e364",
+   "kind": "domain",
+   "destination": "docs/domains/deploy-ops/ci-and-git.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "GitHub Actions only reads .github/workflows at repo root",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L3306",
+   "original_heading": "### 🧹 ลบโมดูลแล้วทิ้ง DDL ไว้ = ตาราง \"งอกใหม่\" ทุกครั้งที่บูต (L8)",
+   "original_line": 3306,
+   "section_sha256": "90c63fd60551c84751c5824565ec7a07e7d939b912492338b349c6bed9ccf594",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/schema-migrations.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Deleting module but leaving DDL regrows table at boot",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L3324",
+   "original_heading": "### 🩺 `/health` ที่คืน **200** ตอน DB ล่ม = healthcheck ที่โกหก (H9)",
+   "original_line": 3324,
+   "section_sha256": "9252df4d429c2ec46b83eb1b9216d6f31ac83ffecd79f54e2dade885d54756b2",
+   "kind": "domain",
+   "destination": "docs/domains/deploy-ops/deploy-and-rollout.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "/health returns 200 when DB is down; lying healthcheck",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L3339",
+   "original_heading": "### 🏷️ `docker stack deploy` ที่ไม่ได้ `export IMAGE_TAG` = ถอยหลังเงียบ ๆ 8 สัปดาห์",
+   "original_line": 3339,
+   "section_sha256": "64788fd71c18f76756d75a14d033ed87cdab37d467d78bae71a03b98efff6472",
+   "kind": "domain",
+   "destination": "docs/domains/deploy-ops/deploy-and-rollout.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "docker stack deploy without IMAGE_TAG silently rolls back",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L3368",
+   "original_heading": "### 🪤 ตัวตรวจที่ยิง \"ใช้เครื่องมือนี้ได้ไหม\" **ตอนที่กับดักยังติดอยู่** ⇒ ถอยไปใช้ทางสำรองเงียบ ๆ",
+   "original_line": 3368,
+   "section_sha256": "7d4a586630de06fdce266e490b32460caec02ae237727c4bcfed9f9e45dbd291",
+   "kind": "domain",
+   "destination": "docs/domains/deploy-ops/ci-and-git.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Checker tests tool availability while trap still set",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L3379",
+   "original_heading": "### 🔍 `grep` ทั้งไฟล์บน config ที่ **เอกสารตัวเอง** ⇒ นับเกิน เพราะคอมเมนต์มีแพตเทิร์นจริงอยู่",
+   "original_line": 3379,
+   "section_sha256": "2be60ca9f09db964d8afb946033ad070e38f92b166993702d77978fe5c852565",
+   "kind": "domain",
+   "destination": "docs/domains/deploy-ops/proxy-health-and-docs.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Grep whole config incl. its own docs overcounts patterns",
+    "confidence": "medium"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L3395",
+   "original_heading": "### ⏰ `default` ในโค้ด ≠ ค่าที่มีผลจริง — และค่าที่ \"ดูสมเหตุสมผล\" ใน `.env.example` คือต้นทางที่ทำให้มันผิดต่อกันเป็นปี",
+   "original_line": 3395,
+   "section_sha256": "af2d352f2e1c7b522ffe824c940a792f9b2de3f32067c26c77bae6d75be3ab9b",
+   "kind": "domain",
+   "destination": "docs/domains/deploy-ops/deploy-and-rollout.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Code default != effective value; .env.example caused drift",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L3416",
+   "original_heading": "### 🧊 เปลี่ยน `ref` เป็น `computed` แล้ววิว ~20 ไฟล์ **ไม่รู้ตัว** — เพราะมันก็อปค่าใส่ `const` ตอน `setup()`",
+   "original_line": 3416,
+   "section_sha256": "09c1ef41117be0ea0b1d9e8ab17c792900f50ca903007a33e048f3b59870d0e5",
+   "kind": "skill",
+   "destination": ".agents/skills/frontend/references/vue-reactivity-and-data.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "ref to computed copy at setup() leaves ~20 views stale",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L3439",
+   "original_heading": "### 🚦 `pull_all.sh` คืน exit 0 แล้ว **ยังตรวจไม่ได้** — ระหว่าง rollout มี replica เก่ากับใหม่ปนกัน",
+   "original_line": 3439,
+   "section_sha256": "50b2c0e81fa0c19e23c8888c9a3b959053738bd9843bbb6b9d4a509170d9a859",
+   "kind": "domain",
+   "destination": "docs/domains/deploy-ops/deploy-and-rollout.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "pull_all.sh exit 0 can't verify mixed old/new replicas",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L3468",
+   "original_heading": "### 🧱 `CREATE TABLE IF NOT EXISTS` ไม่เคยสร้างคอลัมน์ใหม่บน DB จริง — และ migration ที่ไม่มี lock จะชนกันตอน 3 replica บูต",
+   "original_line": 3468,
+   "section_sha256": "68b317b08bade940636cd17a7005bd17081cbf6d2506e342fd4aca0895ef57c2",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/schema-migrations.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "quality-review-override",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L3493",
+   "original_heading": "### 🧪 E2E ที่ \"ผ่าน\" ต้องยิง API จริง — และ `docker compose run > ไฟล์.json` พังเงียบเมื่อเครื่องไม่มี buildx",
+   "original_line": 3493,
+   "section_sha256": "95be04bc3090c2cae1b72fe3f28994bbb722e862a4afba71b916962205790c60",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/verification-gates.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "E2E must hit real API; compose run to file fails silently without buildx",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L3522",
+   "original_heading": "### 🎨 Codemod สีทั้งระบบ: hex ไม่ได้อยู่ใน `class=` อย่างที่คิด — และด่านที่ไม่ได้พิสูจน์ว่าจับได้ คือด่านที่ไม่มี",
+   "original_line": 3522,
+   "section_sha256": "1caffb666bc19920ff2c829f7e0418960a4d9316f350eea697f504eea56def74",
+   "kind": "skill",
+   "destination": ".agents/skills/frontend/references/ui-and-design-system.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Color codemod misses hex outside class=; unproven gate is no gate",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L3546",
+   "original_heading": "### ⏰ เทสต์ที่ hardcode ช่วงวันที่ + ข้อมูลถูกสร้างที่ `NOW()` = ระเบิดเวลา (และ error ชี้ผิดที่)",
+   "original_line": 3546,
+   "section_sha256": "c7a7a58e05f5cec5c713125115936813b638ad73fe5a2763171dfa56067be0db",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/pytest-backend.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Hardcoded date range + NOW() data is a time bomb",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L3559",
+   "original_heading": "### 🗺️ แยก `router/routes.ts` ออกมาแล้วเทสต์ได้ — แต่ import cycle ทำให้ `createRouter(undefined)` ระเบิดเฉพาะตอนเทสต์",
+   "original_line": 3559,
+   "section_sha256": "f3129313dc4cb9efd1c43e343f1c217ba3160b3e8f100aedc5e9cdbc3bf954ce",
+   "kind": "skill",
+   "destination": ".agents/skills/frontend/references/forms-and-navigation.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "routes.ts split: import cycle gives createRouter(undefined) in tests",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L3581",
+   "original_heading": "### 📖 เอกสารที่เขียนมือจะเน่า — สารบัญ 228 หัวข้อต้องสร้างด้วยสคริปต์ + ด่าน CI และ glossary ต้องยอมรับว่า UI ยังไม่ตรง",
+   "original_line": 3581,
+   "section_sha256": "e19485dc834cc087cbbc08449c0d3f649f47f7225b782a587366a9cf351a194e",
+   "kind": "domain",
+   "destination": "docs/domains/deploy-ops/proxy-health-and-docs.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Hand-written docs rot; generate TOC + CI gate, accept glossary drift",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L3593",
+   "original_heading": "### 🏷️ ป้ายสถานะเดียวกันถูกเขียนซ้ำ 3 วิว — ternary สองทางทำให้ \"รออนุมัติ\" กลายเป็น \"พ้นสภาพ\"",
+   "original_line": 3593,
+   "section_sha256": "16ae7a4d8f8fd834222ebe31e7f5856740d308b00b0d598d20a53d61a4d76db6",
+   "kind": "skill",
+   "destination": ".agents/skills/frontend/references/ui-and-design-system.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Same status label written in 3 views; ternary maps pending to expired",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L3613",
+   "original_heading": "### 🔤 ภาษาไทยไม่มีตัวพิมพ์ใหญ่ — `uppercase` ไม่ทำอะไร แต่ `tracking-*` แยกสระออกจากพยัญชนะ",
+   "original_line": 3613,
+   "section_sha256": "47fb2506e7fc3ca50eeb3176469bebb3e9a454f5f5388f806181b2f45e1e4cfb",
+   "kind": "skill",
+   "destination": ".agents/skills/frontend/references/mobile-and-css.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Thai has no uppercase; tracking-* separates vowels",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L3625",
+   "original_heading": "### 🚪 \"รายการว่าง\" มีสามสาเหตุ — ทางออกต้องตรงกับสาเหตุ ไม่ใช่ข้อความเดียว",
+   "original_line": 3625,
+   "section_sha256": "24a526be7ac87e01f9af9255e36084b333b70612225da1ed11906f7034c95168",
+   "kind": "skill",
+   "destination": ".agents/skills/frontend/references/ui-and-design-system.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Empty list has three causes; exit message must match cause",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L3643",
+   "original_heading": "### 🌳 ประวัติแบบ multi-root: `--is-ancestor` ใช้ตอบ \"ลำดับ\" ได้หลัง monorepo เท่านั้น — และ PR ของ component ชนเลขกับ PR ของ root",
+   "original_line": 3643,
+   "section_sha256": "9919693cca6b520627c1e8ff70b850ccae440d8e3acc582093926062c5218f27",
+   "kind": "domain",
+   "destination": "docs/domains/deploy-ops/deploy-and-rollout.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Multi-root history: --is-ancestor only after monorepo; PR numbers collide",
+    "confidence": "medium"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L3655",
+   "original_heading": "### 🐳 `ARG GIT_SHA` ต้องอยู่ *หลัง* `COPY . .` — provenance ที่ทำ cache พังทุก commit คือ provenance ที่ไม่มีใครอยาก deploy",
+   "original_line": 3655,
+   "section_sha256": "450164b771365ae1a63e3266d419b6d4fa16c5d84973dc8a8bdf415d193ba505",
+   "kind": "domain",
+   "destination": "docs/domains/deploy-ops/deploy-and-rollout.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "ARG GIT_SHA must be after COPY . . for usable provenance",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L3673",
+   "original_heading": "### 🚩 `gh release create` โยน tag ให้ที่ HEAD ถ้าไม่ใส่ `--verify-tag` — และมันจะขโมย \"Latest\" ให้กับ release ย้อนหลัง",
+   "original_line": 3673,
+   "section_sha256": "ec76495dac6885f7a239ee92d92edef635ef281153feaa69b04c3c4638afbe87",
+   "kind": "domain",
+   "destination": "docs/domains/deploy-ops/deploy-and-rollout.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "gh release create tags HEAD without --verify-tag and steals Latest",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L3694",
+   "original_heading": "### 🔢 เลขเวอร์ชันถูกเขียนไว้ 5 ที่ — ถ้าไม่มีด่าน มันจะเพี้ยนภายในสองงาน",
+   "original_line": 3694,
+   "section_sha256": "929dd86a5d88a297658e676297008aa732e6152d1a1a599626cfc214e47cbf7b",
+   "kind": "domain",
+   "destination": "docs/domains/deploy-ops/deploy-and-rollout.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Version written in 5 places; without a gate it drifts",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L3706",
+   "original_heading": "### 🧪 `monkeypatch.setattr(app.state, …)` พังตอน teardown บน pytest 9 — และ CI ที่ `pip install pytest` ไม่ pin จะเปลี่ยนใต้เท้าคุณเอง",
+   "original_line": 3706,
+   "section_sha256": "234f6b67690e48d75a0f1c69841cde652c6d5338f5d5dc2ef6fc556169bd75a1",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/pytest-backend.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "monkeypatch app.state breaks teardown on pytest 9; unpinned CI pytest",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L3725",
+   "original_heading": "### 🚀 สคริปต์ deploy ที่ `git reset --hard` ตัวเอง จะรัน “สำเนาเก่า” ต่อจนจบ — และ rebuild image ด้วย tag เดิมไม่ทำให้ Swarm recreate task",
+   "original_line": 3725,
+   "section_sha256": "2661ca89509fba271ba8b0870833cd73060fc8ff21b568bf29de7eb52ff70656",
+   "kind": "domain",
+   "destination": "docs/domains/deploy-ops/deploy-and-rollout.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Deploy script git reset --hard runs stale copy; same-tag rebuild no-op",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L3744",
+   "original_heading": "### 🗓️ วันที่ date-only กับ timestamp ต้องใช้ตัวจัดรูปคนละตัว — และอักษรย่อไทยต้องข้ามสระนำ",
+   "original_line": 3744,
+   "section_sha256": "4c5009259bbafd3b229eb9e7f22551c270d1c2269a53b6303820e900e4ac9807",
+   "kind": "skill",
+   "destination": ".agents/skills/frontend/references/vue-reactivity-and-data.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "date-only vs timestamp need different formatters; Thai abbrev skips leading vowe",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L3755",
+   "original_heading": "### 🧩 prop ชื่อ `ariaLabel` ไม่ผูกกับ attribute `aria-label` ในเทมเพลต — vue-tsc มองเป็น attribute ธรรมดา",
+   "original_line": 3755,
+   "section_sha256": "966701a4181ca7bb3b402cd63e01eb31d407d2c82f4ec7bc68600d73c10a130b",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/vitest-frontend.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "ariaLabel prop not bound to aria-label attribute; vue-tsc sees plain attr",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L3774",
+   "original_heading": "### 🔄 หน้ารายละเอียด/แก้ไข: โหลดไม่สำเร็จต้องเป็นการ์ดในหน้า — ไม่ใช่ `router.push` ออกพร้อม Swal",
+   "original_line": 3774,
+   "section_sha256": "cb8b7e20c059d8dcc49ae81a6d7169b99729e2c9bd101120b7cbf1fc319c70b6",
+   "kind": "skill",
+   "destination": ".agents/skills/frontend/references/forms-and-navigation.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Detail/edit load failure should be in-page card, not router.push + Swal",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L3792",
+   "original_heading": "### 🎨 `text-stone-400` ผ่านตาแต่ตกคอนทราสต์ — และ `stone-500` บนพื้น `stone-100` ก็ยังตก",
+   "original_line": 3792,
+   "section_sha256": "1374af15437d045ed041a8c3dcd876675ab1e3531e4f5423ad15d8a6f5e7a94a",
+   "kind": "skill",
+   "destination": ".agents/skills/frontend/references/ui-and-design-system.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "text-stone-400 fails contrast; stone-500 on stone-100 too",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L3809",
+   "original_heading": "### 📝 ฟอร์มยาว: ร่าง `sessionStorage` + ตัวกันออกจากหน้า + หน้ายืนยันที่ค้างอยู่ — สามอย่างที่ต้องมาคู่กัน",
+   "original_line": 3809,
+   "section_sha256": "afc02ba7ada822a23d8a4d26d1264869f4f0de4950fe12db41b1372bb14e02d8",
+   "kind": "skill",
+   "destination": ".agents/skills/frontend/references/forms-and-navigation.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Long forms: sessionStorage draft + leave guard + confirm page together",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L3834",
+   "original_heading": "### 🎯 \"การ์ดบอก 34 กดแล้วเจอ 5\": ตัวเลขบนลิงก์ต้องเป็นจำนวนของปลายทางเอง",
+   "original_line": 3834,
+   "section_sha256": "980b0d9325a18e685c73a9d8f82fece0af4fd2da6884ce51a3fb289d75779cae",
+   "kind": "skill",
+   "destination": ".agents/skills/frontend/references/vue-reactivity-and-data.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Link numbers must match destination count",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L3858",
+   "original_heading": "### ⋯ ปุ่มแถวมีได้ปุ่มเดียว \"ที่เหลือซ่อนในเมนู\" — และเมนูต้อง Teleport ออกจากตาราง",
+   "original_line": 3858,
+   "section_sha256": "1221fe43ece9b4cc6b7d59c71fc5a80e6b7ea81817e005192408e0ef4eb23eb0",
+   "kind": "skill",
+   "destination": ".agents/skills/frontend/references/ui-and-design-system.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "One row button max; rest in menu; menu must Teleport",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L3881",
+   "original_heading": "### 🐳 จำนวน service ในไฟล์ deploy เป็น \"สัญญา\" ที่ต้องอัปเดตมือ — gate ที่ hardcode `3` คือ gate ที่ล้มตอนเพิ่มของถูก",
+   "original_line": 3881,
+   "section_sha256": "41f6e6a2de6ea1d6b0723c29b2caea0e8c6b3f210b2cc3493a3dd6de7d691d1e",
+   "kind": "domain",
+   "destination": "docs/domains/deploy-ops/deploy-and-rollout.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Service count in deploy file is hand-maintained contract; gate hardcodes 3",
+    "confidence": "medium"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L3906",
+   "original_heading": "### 🔔 \"อ่านแล้ว\" ไม่ใช่คอลัมน์ของประกาศ — มันคือแถวแจ้งเตือนของ *ผู้ใช้คนนั้น*",
+   "original_line": 3906,
+   "section_sha256": "d8c8ec4db908222d867b66886911db3f3040f5db4b63f0e2c15f94f576b0e7f8",
+   "kind": "domain",
+   "destination": "docs/domains/notifications.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Read is the user's notification row, not an announcement column",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L3927",
+   "original_heading": "### 🔔 Service worker ที่แคช `/api/` = เครื่องใช้ร่วมรั่วข้อมูล · และ navigation ต้อง network-first",
+   "original_line": 3927,
+   "section_sha256": "b05598976e0102097da9ea95bf8143fd1663ebccda80c3e2dd3b18d1f3fa8dc1",
+   "kind": "skill",
+   "destination": ".agents/skills/frontend/references/async-events-and-downloads.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Service worker caching /api/ leaks shared-device data; network-first",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L3960",
+   "original_heading": "### 📲 `beforeinstallprompt` ยิงครั้งเดียวตอนโหลดหน้า — ฟังให้ทัน และ iOS ไม่มี event เลย",
+   "original_line": 3960,
+   "section_sha256": "ccf8c3dadf779a84ccd301c47349f892e1f0f001536fabc2d852aea1ba3a3cde",
+   "kind": "skill",
+   "destination": ".agents/skills/frontend/references/async-events-and-downloads.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "beforeinstallprompt fires once; iOS has no event",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L3993",
+   "original_heading": "### 📡 สตรีม SSE ฝั่ง browser: `EventSource` แนบ `Authorization` ไม่ได้ — ใช้ `fetch()` แล้วแยก frame เอง",
+   "original_line": 3993,
+   "section_sha256": "ee1cba94953e4a212bac8476dc812856f66b2f4c7eb62ae66c3631bfd8370095",
+   "kind": "skill",
+   "destination": ".agents/skills/frontend/references/async-events-and-downloads.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "EventSource can't send Authorization; use fetch and parse frames",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L4027",
+   "original_heading": "### 🧹 `vue-tsc` ผ่าน ≠ `npm run lint` ผ่าน — oxlint เข้มกว่าเรื่อง mock และ catch ที่ไม่ใช้ค่า",
+   "original_line": 4027,
+   "section_sha256": "c960246e545735ce5adcb21c44b69dde425c9bcc6db0910b6b45057e86c85768",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/vitest-frontend.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "vue-tsc passes != npm run lint; oxlint stricter on mocks/catch",
+    "confidence": "medium"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L4046",
+   "original_heading": "### 🏠 หน้าหลัก \"คำขอเดียว\" — ทุกตัวเลขต้องนับด้วย predicate เดียวกับลิสต์ปลายทาง",
+   "original_line": 4046,
+   "section_sha256": "529c9840687b1e2f0f62139371abd4874b69d4c27215b83ec2018f4fe04cb84a",
+   "kind": "skill",
+   "destination": ".agents/skills/frontend/references/vue-reactivity-and-data.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Dashboard numbers must use the same predicate as destination list",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L4076",
+   "original_heading": "### 🔎 ตัวกรองที่ซ้อนบนลิสต์ที่แบ่งหน้า — ต้องกรองฝั่ง backend และต้องเป็น \"แกนที่สอง\" ไม่ใช่แท็บที่ห้า",
+   "original_line": 4076,
+   "section_sha256": "f76cab9e82cf5ec9816676ec6a0f3af9461a4fa2df3d8f4320109e259e118b59",
+   "kind": "skill",
+   "destination": ".agents/skills/frontend/references/vue-reactivity-and-data.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Filter on paginated list must be backend-filtered second axis",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L4112",
+   "original_heading": "### 🤖 บอทสร้างช่องเองตอนเข้าร่วม — \"เติมเฉพาะค่าว่าง\" และ mute ต้องบังคับที่ backend",
+   "original_line": 4112,
+   "section_sha256": "007d0aed911f55cd76f34bfd48cd97de9d0b929e19c4fdc6c88d4618218dd9e1",
+   "kind": "skill",
+   "destination": ".agents/skills/discord-bot/references/commands-and-embeds.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Bot creates channels on join; fill-only-empty and mute enforced at backend",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L4149",
+   "original_heading": "### 👤 \"ของฉัน\" ต้องมีคอลัมน์ผู้ทำก่อน — ฟีด/สถิติส่วนตัวสร้างจากแหล่งที่ระบุตัวตนได้เท่านั้น",
+   "original_line": 4149,
+   "section_sha256": "fd392131a2982cfb8a36cf42c39eeda53738693f9659768792102691885f33c8",
+   "kind": "skill",
+   "destination": ".agents/skills/frontend/references/vue-reactivity-and-data.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Mine feed needs actor column from identifiable source",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L4184",
+   "original_heading": "### 🔖 ปุ่ม \"บันทึกไว้\" ที่กดซ้ำได้ — partial unique + soft delete ต้อง \"คืนชีพ\" แถวเดิม ไม่ใช่ INSERT ซ้ำ",
+   "original_line": 4184,
+   "section_sha256": "30b494501cda94321cfeb690f96c4abbfbac01b8b9b234d24703de2457fe1a2c",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/sql-asyncpg.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Bookmark revive: partial unique + soft delete should resurrect row",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L4234",
+   "original_heading": "### 🪑 ความจุกิจกรรม + คิวสำรอง: ที่นั่งต้องถูกจองใต้ `FOR UPDATE` ของแถวกิจกรรม ไม่ใช่ในหน่วยความจำ",
+   "original_line": 4234,
+   "section_sha256": "6ae6f2961632cd62fe00ebc0e4b842ae91e3031ad52b3e206d265ae9f98cabbe",
+   "kind": "domain",
+   "destination": "docs/domains/activities.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Activity capacity/waitlist seats reserved under FOR UPDATE",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L4270",
+   "original_heading": "### 🎟️ เช็คอินด้วย QR: บัตรต้องผูกกับกิจกรรม และเวลาเช็คอินต้องเดินคู่กับสถานะทุกทาง",
+   "original_line": 4270,
+   "section_sha256": "74df617c47a60cc64c280ccd916594a6cf1f3598b8c1095052da0e6d291bcfbd",
+   "kind": "domain",
+   "destination": "docs/domains/activities.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "QR check-in: card tied to activity; time moves with status",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L4308",
+   "original_heading": "### 🔗 ลิงก์แชร์: route สาธารณะต้องแยก router และ `null` ที่ถูกกรองทิ้งคือจุดตายของ PATCH",
+   "original_line": 4308,
+   "section_sha256": "6999cc34d18a2bc1569a21e63e8b7ea4d451bcc75e781c660a67e92fa8813965",
+   "kind": "domain",
+   "destination": "docs/domains/activities.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Share link: public route separate router; filtered null kills PATCH",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L4341",
+   "original_heading": "### 🌐 หน้าสาธารณะนอก MainLayout: guard มีสองรายการ และ `build` จับ template error ที่ `type-check` มองไม่เห็น",
+   "original_line": 4341,
+   "section_sha256": "af73a35a5bbe04b316eef702c4b8ebc048f28ed882241306711860d4d506fd97",
+   "kind": "skill",
+   "destination": ".agents/skills/frontend/references/forms-and-navigation.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Public page outside MainLayout: guard has two entries; build catches template er",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L4364",
+   "original_heading": "### 🗓️ ปีการศึกษา/เทอมสำหรับกรองสถิติ: `window` เป็นคำสงวน และ `date AT TIME ZONE` ต้อง cast ก่อน",
+   "original_line": 4364,
+   "section_sha256": "6b98e6e865f091f4f9ac20de81c5661cbf83386f241a50317e3e1d195ea3de55",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/timezone-dates.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "quality-review-override",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L4387",
+   "original_heading": "### 🧾 audit_logs มีคอลัมน์ `ip_address`/`user_agent` ครบแต่ไม่มีโค้ดเขียน — และกับดัก TestClient ตัวที่สอง",
+   "original_line": 4387,
+   "section_sha256": "0955a915e057eb9612cdbc13477082bd657720595860c223cb9112811e9a97e8",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/rbac-and-audit.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "audit_logs ip/user_agent columns exist but nothing writes them",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L4424",
+   "original_heading": "### 🔍 หน้าดู audit_logs: OFFSET ใช้กับตารางที่โตตลอดเวลาไม่ได้ และ \"สิทธิ์ใหม่\" ไม่ถึงคนที่มีบทบาทอยู่แล้ว",
+   "original_line": 4424,
+   "section_sha256": "4519682a45bd50562aacdc4592f7392a348d164103091a09d7e962cd11eb43d7",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/rbac-and-audit.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Audit log page: OFFSET on growing table; new permission misses existing roles",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L4455",
+   "original_heading": "### 🚦 จำกัดความเร็วต้อง fail-open — และ `/health` ต้องไม่กลายเป็นสวิตช์ฆ่าตัวเอง",
+   "original_line": 4455,
+   "section_sha256": "376d1008ebe7bca3c758fb1a72ebc1e2c5acffddb0a0e684782bc879d3b69d8a",
+   "kind": "domain",
+   "destination": "docs/domains/deploy-ops/deploy-and-rollout.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Rate limit must fail-open; /health must not be a self-kill switch",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L4492",
+   "original_heading": "### 🛡️ nginx `add_header` ไม่ merge ระหว่างระดับ — security header หายเงียบเฉพาะ location ที่ตั้ง Cache-Control",
+   "original_line": 4492,
+   "section_sha256": "64418367ed1e7334de4a93b13c2bc6a72ed5bf36d33df3c4945092e1bcb39110",
+   "kind": "domain",
+   "destination": "docs/domains/deploy-ops/proxy-health-and-docs.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "nginx add_header doesn't merge; security headers lost in Cache-Control location",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L4527",
+   "original_heading": "### 📊 สถิติของ worker ต้องแยก \"รอบล่าสุด\" ออกจาก \"สถานะคิว\" — และ `null` ≠ `0`",
+   "original_line": 4527,
+   "section_sha256": "cff89bb2e5d1df89d0627a54cd7d74d5b1f02fb7b640434122b26c5d9f7bc0f3",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/sql-asyncpg.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "quality-review-override",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L4569",
+   "original_heading": "### 🚦 อยู่หลัง Cloudflare ไม่ได้แปลว่า origin ถูกปิด — ต้องยิง TCP จากภายนอกก่อนตั้ง `TRUSTED_PROXY_HOPS` และเปิด rate limit",
+   "original_line": 4569,
+   "section_sha256": "3a02378b38f8f27a298dd1e71eb5329fc2469914eed8506eba68c5695d2a59d0",
+   "kind": "domain",
+   "destination": "docs/domains/deploy-ops/proxy-health-and-docs.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Behind Cloudflare doesn't mean origin closed; test TCP first",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L4600",
+   "original_heading": "### 🚀 service ใหม่ที่อ่านตารางจาก migration ต้องรอสคีมา — และ `rollback.sh` จะพามันไปกับ image เก่าที่ไม่มีโมดูลนั้น",
+   "original_line": 4600,
+   "section_sha256": "2d96be79e36e30b644a69d1cc726b1cae04c3e2f06236c415cd33654e529deee",
+   "kind": "domain",
+   "destination": "docs/domains/deploy-ops/deploy-and-rollout.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "New service reading migrated tables must wait schema; rollback takes old image",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L4629",
+   "original_heading": "### 🎪 กิจกรรม = ทะเบียนบันทึกผู้เข้าร่วม ไม่ใช่ระบบรับลงทะเบียน — อย่ายืม capacity/waitlist/QR/ลิงก์แชร์มาจากระบบที่ให้ผู้เรียนกดสมัครเอง",
+   "original_line": 4629,
+   "section_sha256": "7fe687c0e274c9d2357961abb443e5fd1abc31c0dc752ea1af0abbb24f307150",
+   "kind": "domain",
+   "destination": "docs/domains/activities.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Activity is an attendance register, not a registration system",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L4643",
+   "original_heading": "### 🧬 mixin ใหม่ที่ตั้งชื่อ helper ซ้ำกับ mixin เดิม = override เงียบ ๆ ผ่าน MRO (จับได้หลังเทสต์อีกชุดล้มทั้งไฟล์)",
+   "original_line": 4643,
+   "section_sha256": "2ba73a6a915a41b5a1db2e9fac41faf153ea18e2ee5c7c3ce8b96d6952f2929d",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/layering-and-api.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "quality-review-override",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L4656",
+   "original_heading": "### 🧲 ฟิลด์ที่ frontend ต้องใช้ แต่ `response_model` ไม่ประกาศ = Pydantic กรองทิ้งเงียบ ๆ (HTTP 200, เทสต์เขียว, UI พัง)",
+   "original_line": 4656,
+   "section_sha256": "3bf6fd972856c545bec713ae1590c6f2032f20e398bb515bba416f3f23b50958",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/layering-and-api.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Route builds response instead of returning service dict; keys lost",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L4669",
+   "original_heading": "### 📣 \"ส่งวันละครั้ง\" ต้องจองสิทธิ์ใน DB ไม่ใช่ใน memory — และตัวเช็กเวลาต้องเป็น `>=` ไม่ใช่ `==`",
+   "original_line": 4669,
+   "section_sha256": "bfe849e7d2d44da0715c8757f6bbbd1e36998e554a2c830fcd934a0dbc79621b",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/payables-credits-history.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Once-per-day send must reserve in DB; time check >= not ==",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L4700",
+   "original_heading": "### ⏰ ค่าปรับ \"อัตโนมัติ\" ต้องผูกกับ **บิลต้นทาง** ด้วย unique index — และยอดบิลต้องมาจาก `FC.amount` เสมอ",
+   "original_line": 4700,
+   "section_sha256": "f69379424598d98751d2152d28e849da5a34a02d02712c453a8e072b93bc13e5",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/payables-credits-history.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Automatic late fee tied to source bill via unique index; amount from FC.amount",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L4733",
+   "original_heading": "### 🚀 `pull_all.sh` ไม่มี `set -e` ⇒ build ล้มแต่ deploy ต่อ — \"สำเร็จ\" หลอก ๆ ที่ของเก่ายังรัน",
+   "original_line": 4733,
+   "section_sha256": "6d36b81fac006a5ef6624f6d4621d93abbd5ac9e48c0ca9f21ed6975a6f8cf35",
+   "kind": "domain",
+   "destination": "docs/domains/deploy-ops/deploy-and-rollout.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "pull_all.sh lacks set -e; build failure still deploys old",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L4769",
+   "original_heading": "### 🧮 unique index บน \"บรรทัดของเหตุการณ์\" ต้องคีย์ด้วย `line_kind` ใน predicate — 1 บิลมีสิทธิ์มีทั้งบรรทัดเงินสดและบรรทัดเครดิตในครั้งเดียว",
+   "original_line": 4769,
+   "section_sha256": "425b1a860f1251eb4400c30c686b58d00c639f3acf6ee3b2e92628d4983d3f70",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/money-core.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Event-line unique index must key line_kind in predicate",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L4784",
+   "original_heading": "### 🔁 `ON CONFLICT` บน partial unique ต้องประกาศ predicate ตรงเป๊ะ — และ `DO UPDATE` ต้องไม่แตะชื่อที่ครูแก้เอง",
+   "original_line": 4784,
+   "section_sha256": "5cd02a0d5bffcb5ba51808416139ca7b4334f02e9cfb3e0ad2f24995a7ff5d31",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/sql-asyncpg.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "ON CONFLICT on partial unique needs exact predicate; don't touch teacher edits",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L4803",
+   "original_heading": "### 🧮 จัดสรรเงิน: คิดเป็น \"สตางค์จำนวนเต็ม\" และเศษจากปัดต้องไปเป็นเครดิต — ห้ามยัดเข้าบิล",
+   "original_line": 4803,
+   "section_sha256": "fd2c798e051ac35226fa9638208b1e619bbb3ce3458c595191f7ab9a48e7523d",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/money-core.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Allocation in integer satang; rounding remainder to credit, not bill",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L4815",
+   "original_heading": "### 🧾 เอกสารระดับ event: `INSERT … RETURNING` ใช้ alias ไม่ได้ และ idempotency ต้องคีย์ที่ `payment_event_id` ไม่ใช่ `student_payment_id`",
+   "original_line": 4815,
+   "section_sha256": "26f6d2871fa14140d2fe09d7c14440a2dc80e4ab041a8afe643a9e320ff35e12",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/receipts-and-numbering.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Event-level document: INSERT RETURNING no alias; key idempotency on payment_even",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L4830",
+   "original_heading": "### 🔒 เมธอดเขียนใหม่ต้องลงทะเบียนใน `_MONEY_PATHS` และยึด `_lock_room_money` — ถ้า RBAC อยู่ใน helper ต้องเพิ่ม helper ใน `_LOCKING_HELPERS`",
+   "original_line": 4830,
+   "section_sha256": "af3457e27dbf71d837be7f0fa554aa496b04235b1800ae96ffdf3d8ad080a925",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/rbac-and-audit.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "New write methods must register in _MONEY_PATHS and _LOCKING_HELPERS",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L4842",
+   "original_heading": "### 🧾 เทมเพลต v2: dispatch ที่ `_document_context` จุดเดียว + เลย์เอาต์ snapshot ที่ไม่ JOIN บิลสด — และทะเบียนเดิมต้องกรอง `layout_version`",
+   "original_line": 4842,
+   "section_sha256": "1675c46d7b12abb9c1f8a5b7b656d8427d8af5567ad3a5d6b4d557674120f2c8",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/documents-and-pdf.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Template v2 dispatch at _document_context; snapshot layout, no live JOIN",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L4856",
+   "original_heading": "### 💸 หน้าจอรับเงิน v2: `idempotency_key` เกิดตอนกดครั้งแรก และพรีวิวที่ช้ากว่าการพิมพ์คือยอดที่ผิด",
+   "original_line": 4856,
+   "section_sha256": "f715ae5707b10dcf8827e073c9aaf892e664a9a661b55bc79f89b662a414af33",
+   "kind": "skill",
+   "destination": ".agents/skills/frontend/references/async-events-and-downloads.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Receive-money preview: idempotency key on first click; slow preview = wrong amou",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L4870",
+   "original_heading": "### 📱 PromptPay QR: CRC16 ต้องคำนวณรวม `\"6304\"` และ \"เลขที่เก็บใน DB\" กับ \"เลขที่ส่ง API\" เป็นคนละรูปแบบ",
+   "original_line": 4870,
+   "section_sha256": "be8724dedf380201c78b0171cf857e1e006dd9234f88f758ede725a5a571f151",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/money-core.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "PromptPay QR CRC16 includes 6304; stored vs API number formats differ",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L4890",
+   "original_heading": "### 💳 ฟอร์มแก้ไขข้อมูลที่ API คืนมาแบบ mask: \"เว้นว่าง\" ต้องละคีย์ ไม่ใช่ส่ง `null`",
+   "original_line": 4890,
+   "section_sha256": "01adc81a6eb3db6448e93627ab022c16938f860b02d369330a0c3211c44afcf2",
+   "kind": "skill",
+   "destination": ".agents/skills/frontend/references/forms-and-navigation.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Masked API form: blank means omit key, not send null",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L4910",
+   "original_heading": "### 🧾 ใบแจ้งหนี้ v2 + ใบรับทราบยอดค้าง: ถ้อยคำบนกระดาษเป็นสัญญา และ `response_model` เติมฟิลด์ให้เอง",
+   "original_line": 4910,
+   "section_sha256": "c47bdd42ad0ef47aacfa6f93e57eb5f5b65724f0863cbee212278b88f9f78ca3",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/payables-credits-history.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Invoice v2/ACK wording is contract; response_model fills fields",
+    "confidence": "medium"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L4922",
+   "original_heading": "### 📥 รับเงินหลายคน: แยก \"core ของ event\" ออกจาก RBAC โดยไม่ให้เส้นเดิมเปลี่ยนไบต์ + มอนคีย์ปิดแค่ทางเดียว",
+   "original_line": 4922,
+   "section_sha256": "1cfcf4726764520188e0d87688b8473fd6b7592b1a725dbd1c287b2f18b10134",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/money-core.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Bulk receive: separate event core from RBAC; money key one-way",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L4945",
+   "original_heading": "### 👜 เงินสดรอส่งมอบ: กระเป๋าคือแถวปกติของ `finance_accounts` — idempotency ต้องพึ่ง journal metadata",
+   "original_line": 4945,
+   "section_sha256": "43ae6df27a36122b403a2de0cbc03bb8a94f8f71886ca6524d0f79ee274b7cc3",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/money-core.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Custody cash is a finance_accounts row; idempotency via journal metadata",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L4965",
+   "original_heading": "### 💳 เครดิตต้องเกิดพร้อมใบรับเงิน: `payment_event_id` เขียนตอน INSERT และ `manual+[]` = ไม่ปิดบิล",
+   "original_line": 4965,
+   "section_sha256": "40f32293e1ce19bc10e90739bbac2b14ab51273693632a9bf053232b8f4eebd5",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/payables-credits-history.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Credit must be created with receipt; payment_event_id at INSERT",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L4983",
+   "original_heading": "### 📜 ไทม์ไลน์การเงิน: UNION ต้องมีทั้งสองกิ่งเสมอ + cursor 3 คีย์ `(occurred_at, kind, id)`",
+   "original_line": 4983,
+   "section_sha256": "56525f87d73d713391abcd380c4fa8916774c64c3df0930ea94455133260c38e",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/journal-and-reports.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "quality-review-override",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L5001",
+   "original_heading": "### 💸 ใบสำคัญจ่ายหลายบรรทัด: journal ต้องแยกต่อบรรทัด + PV ต้องมี `idempotency_key` ของตัวเอง",
+   "original_line": 5001,
+   "section_sha256": "5ff8b221dc575c6fe4620e5462a6ea6259e8195fef6385e65a2f50514204d70f",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/payables-credits-history.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "quality-review-override",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L5021",
+   "original_heading": "### 🧾 เทสต์เอกสาร: shell มีถ้อยคำใน CSS comment — ห้าม assert \"ไม่มีคำนั้น\" ด้วยข้อความดิบ",
+   "original_line": 5021,
+   "section_sha256": "b127a5f39e4ee9581fb906e0c8c30473049adac9dcdccfe91e9f897fc973c419",
+   "kind": "skill",
+   "destination": ".agents/skills/testing/references/pytest-backend.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Document shell has wording in CSS comments; don't assert raw absence",
+    "confidence": "medium"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L5033",
+   "original_heading": "### ✂️ ตารางการเงินที่สร้างก่อน migration ไม่มี `created_at` — อย่าเดาคอลัมน์จากตารางรุ่นใหม่",
+   "original_line": 5033,
+   "section_sha256": "493b533f3cded0ff1f1df1dc15e8fd3de06a51ef120043c8d72a51d9dfec9729",
+   "kind": "skill",
+   "destination": ".agents/skills/backend/references/schema-migrations.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Pre-migration finance table lacks created_at; don't guess columns",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L5045",
+   "original_heading": "### 🧩 FIN-V2 ประกอบครบ: สิ่งที่เห็นได้เฉพาะเมื่อทุก package อยู่ด้วยกัน",
+   "original_line": 5045,
+   "section_sha256": "06dc7f4caad0085a8191c8ad474d25a1c92eab0f15ac435d7f3efb8364698228",
+   "kind": "archive",
+   "destination": "docs/archive/legacy-skills.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "FIN-V2 package synthesis note; no single durable rule",
+    "confidence": "medium"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L5063",
+   "original_heading": "### 🖨️ เอกสารสองยุคใช้ shell คนละไฟล์ — เลือกจาก `body_template` และอย่า assert `.doc { padding }` ด้วย substring",
+   "original_line": 5063,
+   "section_sha256": "18654572b6607da9f85e8a0a1cac10521c6ecde8cd282817f17563470f9a342f",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/documents-and-pdf.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "quality-review-override",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L5079",
+   "original_heading": "### 🪪 ชื่อบนบิล/เอกสารการเงิน = ชื่อเต็มทางการ (คำนำหน้า + ชื่อ + นามสกุล) ไม่ต่อชื่อเล่น",
+   "original_line": 5079,
+   "section_sha256": "986d67131d0e00f108497f2668a13982636fd7ef27127703cea4fe29a95ea0e9",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/documents-and-pdf.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "quality-review-override",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L5090",
+   "original_heading": "### 🖨️ \"เอกสารทุกชนิดใช้ดีไซน์ใหม่\" = ผู้ผลิตเอกสารต้องเขียน `layout_version = 2` เอง — ทะเบียนเดิมยังซ่อน layout 2",
+   "original_line": 5090,
+   "section_sha256": "78f47b8b4397085fd2fa2d853428b7593bce11e5e7feba0db3099abdd26dc078",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/documents-and-pdf.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "All-new-design docs require producer to set layout_version=2",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L5102",
+   "original_heading": "### 🏷️ ใบสำคัญจ่ายยุคก่อน P4.1 ไม่มี `lines` — เปลี่ยนดีไซน์ห้ามทำข้อมูลงบ/ช่องทาง/ลายเซ็นหายจากกระดาษ",
+   "original_line": 5102,
+   "section_sha256": "0f7913fa7ca7f4539709005416faa7de3d227cc332c73157dc78c4d87122ac5f",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/payables-credits-history.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "quality-review-override",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L5114",
+   "original_heading": "### 🧾 รับชำระหนี้ = Dr กระเป๋า / Cr ลูกหนี้ — ลูกหนี้เป็น asset แต่ไม่ใช่กระเป๋า ⇒ ต้องแยกก่อนจัดประเภท \"โอนเงิน\"",
+   "original_line": 5114,
+   "section_sha256": "47c31f658c1a5dc7ce7ecf25bdcf4fcad82854ec58c19654ba7ada032e8a0bd4",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/journal-and-reports.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Debt payment = Dr wallet / Cr receivable; receivable is not a wallet",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L5126",
+   "original_heading": "### 📐 ตาราง 8 คอลัมน์บนกระดาษ A4 ต้อง `table-layout: fixed` — ไม่งั้นกรอบยื่นเลยขอบขวา (ตรวจจาก PDF จริง)",
+   "original_line": 5126,
+   "section_sha256": "c0a5b50fbd3c7f5965dbe87be93888c0add97541bd54b7d20a32294fdeca5f27",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/documents-and-pdf.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "quality-review-override",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L5139",
+   "original_heading": "### 💰 เติมยอดอัตโนมัติในแผ่นรับเงินต้องหักเครดิตที่ตัดได้ (`ready_to_apply`) — เติมยอดคงค้างดิบทำให้เกินบิลทันที",
+   "original_line": 5139,
+   "section_sha256": "850e92e645d21ab443c385ea45890c3d9fac4d63b562bbfeabaebffa7546d92b",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/money-core.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Auto-filled receive amount must subtract applicable credit",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L5151",
+   "original_heading": "### 📎 ไฟล์หลักฐานการเงิน (รูป + PDF) — signed URL, atomic write, PDF sanitize/merge และกับดัก `response_model`",
+   "original_line": 5151,
+   "section_sha256": "5f5a726c6eb378eade07ceb42da4d0feecca90bba15d7409820714a6030c69a7",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/documents-and-pdf.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Evidence files: signed URL, atomic write, PDF sanitize/merge, response_model",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L5167",
+   "original_heading": "### 🧭 `scrollBehavior` ของ vue-router ไม่ช่วยเมื่อตัวเลื่อนคือ `<main>` — หน้าขาวหลังเปิดเอกสารจากลิสต์ยาว",
+   "original_line": 5167,
+   "section_sha256": "91e603181692e85120a2c517d066bac2cff521c944f91cdc1962c189887f8ea0",
+   "kind": "skill",
+   "destination": ".agents/skills/frontend/references/forms-and-navigation.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "scrollBehavior can't scroll when <main> is the scroller",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L5181",
+   "original_heading": "### 🏷️ `displayName()` เติมคำนำหน้าแล้ว — หน้าจอห้ามต่อ `prefix` ซ้ำ (\"นายนาย\")",
+   "original_line": 5181,
+   "section_sha256": "33fceafcb6b885052bf952aaa09855542d11d20d3ba666a5589681ad5bcb539a",
+   "kind": "skill",
+   "destination": ".agents/skills/frontend/references/vue-reactivity-and-data.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "displayName already adds prefix; screens must not add it again",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L5189",
+   "original_heading": "### 🎯 ทะเบียนเอกสาร: backend ตัดสิน `void_target` — frontend ห้ามเดา endpoint จาก `doc_type`",
+   "original_line": 5189,
+   "section_sha256": "10f0e4bd74e37f2c682a4a9d62b80f323f37c8bf855d9acaead70569d505395b",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/documents-and-pdf.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Document registry: backend decides void_target; frontend must not guess",
+    "confidence": "high"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L5202",
+   "original_heading": "### 💰 ใบแจ้งหนี้รวมยอด/ใบรับทราบ ต้องนับ **ค่าปรับ** ด้วย — predicate ของเอกสารต้องตรงกับยอดที่หน้าจอโชว์",
+   "original_line": 5202,
+   "section_sha256": "989337fc29d9a5c6f6e26d55b948edf1777f9ff1433574a911c6169db95c4551",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/payables-credits-history.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "Invoice/ACK totals must include fines; predicate matches screen",
+    "confidence": "medium"
+   },
+   "reviewed": true
+  },
+  {
+   "id": "L5214",
+   "original_heading": "### 📄 ใบรับทราบยอดค้างเกิน 1 หน้า: แบ่งแถวที่ backend (20/หน้า) ไม่ปล่อยให้ Chromium ตัดเอง",
+   "original_line": 5214,
+   "section_sha256": "bb501f3d7dcce56aa3ee956bec119e24ea45a247a94c6ea9c7751ee308e49e1e",
+   "kind": "skill",
+   "destination": ".agents/skills/finance/references/receipts-and-numbering.md",
+   "destination_anchor": null,
+   "cross_links": [],
+   "classification": {
+    "rule": "quality-review-override",
+    "confidence": "high"
+   },
+   "reviewed": true
+  }
+ ]
+}

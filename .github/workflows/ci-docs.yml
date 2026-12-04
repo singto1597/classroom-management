@@ -1,28 +1,35 @@
 # ============================================================
-# CI · Docs
+# CI · Docs / Agent Skills
 # ============================================================
 #
-# 📚 ตรวจว่า `docs/skills.md` ยังมีสารบัญตรงกับหัวข้อจริง
+# ตรวจว่า:
+#   1. .agents/skills/*/SKILL.md ผ่าน Agent Skills spec (frontmatter, name, description, ≤200 lines)
+#   2. references/*.md และ docs/domains/*.md ไม่เกิน 400 lines และไม่มี Date Added
+#   3. manifest 305/305 ครบ, origin markers ตรง, archive sha256 ตรง
+#   4. .claude/skills เป็น symlink ไป ../.agents/skills
+#   5. ไม่มี reference เก่าชี้ไฟล์ legacy skills (ยกเว้น CHANGELOG, migration เก่า, archive)
 #
-# ทำไมต้องมี: skills.md โตทุกงานที่แก้บั๊ก (ตอนนี้ >229 หัวข้อ) สารบัญที่เขียนมือ
-# จะเน่าทันทีที่ลืมอัปเดต ⇒ ลิงก์ชี้ผิดหัวข้อ ซึ่งแย่กว่าไม่มีสารบัญ
-# ตัวสร้างอยู่ที่ `scripts/skills-toc.mjs` (Node ล้วน — ไม่ต้อง `npm ci`)
-#
-# ℹ️ แยกไฟล์จาก ci-frontend เพราะ `paths` กรองระดับ workflow: PR ที่แก้แค่ docs
-# ไม่ควรต้องรอ type-check/build ของ frontend
+# ทำไม: ไฟล์เดิม 1.45 MB / 305 lessons ถูกแยกเป็น skills + domain docs
+# และ freeze ไว้ที่ docs/archive/legacy-skills.md — ด่านนี้กันการแตกไฟล์แบบเงียบ ๆ
 name: CI · Docs
 
 on:
   pull_request:
     paths:
+      - '.agents/**'
+      - '.claude/**'
+      - 'CLAUDE.md'
       - 'docs/**'
-      - 'scripts/skills-toc.mjs'
+      - 'scripts/check-agent-skills.mjs'
       - '.github/workflows/ci-docs.yml'
   push:
     branches: [main, staging]
     paths:
+      - '.agents/**'
+      - '.claude/**'
+      - 'CLAUDE.md'
       - 'docs/**'
-      - 'scripts/skills-toc.mjs'
+      - 'scripts/check-agent-skills.mjs'
       - '.github/workflows/ci-docs.yml'
 
 concurrency:
@@ -30,8 +37,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  skills-toc:
-    name: สารบัญ skills.md ตรงกับหัวข้อ
+  agent-skills:
+    name: Agent Skills / archive / manifest
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -41,6 +48,18 @@ jobs:
         with:
           node-version: '22'
 
-      # อ่านไฟล์อย่างเดียว ไม่เขียน ⇒ ถ้าไม่ตรงจะพิมพ์ส่วนที่ขาด/เกินแล้ว exit 1
-      - name: ตรวจสารบัญ
-        run: node scripts/skills-toc.mjs --check
+      - name: ตรวจโครงสร้าง Agent Skills
+        run: node scripts/check-agent-skills.mjs --strict
+
+      - name: ตรวจว่าไม่มี reference เก่า
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git grep -nE '(^|[^A-Za-z0-9_-])(docs/)?skills\.md([^A-Za-z0-9_-]|$)' -- \
+            ':!CHANGELOG.md' \
+            ':!backend/core/migrations/0002_notifications.py' \
+            ':!docs/archive/**'; then
+            echo "❌ พบ reference เก่าที่ชี้ไฟล์ legacy skills — ใช้ .agents/skills/... หรือ docs/domains/... แทน"
+            exit 1
+          fi
+          echo "✅ ไม่มี reference เก่า"

@@ -25,7 +25,7 @@
 
 > ทิศทาง dependency: `views` → `components`/`services`/`stores`/`utils` → `constants`/`types`
 > ย้อนทางไม่ได้ — ไฟล์ใน `services`/`utils`/`constants` **ห้าม import จาก `views` หรือ layout**
-> (การ import layout/component แบบ static ในโมดูลข้อมูลก่อ import cycle จริงมาแล้ว ดู `docs/skills.md`)
+> (การ import layout/component แบบ static ในโมดูลข้อมูลก่อ import cycle จริงมาแล้ว ดู `.agents/skills/frontend/references/forms-and-navigation.md`)
 
 ## 3. Data Flow & API Standard
 - **No Direct DB Access:** ห้ามเชื่อมต่อ Database โดยตรง ต้องผ่าน API ของ Backend เท่านั้น
@@ -57,7 +57,7 @@
   - ทุก route ต้องมี `name` และ `meta.title` (อ้างจาก `routeTitles`); `router/index.ts` ตั้ง `document.title` ให้เองจาก meta
   - ห้ามเขียนรายการเมนูซ้ำใน layout — ใช้ `NAV_ITEMS` / `NAV_TABS` / `MORE_NAV_ITEMS`
 - **สัญญาของ `route.meta`** ประกาศไว้ที่ `src/router/meta.ts` (`title`, `navTab`, `headerBack`, `headerHidden`, `fullscreen`) — เพิ่มฟิลด์ใหม่ต้องประกาศใน interface ก่อน
-- **`router/routes.ts` เป็นข้อมูลล้วน:** import layout/component ด้วย `() => import()` เท่านั้น ไม่งั้นเทสต์/router จะชน import cycle (ดู `docs/skills.md`)
+- **`router/routes.ts` เป็นข้อมูลล้วน:** import layout/component ด้วย `() => import()` เท่านั้น ไม่งั้นเทสต์/router จะชน import cycle (ดู `.agents/skills/frontend/references/forms-and-navigation.md`)
 - **catch-all `/:pathMatch(.*)*` → `views/NotFound.vue` ต้องเป็นรายการสุดท้ายเสมอ** และห้ามมีมากกว่าหนึ่งตัว
 - **ปลายทางหลัง redirect:** ค่าที่มาจาก URL (`?next=`) ต้องผ่าน `safeRedirect()` จาก `src/router/redirect.ts` — **ห้าม `router.push()` หรือ `window.location` กับค่าดิบจาก query เด็ดขาด**
 - **อ่าน HTTP status:** ใช้ `apiStatus(error)` จาก `services/api.ts` (คืน `number | undefined`) — ห้ามไล่ `isAxiosError` เองในวิว
