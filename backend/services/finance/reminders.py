@@ -5,8 +5,8 @@
 ═══════════════════════════════════════════════════════════════════════════════
 1. **ใช้ predicate "บิลเปิด" มาตรฐานเดียวทั้งระบบ** (`_open_bill_predicate`)
    ⇒ เตือนเฉพาะหนี้ที่ยังมีจริง: บิลที่จ่ายครบ/ถูกลบ/โปรเจกต์ถูกลบ หลุดออกเอง
-2. **นับเฉพาะบิลที่ `due_date <= วันนี้ + 3`** — "เลยกำหนด" + "ครบกำหนดใน 3 วัน"
-   ตามข้อตกลง #25
+2. **นับบิลเปิดที่มียอดค้างทั้งหมด** (ไม่กรอง `due_date`) เพื่อให้ยอดแจ้งเตือน
+   ตรงกับยอดค้างชำระรวมจริงของนักเรียนแต่ละคน
 3. **กันซ้ำที่ DB ไม่ใช่ที่ memory** — `reminder_dispatch_log` มี unique
    `(room_id, dispatch_key, channel)` ⇒ INSERT ... ON CONFLICT DO NOTHING RETURNING id
    เป็นการ "จองสิทธิ์ส่ง" ที่ atomic: worker ตาย/รีสตาร์ท/รันซ้ำวันเดียวไม่มีทางส่งซ้ำ
@@ -21,7 +21,7 @@
 from __future__ import annotations
 
 import json
-from datetime import date, timedelta
+from datetime import date
 from typing import Optional
 
 import asyncpg
@@ -31,9 +31,6 @@ from services.notification_service import notify_user
 
 from .constants import COLLECTION_KIND_PROJECT
 from .helpers import _full_name
-
-# จำนวนวันล่วงหน้าที่ถือว่า "ใกล้ครบกำหนด"
-REMINDER_LOOKAHEAD_DAYS = 3
 
 # จำนวนนักเรียนสูงสุดต่อข้อความ Discord หนึ่งชุด — embed มีเพดานความยาว ~4,096 ตัวอักษร
 # ⇒ 20 คนโดยมีชื่อ+ยอดต่อบรรทัดยังเหลือที่ว่างมาก และอ่านง่ายบนมือถือ
@@ -65,8 +62,9 @@ class RemindersMixin:
         as_of: date,
         room_id: Optional[int] = None,
     ) -> list:
-        """บิลเปิดที่ถึง/ใกล้ถึงกำหนด ณ `as_of` — เรียงตามห้อง/เลขที่/กำหนดชำระ"""
-        params: list = [as_of + timedelta(days=REMINDER_LOOKAHEAD_DAYS), _EPS]
+        """บิลเปิดที่มียอดค้างทั้งหมด (ไม่จำกัดกำหนดชำระ) — เรียงตามห้อง/เลขที่/กำหนดชำระ"""
+        del as_of  # คงพารามิเตอร์ไว้ให้ caller และเทสต์เดิมใช้งานได้ตรงกัน
+        params: list = [_EPS]
         room_clause = ""
         if room_id is not None:
             params.append(room_id)
@@ -96,11 +94,9 @@ class RemindersMixin:
             LEFT JOIN fines F
                    ON F.student_payment_id = SP.id AND F.deleted_at IS NULL
             WHERE {cls._open_bill_predicate()}
-              AND FC.due_date IS NOT NULL
-              AND FC.due_date <= $1
-              AND (FC.amount - COALESCE(SP.paid_amount, 0) - COALESCE(SP.written_off_amount, 0)) > $2
+              AND (FC.amount - COALESCE(SP.paid_amount, 0) - COALESCE(SP.written_off_amount, 0)) > $1
               {room_clause}
-            ORDER BY FC.room_id, S.student_no, FC.due_date, FC.id
+            ORDER BY FC.room_id, S.student_no, FC.due_date NULLS LAST, FC.id
             """,
             *params,
         )
@@ -127,10 +123,10 @@ class RemindersMixin:
 
             # ⚠️ Decimal → float ก่อนบวกเสมอ (กฎทั้งโมดูลการเงิน)
             amount = round(float(row["outstanding"]), 2)
-            due: date = row["due_date"]
-            overdue_days = max((as_of - due).days, 0)
+            due: Optional[date] = row["due_date"]
+            overdue_days = max((as_of - due).days, 0) if due is not None else 0
             entry["total"] = round(entry["total"] + amount, 2)
-            if due < as_of:
+            if due is not None and due < as_of:
                 entry["overdue_count"] += 1
             else:
                 entry["due_soon_count"] += 1
@@ -139,7 +135,7 @@ class RemindersMixin:
                     "payment_id": row["payment_id"],
                     "title": row["title"],
                     "amount": amount,
-                    "due_date": due.isoformat(),
+                    "due_date": due.isoformat() if due is not None else None,
                     "overdue_days": overdue_days,
                     "collection_kind": row["collection_kind"] or COLLECTION_KIND_PROJECT,
                     "fine_id": row["fine_id"],
@@ -156,7 +152,7 @@ class RemindersMixin:
             text = f"• {item['title']} — {item['amount']:,.2f} บาท"
             if item["overdue_days"] > 0:
                 text += f" (เลยกำหนด {item['overdue_days']} วัน)"
-            else:
+            elif item["due_date"]:
                 text += f" (ครบกำหนด {item['due_date']})"
             lines.append(text)
         remaining = len(student["items"]) - INAPP_MAX_LINES

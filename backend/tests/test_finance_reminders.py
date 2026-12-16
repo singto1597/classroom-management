@@ -3,8 +3,8 @@
 ═══════════════════════════════════════════════════════════════════════════════
 🎯 เทสต์ชุดนี้ป้องกันอะไร
 ═══════════════════════════════════════════════════════════════════════════════
-1. **เลือกบิลถูกชุด** — เลยกำหนด + ครบกำหนดใน 3 วัน เท่านั้น; บิลที่จ่ายครบ/
-   ถูกลบ/โปรเจกต์ถูกลบ/ไม่มีกำหนดชำระ/ไกลเกิน 3 วัน ต้องหลุดออก
+1. **เลือกบิลถูกชุด** — บิลเปิดที่มียอดค้างทั้งหมด (รวมเลยกำหนด, ใกล้ครบกำหนด,
+   ยังไม่ถึงกำหนด, และไม่มีกำหนดชำระ); บิลที่จ่ายครบ/ถูกลบ/โปรเจกต์ถูกลบ ต้องหลุดออก
    (ใช้ predicate "บิลเปิด" มาตรฐานเดียวกับทั้งระบบ)
 2. **ไม่ส่งซ้ำวันเดียว** — in-app ต่อคน (`inapp:{user_id}:{date}`) และ Discord
    ชุดเดียวต่อห้อง (`discord:digest:{date}`) ผ่าน `reminder_dispatch_log`
@@ -88,27 +88,29 @@ async def _notifications(pool, room_id: int) -> list:
 
 # ---------------------------------------------------------------- collection
 
-async def test_collects_only_overdue_and_due_soon_open_bills(db_pool, admin_headers):
+async def test_collects_all_open_bills_regardless_of_due_date(db_pool, admin_headers):
     room_id = admin_headers.room_id
     student_id = await _insert_student(db_pool, room_id, student_no=2)
 
     overdue_id = await _insert_bill(db_pool, room_id, student_id, due=AS_OF - timedelta(days=2))
     today_id = await _insert_bill(db_pool, room_id, student_id, due=AS_OF)
     soon_id = await _insert_bill(db_pool, room_id, student_id, due=AS_OF + timedelta(days=3))
+    future_id = await _insert_bill(db_pool, room_id, student_id, due=AS_OF + timedelta(days=4))
+    no_due_id = await _insert_bill(db_pool, room_id, student_id, due=None)
     # ↓ ต้องหลุดทุกใบ
-    await _insert_bill(db_pool, room_id, student_id, due=AS_OF + timedelta(days=4))  # ไกลเกิน
     await _insert_bill(db_pool, room_id, student_id, due=AS_OF - timedelta(days=2),
                        amount=100.0, paid=100.0)                                   # จ่ายครบ
     await _insert_bill(db_pool, room_id, student_id, due=AS_OF - timedelta(days=2),
                        deleted=True)                                               # บิลถูกลบ
     await _insert_bill(db_pool, room_id, student_id, due=AS_OF - timedelta(days=2),
                        coll_deleted=True)                                          # โปรเจกต์ถูกลบ
-    await _insert_bill(db_pool, room_id, student_id, due=None)                      # ไม่ระบุกำหนด
 
     async with db_pool.acquire() as conn:
         rows = await FinanceService._collect_reminder_bills(conn, as_of=AS_OF, room_id=room_id)
 
-    assert sorted(r["payment_id"] for r in rows) == sorted([overdue_id, today_id, soon_id])
+    assert sorted(r["payment_id"] for r in rows) == sorted(
+        [overdue_id, today_id, soon_id, future_id, no_due_id]
+    )
 
 
 async def test_in_app_once_per_student_per_day(db_pool, admin_headers):
@@ -133,6 +135,24 @@ async def test_in_app_once_per_student_per_day(db_pool, admin_headers):
     assert reminders[0]["url"] == "/finance/my-debts"
     assert "75.00" in reminders[0]["title"]
     assert "เลยกำหนด 1 วัน" in reminders[0]["body"]
+
+
+async def test_in_app_handles_null_due_date_without_none_text(db_pool, admin_headers):
+    room_id = admin_headers.room_id
+    student_id = admin_headers.student_id
+    await _insert_bill(db_pool, room_id, student_id, due=None, amount=120.0)
+    await _insert_bill(db_pool, room_id, student_id, due=AS_OF + timedelta(days=10), amount=30.0)
+
+    stats = await FinanceService.dispatch_daily_reminders(db_pool, as_of=AS_OF)
+
+    assert stats["in_app_sent"] == 1
+    assert stats["total_amount"] == 150.0
+    rows = await _notifications(db_pool, room_id)
+    reminders = [r for r in rows if r["type"] == "debt_reminder"]
+    assert len(reminders) == 1
+    assert "150.00" in reminders[0]["title"]
+    assert "None" not in reminders[0]["body"]
+    assert f"ครบกำหนด {(AS_OF + timedelta(days=10)).isoformat()}" in reminders[0]["body"]
 
 
 async def test_student_without_account_still_listed_on_discord_only(db_pool, admin_headers):
