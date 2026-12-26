@@ -71,6 +71,7 @@ const settings = ref<FinanceSettings | null>(null)
 
 const selectedIds = ref<number[]>([])
 const amounts = ref<Record<number, number | null>>({})
+const editedStudentIds = ref<Set<number>>(new Set())
 const useCredit = ref(false)
 const excessToCredit = ref(false)
 
@@ -142,6 +143,10 @@ const previewTotals = computed(() => {
   return { applied, credit, added }
 })
 
+const isAllCreditOnly = computed(
+  () => totalCash.value <= 0 && payloadRows.value.length > 0 && useCredit.value,
+)
+
 const submitDisabled = computed(
   () =>
     !canWrite.value ||
@@ -149,7 +154,7 @@ const submitDisabled = computed(
     !allPreviewed.value ||
     hasPreviewErrors.value ||
     payloadRows.value.length === 0 ||
-    walletAccountId.value === null ||
+    (!isAllCreditOnly.value && walletAccountId.value === null) ||
     (requireReceiver.value && receiverPersonId.value === null),
 )
 
@@ -205,10 +210,16 @@ const jaiFullValue = (d: Debtor): number =>
     : Number(d.total_pending_amount)
 
 const applyJaiFull = (d: Debtor) => {
+  const nextEdited = new Set(editedStudentIds.value)
+  nextEdited.delete(d.student_id)
+  editedStudentIds.value = nextEdited
   amounts.value = { ...amounts.value, [d.student_id]: jaiFullValue(d) }
 }
 
 const onAmountInput = (d: Debtor, event: Event) => {
+  const nextEdited = new Set(editedStudentIds.value)
+  nextEdited.add(d.student_id)
+  editedStudentIds.value = nextEdited
   const raw = (event.target as HTMLInputElement).value.replace(/[,\s]/g, '')
   const num = raw === '' ? null : Number(raw)
   amounts.value = {
@@ -238,6 +249,7 @@ const resetState = () => {
   settings.value = null
   selectedIds.value = []
   amounts.value = {}
+  editedStudentIds.value = new Set()
   useCredit.value = false
   excessToCredit.value = false
   previews.value = {}
@@ -292,9 +304,11 @@ const initialize = async () => {
     const eligible = list.filter((d) => Number(d.total_pending_amount) > 0)
     const wanted =
       props.studentIds.length > 0 ? new Set(props.studentIds) : null
-    selectedIds.value = eligible
-      .filter((d) => !wanted || wanted.has(d.student_id))
-      .map((d) => d.student_id)
+    const picked = eligible.filter((d) => !wanted || wanted.has(d.student_id))
+    selectedIds.value = picked.map((d) => d.student_id)
+
+    // 💳 เปิดใช้เครดิตอัตโนมัติเมื่อมีนักเรียนในรอบนี้มีเครดิตคงเหลือ (ตรงตาม SyncRoom v2 Phase 2A/2B)
+    useCredit.value = picked.some((d) => Number(d.credit_balance) > 0)
 
     const nextAmounts: Record<number, number | null> = {}
     for (const d of eligible) nextAmounts[d.student_id] = jaiFullValue(d)
@@ -370,6 +384,18 @@ const runPreview = async () => {
   isPreviewing.value = false
 }
 
+// เปลี่ยนตัวเลือกใช้เครดิต ⇒ อัปเดตยอดแนะนำให้แถวที่ยังไม่ได้พิมพ์เองทันที (แถวที่พิมพ์แล้วคงไว้)
+watch(useCredit, () => {
+  if (isLoading.value) return
+  const nextAmounts = { ...amounts.value }
+  for (const d of debtors.value) {
+    if (Number(d.total_pending_amount) <= 0) continue
+    if (editedStudentIds.value.has(d.student_id)) continue
+    nextAmounts[d.student_id] = jaiFullValue(d)
+  }
+  amounts.value = nextAmounts
+})
+
 // การแก้ยอด/ติ๊ก/ตัวเลือก ทำให้ preview เดิมหมดสิทธิ์ (ต้องตรวจใหม่ก่อนยืนยัน)
 watch([amounts, selectedIds, useCredit, excessToCredit], invalidatePreviews, {
   deep: true,
@@ -386,9 +412,13 @@ const submit = async () => {
   if (submitDisabled.value || isSubmitting.value) return
 
   const rows = payloadRows.value
+  const creditSummary =
+    previewTotals.value.credit > 0
+      ? ` · ใช้เครดิต ${formatMoney(previewTotals.value.credit)} บาท`
+      : ''
   const confirmed = await dialog.confirm(
     'ยืนยันรับเงิน',
-    `รับเงิน ${rows.length} คน รวม ${formatMoney(totalCash.value)} บาท — ` +
+    `รับเงิน ${rows.length} คน · เงินสดเข้ากระเป๋า ${formatMoney(totalCash.value)} บาท${creditSummary} — ` +
       'ทั้งรอบจะสำเร็จหรือล้มทั้งหมด (ถ้ามีคนใดผิด ไม่มีใครถูกบันทึก)',
   )
   if (!confirmed.isConfirmed) return
@@ -402,7 +432,7 @@ const submit = async () => {
       idempotency_key: key,
       reference_no: referenceNo.value.trim(),
       channel_id: null,
-      wallet_account_id: walletAccountId.value!,
+      wallet_account_id: isAllCreditOnly.value ? null : walletAccountId.value,
       receiver_person_id: receiverPersonId.value,
       receiver_name: receiverName.value.trim(),
       note: note.value.trim() || null,
@@ -602,7 +632,7 @@ onBeforeUnmount(() => {
             </p>
           </div>
 
-          <div>
+          <div v-if="!isAllCreditOnly">
             <label class="field-label" for="bulk-wallet">กระเป๋าที่รับเงิน</label>
             <select
               id="bulk-wallet"
@@ -618,6 +648,12 @@ onBeforeUnmount(() => {
             <p v-if="walletAccountId === null" class="text-caption text-danger-700">
               ยังไม่มีกระเป๋าเงิน — สร้างกระเป๋าก่อนรับเงิน
             </p>
+          </div>
+          <div
+            v-else
+            class="flex items-center rounded-control border border-ok-200 bg-ok-50 px-3 py-2 text-xs text-ok-700"
+          >
+            เครดิตครอบคลุมทุกรายการ — ไม่มีการรับเงินสดเข้ากระเป๋า
           </div>
 
           <div>
@@ -775,7 +811,7 @@ onBeforeUnmount(() => {
                       :disabled="isSubmitting || !selectedIds.includes(d.student_id)"
                       @click="applyJaiFull(d)"
                     >
-                      จ่ายครบ
+                      ยอดพอดี
                     </button>
                   </div>
                 </td>

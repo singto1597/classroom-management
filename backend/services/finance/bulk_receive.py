@@ -28,8 +28,8 @@ from core.rbac import require_permission
 from models.finance_schemas import PaymentEventCreate
 from services.action_service import ActionService
 
-from .allocation import AllocationError, ChannelNotFoundError
-from .base import _lock_room_money, service_logger
+from .allocation import AllocationError, ChannelNotFoundError, to_satang
+from .base import _assert_period_open, _lock_room_money, service_logger
 from .payment_events import PaymentEventAccountNotFoundError
 
 
@@ -221,15 +221,13 @@ class BulkReceiveMixin:
             )
 
         # 7) ตรวจ shared (กระเป๋า/ช่องทาง/ผู้รับ) + ชื่อนักเรียน **ก่อนเขียน**
-        account_ok = await conn.fetchval(
-            """SELECT id FROM finance_accounts
-               WHERE id = $1 AND room_id = $2 AND deleted_at IS NULL""",
-            req.wallet_account_id, target_room_id,
+        total_cash_stang = sum(to_satang(item.amount_received) for item in req.items)
+        resolved_wallet_id = await cls._resolve_event_wallet(
+            conn,
+            target_room_id=target_room_id,
+            requested_wallet_id=req.wallet_account_id,
+            amount_received_stang=total_cash_stang,
         )
-        if not account_ok:
-            raise PaymentEventAccountNotFoundError(
-                "ไม่พบกระเป๋าเงินนี้ในห้อง (หรือถูกลบไปแล้ว)"
-            )
         if req.channel_id is not None:
             channel_ok = await conn.fetchval(
                 """SELECT id FROM finance_payment_channels
@@ -297,6 +295,8 @@ class BulkReceiveMixin:
         # 8) event_at เดียวทั้งรอบ — DB NOW ครั้งเดียว ⇒ ปี พ.ศ. เดียวกันแม้ข้ามเที่ยงคืน
         issued_at_db = await conn.fetchval("SELECT CURRENT_TIMESTAMP")
         event_at = req.event_at or issued_at_db
+        # 🔒 Server-Side Period Lock — ห้ามรับเงินหลายคนในงวดที่ปิดงบแล้ว
+        await _assert_period_open(conn, target_room_id, event_at)
 
         # 9) ต่อ item ตามลำดับ — ห้าม notify ในลูป
         events_payload: List[dict] = []
@@ -310,7 +310,7 @@ class BulkReceiveMixin:
             item_req = PaymentEventCreate(
                 idempotency_key=item_key,
                 student_id=item.student_id,
-                wallet_account_id=req.wallet_account_id,
+                wallet_account_id=resolved_wallet_id,
                 payer_name=None,
                 payer_person_id=None,
                 receiver_person_id=receiver_person_id,

@@ -13,6 +13,7 @@ import type {
   TransactionCreateResponse, // 🧾 [F6] ผลของการบันทึกรายการ (มีเลขเอกสารของใบสำคัญจ่าย/ใบรับเงิน)
   TransactionQueryParams,
   TransferCreate,
+  TransferResponse,
   FinanceAttachmentList,
   FinanceAttachmentKind,
   FinanceAttachmentOwnerType,
@@ -236,8 +237,8 @@ export const FinanceService = {
     return await api.post(`/api/classroom/${roomId}/finance/transactions?target_type=room`, payload) as unknown as TransactionCreateResponse;
   },
 
-  async transferMoney(roomId: number, payload: TransferCreate): Promise<ApiSuccessResponse> {
-    return await api.post(`/api/classroom/${roomId}/finance/transfer?target_type=room`, payload) as unknown as ApiSuccessResponse;
+  async transferMoney(roomId: number, payload: TransferCreate): Promise<TransferResponse> {
+    return await api.post(`/api/classroom/${roomId}/finance/transfer?target_type=room`, payload) as unknown as TransferResponse;
   },
 
   async revertTransaction(roomId: number, transactionId: number, userName: string): Promise<ApiSuccessResponse> {

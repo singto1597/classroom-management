@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 💸 ReceiveMoneyModal — รับเงิน 1 ครั้ง = 1 event (FIN-V2 / P2.3)
+ * 💸 ReceiveMoneyModal — รับเงิน 1 ครั้ง = 1 event (FIN-V2 / Phase 2A–2C)
  *
  * 🎯 หนึ่งครั้งที่กดยืนยัน ⇒ 1 `payment_event` ⇒ REC 1 ใบ (หลายบรรทัด) + DEP ถ้ามีส่วนเกิน
  * 🔒 ใช้ **preview จาก engine ตัวเดียวกับ commit** (P1.5/P2.1) ให้ครูเห็นผลก่อนจ่าย
@@ -9,11 +9,13 @@
  * 🔴 กฎที่ห้ามพลาด
  *  1. `idempotency_key` สร้าง **ครั้งแรกที่กด** และคงค่าเดิมตอน retry/ล้มเหลว
  *     (สร้างใหม่ = รายการใหม่ ⇒ เงินสองรอบจากเงินก้อนเดียว)
- *  2. preview เป็น snapshot ไม่ใช่สัญญา: คนอื่นปิดบิลระหว่างนี้ได้ ⇒ commit ตอบ 409
- *     ต้อง reload แล้วให้ผู้ใช้ดูใหม่ ห้าม resubmit เงียบ ๆ ด้วยยอดเก่า
- *  3. `excess_action='none'` + เงินเกิน = 400 จาก backend — อย่าเปลี่ยนเป็น `credit` เอง
- *  4. เครดิตล้วน (`receipt_no=null`) ไม่มีใบเสร็จใหม่ ⇒ ซ่อนปุ่มดาวน์โหลด REC
- *  5. เงินทุกช่องเป็น string 2 ตำแหน่ง (Decimal ฝั่ง backend)
+ *  2. preview เป็น snapshot ไม่ใช่สัญญา: ส่ง `expected_outstanding` ให้ backend ตรวจใต้ล็อก
+ *     ถ้ามีคนรับเงินระหว่างทาง ⇒ 409 ⇒ โหลดใหม่ + คงเงินสดที่พิมพ์ไว้ + ให้ตรวจอีกครั้ง
+ *  3. ถ้ายังไม่ได้พิมพ์เงินเอง การเปิด/ปิดเครดิตหรือเปลี่ยนบิลจะอัปเดตยอดแนะนำทันที
+ *     ถ้าพิมพ์แล้วให้คงเงินจริงที่กรอกไว้ และมีปุ่ม "ยอดพอดี" กลับไปใช้ยอดแนะนำ
+ *  4. เครดิตล้วน (`amount_received = 0`, `receipt_no = null`) ซ่อนช่องเลือกกระเป๋าและไม่มีปุ่มดาวน์โหลด REC
+ *  5. หน้าตรวจยอด (step='review') สรุปผู้จ่าย ยอดเดิม เครดิต เงินเข้า กระเป๋า คงค้าง และเครดิตหลังรับ
+ *     กดย้อนกลับไปแก้ต้องเก็บค่าทุกช่องและไฟล์แนบไว้ครบ
  */
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'
@@ -42,6 +44,7 @@ import FormSuccess from '@/components/ui/FormSuccess.vue'
 import MoneyInput from '@/components/finance/MoneyInput.vue'
 import BillAllocationTable from '@/components/finance/BillAllocationTable.vue'
 import FinanceFileUploader from '@/components/finance/FinanceFileUploader.vue'
+import ReceiveReviewPanel from '@/components/finance/ReceiveReviewPanel.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -50,8 +53,10 @@ const props = withDefaults(
     studentName: string
     /** ช่องทางชำระเงิน — P2.4/P2.5 ยังไม่ merge ⇒ ส่ง `null` ตอนนี้ */
     channelId?: number | null
+    /** ถ้าเปิดจากบิลใบใดใบหนึ่งโดยตรง ⇒ เข้าโหมด manual และเลือกเฉพาะบิลใบนั้น */
+    initialBillId?: number | null
   }>(),
-  { channelId: null },
+  { channelId: null, initialBillId: null },
 )
 
 const emit = defineEmits<{
@@ -73,15 +78,22 @@ const WARNING_TEXT: Record<string, string> = {
   CREDIT_UNUSED_BECAUSE_CASH_COVERED: 'เงินสดพอปิดบิลแล้ว — เครดิตยังอยู่ครบ',
 }
 
+const toSatang = (n: number): number => Math.round((Number.isFinite(n) ? n : 0) * 100)
+const fromSatang = (s: number): number => s / 100
+
 // ───────────────────────────────────────────────────── state
 const account = ref<IndividualAccountItem | null>(null)
 const accounts = ref<Account[]>([])
 const people = ref<FinancePerson[]>([])
 const settings = ref<FinanceSettings | null>(null)
 
+const step = ref<'form' | 'review'>('form')
 const amount = ref<number | null>(null)
+const hasUserEditedAmount = ref(false)
+let isSyncingAmount = false
+
 const useCredit = ref(false)
-const excessToCredit = ref(false)
+const excessToCredit = ref(true)
 const billSelection = ref<BillSelection>('auto')
 const selectedBillIds = ref<number[]>([])
 const walletAccountId = ref<number | null>(null)
@@ -118,25 +130,67 @@ const receivePeople = computed(() =>
 const creditBalance = computed(() => Number(account.value?.credit_balance ?? 0))
 const openBills = computed(() => account.value?.open_bills ?? [])
 
+const selectedOutstandingStang = computed(() => {
+  if (billSelection.value === 'manual') {
+    const wanted = new Set(selectedBillIds.value)
+    return openBills.value
+      .filter((b) => wanted.has(b.student_payment_id))
+      .reduce((sum, b) => sum + toSatang(Number(b.outstanding)), 0)
+  }
+  return openBills.value.reduce((sum, b) => sum + toSatang(Number(b.outstanding)), 0)
+})
+
+const selectedOutstanding = computed(() => fromSatang(selectedOutstandingStang.value))
+
+const suggestedCreditUsedStang = computed(() => {
+  if (!useCredit.value) return 0
+  return Math.min(toSatang(creditBalance.value), selectedOutstandingStang.value)
+})
+
+const suggestedCashStang = computed(() =>
+  Math.max(0, selectedOutstandingStang.value - suggestedCreditUsedStang.value),
+)
+
+const suggestedCash = computed(() => fromSatang(suggestedCashStang.value))
+
+/** เครดิตล้วน (เงินสดรับ = 0 และใช้เครดิตได้) ⇒ ซ่อนช่องเลือกกระเป๋า */
+const isCreditOnly = computed(
+  () =>
+    toSatang(amount.value ?? 0) === 0 &&
+    useCredit.value &&
+    toSatang(creditBalance.value) > 0,
+)
+
 const requireReceiver = computed(() => settings.value?.require_receiver ?? false)
 const hasWallet = computed(() => walletAccountId.value !== null)
+const selectedWalletName = computed(
+  () => accounts.value.find((a) => a.id === walletAccountId.value)?.account_name ?? null,
+)
 
-/** เงื่อนไขพอสำหรับเรียก preview — เงินสด > 0 หรือเครดิต > 0 (และ manual ต้องเลือกบิล) */
+/** เงื่อนไขพอสำหรับเรียก preview — เงินสด > 0 หรือเครดิต > 0 (และ manual ต้องเลือกบิลเมื่อไม่เติมเครดิตล้วน) */
 const canPreview = computed(() => {
   const cash = amount.value ?? 0
   if (!(cash > 0 || (useCredit.value && creditBalance.value > 0))) return false
-  if (billSelection.value === 'manual' && selectedBillIds.value.length === 0) return false
+  if (
+    billSelection.value === 'manual' &&
+    selectedBillIds.value.length === 0 &&
+    !(cash > 0 && excessToCredit.value)
+  ) {
+    return false
+  }
   return true
 })
 
-const submitDisabled = computed(
+const canProceedToReview = computed(
   () =>
-    isSubmitting.value ||
-    !preview.value ||
-    !!previewError.value ||
-    !hasWallet.value ||
-    (requireReceiver.value && receiverPersonId.value === null),
+    !isSubmitting.value &&
+    !!preview.value &&
+    !previewError.value &&
+    (isCreditOnly.value || hasWallet.value) &&
+    !(requireReceiver.value && receiverPersonId.value === null),
 )
+
+const submitDisabled = computed(() => !canProceedToReview.value)
 
 const warningTexts = computed(() =>
   (preview.value?.warnings ?? []).map((code) => WARNING_TEXT[code] ?? code),
@@ -154,6 +208,12 @@ const successHint = computed(() => {
   return parts.join(' · ')
 })
 
+const sheetTitle = computed(() => {
+  if (submittedResult.value) return 'ผลการรับเงิน'
+  if (step.value === 'review') return `ตรวจยอดก่อนบันทึก — ${props.studentName}`
+  return `รับเงิน — ${props.studentName}`
+})
+
 const errorMessage = (error: unknown): string =>
   error instanceof Error && error.message ? error.message : 'เกิดข้อผิดพลาดจาก API'
 
@@ -167,11 +227,36 @@ const friendlyPreviewError = (error: unknown): string => {
   return msg
 }
 
+const syncAmountToSuggested = () => {
+  isSyncingAmount = true
+  try {
+    amount.value = suggestedCashStang.value > 0 ? suggestedCash.value : null
+  } finally {
+    isSyncingAmount = false
+  }
+}
+
+const onAmountChange = (val: number | null) => {
+  if (!isSyncingAmount) {
+    hasUserEditedAmount.value = true
+  }
+  amount.value = val
+}
+
+const applyExactSuggested = () => {
+  hasUserEditedAmount.value = false
+  syncAmountToSuggested()
+}
+
 // ───────────────────────────────────────────────────── init
 const resetForm = () => {
+  step.value = 'form'
+  isSyncingAmount = true
   amount.value = null
+  isSyncingAmount = false
+  hasUserEditedAmount.value = false
   useCredit.value = false
-  excessToCredit.value = false
+  excessToCredit.value = true
   billSelection.value = 'auto'
   selectedBillIds.value = []
   note.value = ''
@@ -217,16 +302,17 @@ const initialize = async () => {
     receiverPersonId.value = receiver?.person_id ?? null
     receiverName.value = receiver?.display_name ?? ''
 
-    useCredit.value = Number(detail.credit_balance) > 0
+    // 🎯 เปิดจากบิลใบใดใบหนึ่ง ⇒ เข้าโหมด manual และเลือกเฉพาะบิลใบนั้น
+    if (
+      props.initialBillId !== null &&
+      detail.open_bills.some((b) => b.student_payment_id === props.initialBillId)
+    ) {
+      billSelection.value = 'manual'
+      selectedBillIds.value = [props.initialBillId]
+    }
 
-    // 💰 เติมยอดตั้งต้นให้ผู้ใช้ไม่ต้องพิมพ์เอง — ยอดค้างที่ยังต้องเก็บ **เป็นเงินสด**
-    //    = คงค้างทั้งสิ้น − เครดิตที่ตัดบิลนี้ได้อยู่แล้ว (`ready_to_apply` ฝั่ง backend
-    //    = min(credit, outstanding)) เพราะระบบจะติ๊ก "ใช้เครดิต" ให้เองเมื่อมีเครดิต
-    //    ⇒ ถ้าเติม `outstanding_total` ดิบ จะเกินบิลทันที (EXCESS_NOT_ALLOWED)
-    const outstandingCash = roundMoney(
-      Number(detail.outstanding_total) - Number(detail.ready_to_apply),
-    )
-    amount.value = outstandingCash > 0 ? outstandingCash : null
+    useCredit.value = Number(detail.credit_balance) > 0
+    syncAmountToSuggested()
   } catch (error) {
     if (!initGuard.isCurrent(token)) return
     const status = apiStatus(error)
@@ -308,6 +394,18 @@ const schedulePreview = () => {
   previewTimer = setTimeout(() => void runPreview(), 350)
 }
 
+// ถ้าผู้ใช้ยังไม่ได้พิมพ์จำนวนเงินเอง ⇒ ปรับยอดแนะนำทันทีเมื่อเปลี่ยนตัวเลือกเครดิตหรือบิล
+watch(
+  [useCredit, billSelection, selectedBillIds],
+  () => {
+    if (isLoadingInit.value) return
+    if (!hasUserEditedAmount.value) {
+      syncAmountToSuggested()
+    }
+  },
+  { deep: true },
+)
+
 watch(
   [amount, useCredit, excessToCredit, billSelection, selectedBillIds],
   schedulePreview,
@@ -321,7 +419,17 @@ watch(receiverPersonId, (id) => {
   if (person) receiverName.value = person.display_name
 })
 
-// ───────────────────────────────────────────────────── submit
+// ───────────────────────────────────────────────────── review / submit
+const openReview = () => {
+  if (!canProceedToReview.value) return
+  step.value = 'review'
+}
+
+const backToForm = () => {
+  if (isSubmitting.value) return
+  step.value = 'form'
+}
+
 const submit = async () => {
   if (submitDisabled.value || isSubmitting.value) return
   const key = (attemptKey.value ??= newIdempotencyKey())
@@ -331,13 +439,14 @@ const submit = async () => {
     const payload: PaymentEventCreate = {
       ...buildPreviewPayload(),
       idempotency_key: key,
-      wallet_account_id: walletAccountId.value!,
+      wallet_account_id: isCreditOnly.value ? null : walletAccountId.value,
       payer_name: payerName.value.trim() || null,
       payer_person_id: null,
       receiver_person_id: receiverPersonId.value,
       receiver_name: receiverName.value.trim() || null,
       note: note.value.trim() || null,
       event_at: null,
+      expected_outstanding: selectedOutstanding.value.toFixed(2),
     }
     const result = await FinanceService.createPaymentEvent(roomId.value, payload)
 
@@ -375,6 +484,8 @@ const submit = async () => {
         'บิลถูกปิดหรือมียอดเปลี่ยน — กำลังโหลดข้อมูลใหม่ กรุณาตรวจยอดก่อนยืนยันอีกครั้ง',
         'warning',
       )
+      // คงเงินที่ผู้ใช้พิมพ์ไว้ + กลับไปหน้าฟอร์มเพื่อดูยอดล่าสุดและคำนวณใหม่
+      step.value = 'form'
       await refreshAccount()
       schedulePreview()
       return
@@ -417,9 +528,9 @@ const downloadDoc = async (receiptNo: string) => {
   }
 }
 
-// ─────── เปิดแผ่น (หรือเปลี่ยนนักเรียน) ⇒ รีเซ็ตแล้วโหลดใหม่; ปิดแผ่น ⇒ ทิ้งคีย์
+// ─────── เปิดแผ่น (หรือเปลี่ยนนักเรียน/บิลตั้งต้น) ⇒ รีเซ็ตแล้วโหลดใหม่; ปิดแผ่น ⇒ ทิ้งคีย์
 watch(
-  () => [props.open, props.studentId] as const,
+  () => [props.open, props.studentId, props.initialBillId] as const,
   ([open]) => {
     if (!open) {
       attemptKey.value = null
@@ -439,9 +550,13 @@ onBeforeUnmount(() => {
   <AppSheet
     :open="open"
     label="รับเงิน"
-    :title="submittedResult ? 'ผลการรับเงิน' : `รับเงิน — ${studentName}`"
+    :title="sheetTitle"
     :description="
-      submittedResult ? undefined : 'หนึ่งครั้งที่ยืนยัน = 1 รายการรับเงิน + ใบเสร็จ 1 ใบ'
+      submittedResult
+        ? undefined
+        : step === 'review'
+          ? 'ตรวจสอบยอดเงินเข้ากระเป๋า เครดิต และยอดคงค้างก่อนบันทึกจริง'
+          : 'หนึ่งครั้งที่ยืนยัน = 1 รายการรับเงิน + ใบเสร็จ 1 ใบ'
     "
     size="form"
     :dismissible="!isSubmitting"
@@ -493,7 +608,21 @@ onBeforeUnmount(() => {
       </dl>
     </FormSuccess>
 
-    <!-- ═══════════════════════ ฟอร์ม ═══════════════════════ -->
+    <!-- ═══════════════════════ หน้าตรวจยอด (Step 2) ═══════════════════════ -->
+    <ReceiveReviewPanel
+      v-else-if="step === 'review' && preview"
+      :payer-name="payerName || studentName"
+      :receiver-name="receiverName || '—'"
+      :wallet-name="isCreditOnly ? null : selectedWalletName"
+      :outstanding-before="selectedOutstanding"
+      :credit-before="creditBalance"
+      :amount-received="roundMoney(amount ?? 0)"
+      :preview="preview"
+      :note="note.trim() || undefined"
+      :evidence-count="evidenceFiles.length"
+    />
+
+    <!-- ═══════════════════════ ฟอร์ม (Step 1) ═══════════════════════ -->
     <div v-else class="space-y-4">
       <div v-if="isLoadingInit" class="space-y-2">
         <div class="h-24 animate-pulse rounded-control bg-canvas"></div>
@@ -508,15 +637,41 @@ onBeforeUnmount(() => {
       </p>
 
       <template v-else>
+        <!-- แถบสรุปยอดตั้งต้น (ค้าง / เครดิต / แนะนำจ่ายวันนี้) -->
+        <div class="flex flex-wrap items-center justify-between gap-2 rounded-control border border-line bg-canvas px-3 py-2.5 text-sm">
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <span class="text-ink-3">
+              ค้าง <strong class="num text-ink-1">{{ formatMoney(selectedOutstanding) }}</strong>
+            </span>
+            <span v-if="creditBalance > 0" class="text-ink-3">
+              เครดิต <strong class="num text-ok-600">{{ formatMoney(creditBalance) }}</strong>
+            </span>
+          </div>
+          <button
+            type="button"
+            class="inline-flex min-h-9 items-center gap-1 rounded-control border border-line bg-surface px-2.5 py-1 text-xs font-medium text-brand-700 hover:bg-brand-50"
+            :disabled="isSubmitting"
+            @click="applyExactSuggested"
+          >
+            <i class="bi bi-magic" aria-hidden="true"></i>
+            ยอดพอดี (<span class="num">{{ formatMoney(suggestedCash) }}</span>)
+          </button>
+        </div>
+
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <MoneyInput
-            v-model="amount"
-            label="เงินสดที่รับ"
-            :hint="`เครดิตคงเหลือ ${formatMoney(creditBalance)}`"
+            :model-value="amount"
+            label="เงินสดที่รับจริง"
+            :hint="
+              creditBalance > 0
+                ? `แนะนำรับเพิ่ม ${formatMoney(suggestedCash)}`
+                : `ยอดค้าง ${formatMoney(selectedOutstanding)}`
+            "
             autofocus
+            @update:model-value="onAmountChange"
           />
 
-          <div class="space-y-2">
+          <div v-if="!isCreditOnly" class="space-y-2">
             <label class="field-label" for="receive-wallet">กระเป๋าที่รับเงิน</label>
             <select id="receive-wallet" v-model="walletAccountId" class="field">
               <option :value="null" disabled>— เลือกกระเป๋า —</option>
@@ -527,6 +682,16 @@ onBeforeUnmount(() => {
             <p v-if="!hasWallet" class="text-caption text-danger-700">
               ยังไม่มีกระเป๋าเงิน — สร้างกระเป๋าก่อนรับเงิน
             </p>
+          </div>
+
+          <div
+            v-else
+            class="flex items-center rounded-control border border-ok-200 bg-ok-50 px-3 py-2.5 text-xs text-ok-700"
+          >
+            <span>
+              <i class="bi bi-check-circle me-1" aria-hidden="true"></i>
+              เครดิตครอบคลุมยอดทั้งหมด — ไม่มีการรับเงินสดเข้ากระเป๋า
+            </span>
           </div>
         </div>
 
@@ -545,7 +710,7 @@ onBeforeUnmount(() => {
           </label>
           <label class="flex items-start gap-2 text-sm">
             <input v-model="excessToCredit" type="checkbox" class="mt-0.5 h-5 w-5 accent-brand" />
-            <span>เงินเกิน: เก็บเป็นเครดิต (ไม่ติ๊ก = ปฏิเสธยอดเกิน)</span>
+            <span>เงินเกิน: เก็บเป็นเครดิตของนักเรียน (ไม่ติ๊ก = ปฏิเสธยอดเกิน)</span>
           </label>
         </div>
 
@@ -649,9 +814,22 @@ onBeforeUnmount(() => {
     </div>
 
     <template v-if="!submittedResult" #footer>
-      <div class="flex gap-2">
+      <div v-if="step === 'form'" class="flex gap-2">
         <AppButton variant="secondary" block :disabled="isSubmitting" @click="closeSheet">
           ยกเลิก
+        </AppButton>
+        <AppButton
+          variant="primary"
+          block
+          :disabled="!canProceedToReview"
+          @click="openReview"
+        >
+          ตรวจยอดก่อนบันทึก
+        </AppButton>
+      </div>
+      <div v-else class="flex gap-2">
+        <AppButton variant="secondary" block :disabled="isSubmitting" @click="backToForm">
+          กลับไปแก้ไข
         </AppButton>
         <AppButton
           variant="primary"

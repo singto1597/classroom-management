@@ -49,7 +49,7 @@ from typing import List, Optional
 from core.exceptions import RoomNotFoundError, StudentNotFoundError, PaymentNotFoundError
 from core.rbac import require_permission, require_member
 
-from .base import _lock_payments_in_order, _lock_room_money, service_logger
+from .base import _assert_period_open, _lock_payments_in_order, _lock_room_money, service_logger
 from .constants import (
     CREDIT_ENTRY_APPLY, CREDIT_ENTRY_REVERSE, CREDIT_ENTRY_TOPUP,
     REFERENCE_TYPE_CREDIT_APPLY, REFERENCE_TYPE_CREDIT_TOPUP,
@@ -110,6 +110,7 @@ class CreditsMixin:
         """
         return await conn.fetch(
             f"""SELECT SP.id AS payment_id, SP.paid_amount AS paid_amount,
+                       COALESCE(SP.written_off_amount, 0) AS written_off_amount,
                        FC.id AS collection_id, FC.title, FC.amount AS total_amount,
                        FC.due_date, FC.collection_kind AS collection_kind
                 FROM student_payments SP
@@ -137,9 +138,10 @@ class CreditsMixin:
         for b in bills:
             total = round(float(b["total_amount"]), 2)
             paid = round(float(b["paid_amount"]), 2)
-            bill_remaining = round(total - paid, 2)
+            written_off = round(float(b.get("written_off_amount") or 0), 2)
+            bill_remaining = round(total - paid - written_off, 2)
             if bill_remaining <= 0:
-                # บิลที่จ่ายครบแล้วแต่สถานะยัง pending (ข้อมูลผิดปกติ) — ข้ามไป ไม่ทำให้พัง
+                # บิลที่จ่ายครบ/ตัดหนี้ครบแล้วแต่สถานะยัง pending — ข้ามไป ไม่ทำให้พัง
                 continue
             pay = round(min(remaining, bill_remaining), 2)
             if pay < _MIN_AMOUNT:
@@ -157,7 +159,7 @@ class CreditsMixin:
                 "apply_amount": pay,
                 "bill_paid_after": round(paid + pay, 2),
                 "bill_status_after": (
-                    "paid" if round(paid + pay, 2) >= total else "pending"
+                    "paid" if round(paid + pay + written_off, 2) >= total - 0.005 else "pending"
                 ),
                 "remaining_after": round(remaining - pay, 2),
             })
@@ -219,6 +221,7 @@ class CreditsMixin:
 
                         # 🔒 ล็อกห้องเป็นคำสั่งแรกก่อนแตะแถวใด ๆ (protocol เดียวกันทั้งระบบ)
                         await _lock_room_money(conn, target_room_id)
+                        await _assert_period_open(conn, target_room_id)
 
                         result = await cls._top_up_credit_locked(
                             conn, target_room_id=target_room_id, req=req, user_id=user_id,
@@ -632,6 +635,7 @@ class CreditsMixin:
 
                     # 🔒 ลำดับการล็อก: ห้อง → บิลทั้งชุดตาม id (เหมือน batch_confirm_payments)
                     await _lock_room_money(conn, target_room_id)
+                    await _assert_period_open(conn, target_room_id)
 
                     # 📋 วางแผนใหม่ **ใต้ล็อก** — ไม่เชื่อตัวเลขที่ client เห็นมาก่อนหน้านี้
                     #    (ระหว่างที่ครูกดยืนยัน อาจมีคนรับเงินบิลเดียวกันไปแล้ว)
@@ -720,7 +724,8 @@ class CreditsMixin:
                 # 🔒 อ่านบิลซ้ำใต้ล็อก (ได้ FOR UPDATE แล้วจาก `_lock_payments_in_order`)
                 #    ⇒ ยอดที่ใช้ตัดสินใจคือยอด ณ วินาทีนี้ ไม่ใช่ยอดที่อ่านมาก่อนหน้า
                 sp = await conn.fetchrow(
-                    """SELECT SP.paid_amount, FC.amount AS total_amount, FC.title,
+                    """SELECT SP.paid_amount, COALESCE(SP.written_off_amount, 0) AS written_off_amount,
+                              FC.amount AS total_amount, FC.title,
                               FC.id AS collection_id, FC.collection_kind AS collection_kind
                        FROM student_payments SP
                        JOIN fee_collections FC ON SP.collection_id = FC.id
@@ -733,14 +738,17 @@ class CreditsMixin:
                 await cls._assert_no_pending_fine_requests(conn, [payment_id])
                 bill_total = round(float(sp["total_amount"]), 2)
                 bill_paid_before = round(float(sp["paid_amount"]), 2)
-                bill_remaining = round(bill_total - bill_paid_before, 2)
+                bill_written_off = round(float(sp["written_off_amount"] or 0), 2)
+                bill_remaining = round(bill_total - bill_paid_before - bill_written_off, 2)
                 if bill_remaining <= 0:
-                    continue  # มีคนรับเงินบิลนี้ไปแล้วระหว่างนั้น
+                    continue  # มีคนรับเงิน/ตัดหนี้บิลนี้ไปแล้วระหว่างนั้น
                 pay = round(min(pay, bill_remaining), 2)
                 if pay < _MIN_AMOUNT:
                     continue
                 bill_paid_after = round(bill_paid_before + pay, 2)
-                new_status = "paid" if bill_paid_after >= bill_total else "pending"
+                new_status = (
+                    "paid" if round(bill_paid_after + bill_written_off, 2) >= bill_total - 0.005 else "pending"
+                )
                 remaining_after = round(running - pay, 2)
 
                 # 📒 journal — Dr หนี้สิน 2099 / Cr ผู้ค้างชำระ (ตามชนิดบิล)
@@ -937,6 +945,8 @@ class CreditsMixin:
         )
         if not entry:
             raise ValueError("ไม่พบรายการเครดิตนี้ (อาจถูกยกเลิกไปแล้ว)")
+        # 🔒 Server-Side Period Lock — ห้ามยกเลิกการหักเครดิตในงวดที่ปิดงบเดือนแล้ว
+        await _assert_period_open(conn, target_room_id, entry["created_at"])
         if entry["entry_type"] != CREDIT_ENTRY_APPLY:
             raise ValueError(
                 "ยกเลิกได้เฉพาะรายการ 'หักปิดบิล' เท่านั้น — "

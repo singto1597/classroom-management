@@ -509,7 +509,7 @@ async def test_idempotent_replay_returns_same_documents(
 
 
 # ═══════════════════════════════════════════ 9. คีย์เดิม payload ต่าง → คืนของเดิม
-async def test_duplicate_idempotency_key_different_payload_returns_original(
+async def test_duplicate_idempotency_key_different_payload_returns_409(
     client, db_pool, admin_headers,
 ):
     room, student = admin_headers.room_id, admin_headers.student_id
@@ -524,17 +524,13 @@ async def test_duplicate_idempotency_key_different_payload_returns_original(
     )
     assert first.status_code == 200, first.text
 
-    # ⚠️ เจตนายิงยอดต่างด้วยคีย์เดิม — ระบบต้องไม่สร้าง event ที่สอง
+    # 🛡️ Phase 2C: ยิงยอดต่างด้วยคีย์เดิม — ต้องปฏิเสธ 409 Conflict (เหมือน PV/INC/custody) และไม่สร้าง event ที่สอง
     second = client.post(
         _events_url(room),
         json=_payload(student, account, key=key, cash="1000.00"),
         headers=admin_headers,
     )
-    assert second.status_code == 200, second.text
-
-    assert second.json()["event_id"] == first.json()["event_id"]
-    assert second.json()["amount_received"] == "500.00"
-    assert second.json()["reused"] is True
+    assert second.status_code == 409, second.text
     assert await _event_count(db_pool, room) == 1
 
 

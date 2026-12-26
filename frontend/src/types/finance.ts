@@ -246,6 +246,14 @@ export interface TransferCreate {
   amount: number;
   description: string;
   user_name: string;
+  idempotency_key?: string;
+}
+
+export interface TransferResponse extends ApiSuccessResponse {
+  transfer_group_id?: number | null;
+  tx_from_id?: number | null;
+  tx_to_id?: number | null;
+  reused?: boolean;
 }
 
 export interface FeeCollectionCreate {
@@ -1621,8 +1629,8 @@ export interface AllocationPreviewResponse {
 /** คำขอบันทึกรับเงิน — ต้องมี `idempotency_key` (สร้างครั้งเดียวต่อการกด 1 ครั้ง) */
 export interface PaymentEventCreate extends AllocationPreviewRequest {
   idempotency_key: string;
-  /** กระเป๋าที่รับเงินเข้า — backend บังคับ > 0 */
-  wallet_account_id: number;
+  /** กระเป๋าที่รับเงินเข้า — ส่ง `null` ได้เมื่อรับเงินสด 0 (เครดิตล้วน) */
+  wallet_account_id: number | null;
   payer_name: string | null;
   payer_person_id: number | null;
   receiver_person_id: number | null;
@@ -1630,6 +1638,8 @@ export interface PaymentEventCreate extends AllocationPreviewRequest {
   note: string | null;
   /** ISO timestamp — `null` = ให้ DB ใช้เวลาปัจจุบัน */
   event_at: string | null;
+  /** ยอดค้างที่หน้าจอเห็นตอน preview — backend ตรวจใต้ล็อก (ถ้าเปลี่ยนตอบ 409) */
+  expected_outstanding?: string | null;
 }
 
 /** เอกสารที่ event นี้สร้าง (REC/DEP, `layout_version=2`) */
@@ -1741,7 +1751,7 @@ export interface BulkPaymentEventCreate {
   /** เลขที่รับเงินเดียวติดทุก event (ไม่ unique ใน DB — service บังคับใต้ล็อกห้อง) */
   reference_no: string
   channel_id: number | null
-  wallet_account_id: number
+  wallet_account_id: number | null
   receiver_person_id: number | null
   receiver_name: string
   note: string | null

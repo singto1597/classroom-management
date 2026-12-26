@@ -258,7 +258,7 @@ afterEach(() => {
 })
 
 describe('BulkReceiveSheet', () => {
-  it('ค่าเริ่มต้น: ติ๊กเฉพาะคนที่มียอดค้าง + ยอด = ยอดค้างเต็ม', async () => {
+  it('ค่าเริ่มต้น: ติ๊กเฉพาะคนที่มียอดค้าง + เปิดใช้เครดิตอัตโนมัติเมื่อมีเครดิต (แนะนำยอดสุทธิ)', async () => {
     prime()
     const wrapper = await mountSheet()
 
@@ -266,7 +266,8 @@ describe('BulkReceiveSheet', () => {
     expect((checkboxOf(wrapper, 'บี').element as HTMLInputElement).checked).toBe(true)
     expect((checkboxOf(wrapper, 'ซี').element as HTMLInputElement).checked).toBe(false)
 
-    expect((amountOf(wrapper, 'อาร์ม').element as HTMLInputElement).value).toBe('250')
+    // อาร์มมีเครดิต 100 จากยอดค้าง 250 ⇒ แนะนำ 150 ทันที; บีไม่มีเครดิต ⇒ 120
+    expect((amountOf(wrapper, 'อาร์ม').element as HTMLInputElement).value).toBe('150')
     expect((amountOf(wrapper, 'บี').element as HTMLInputElement).value).toBe('120')
 
     // เลขที่รับเงินของทั้งรอบถูกสร้างให้อัตโนมัติ
@@ -275,16 +276,25 @@ describe('BulkReceiveSheet', () => {
     ).toMatch(/^BULK-\d{8}-\d{6}$/)
   })
 
-  it('เปิดใช้เครดิตแล้ว "จ่ายครบ" ⇒ ใช้ net ของ "คนนั้น" ไม่ใช่ยอดดิบของคนอื่น', async () => {
+  it('ปิด/เปิดใช้เครดิต ⇒ อัปเดตแถวที่ยังไม่ได้พิมพ์เอง และปุ่ม "ยอดพอดี" คืนค่าแนะนำ', async () => {
     prime()
     const wrapper = await mountSheet()
 
-    await wrapper.find('input[aria-label="ใช้เครดิตคงเหลือปิดบิล"]').setValue(true)
-    const jaiFull = wrapper.findAll('button').filter((b) => b.text().includes('จ่ายครบ'))
-    await jaiFull[0]!.trigger('click')
+    // ปิดใช้เครดิต ⇒ อาร์มกลับเป็น 250 อัตโนมัติ
+    await wrapper.find('input[aria-label="ใช้เครดิตคงเหลือปิดบิล"]').setValue(false)
+    await flush()
+    expect((amountOf(wrapper, 'อาร์ม').element as HTMLInputElement).value).toBe('250')
 
+    // พิมพ์ยอดเองให้อาร์มเป็น 80 แล้วเปิดใช้เครดิตกลับ ⇒ คง 80 ไว้ไม่เขียนทับ
+    await amountOf(wrapper, 'อาร์ม').setValue('80')
+    await wrapper.find('input[aria-label="ใช้เครดิตคงเหลือปิดบิล"]').setValue(true)
+    await flush()
+    expect((amountOf(wrapper, 'อาร์ม').element as HTMLInputElement).value).toBe('80')
+
+    // กด "ยอดพอดี" ⇒ กลับเป็น net 150
+    const jaiFull = wrapper.findAll('button').filter((b) => b.text().includes('ยอดพอดี'))
+    await jaiFull[0]!.trigger('click')
     expect((amountOf(wrapper, 'อาร์ม').element as HTMLInputElement).value).toBe('150')
-    // บี ไม่มีเครดิต ⇒ ยอดยังเท่าเดิม
     expect((amountOf(wrapper, 'บี').element as HTMLInputElement).value).toBe('120')
   })
 
@@ -328,15 +338,15 @@ describe('BulkReceiveSheet', () => {
     expect(payload.items).toEqual([
       {
         student_id: 11,
-        amount_received: '250.00',
-        use_credit: false,
+        amount_received: '150.00',
+        use_credit: true,
         excess_action: 'none',
         note: null,
       },
       {
         student_id: 12,
         amount_received: '120.00',
-        use_credit: false,
+        use_credit: true,
         excess_action: 'none',
         note: null,
       },

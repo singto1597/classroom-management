@@ -1,11 +1,13 @@
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from contextlib import asynccontextmanager
 import asyncpg
 import redis.asyncio as aioredis
 import logging
 
 from core.config import settings
+from core.exceptions import ConflictError, PeriodLockedError
 from core.heartbeat import read_heartbeat_age
 from core.init_db import init_db
 from core.migrations import apply_migrations
@@ -106,6 +108,16 @@ app = FastAPI(
     description="ระบบศูนย์กลางเชื่อมต่อ Database สำหรับ Discord Bot และ Web PHP",
     lifespan=lifespan
 )
+
+
+@app.exception_handler(PeriodLockedError)
+async def _period_locked_handler(_request: Request, exc: PeriodLockedError):
+    return JSONResponse(status_code=409, content={"detail": str(exc)})
+
+
+@app.exception_handler(ConflictError)
+async def _conflict_error_handler(_request: Request, exc: ConflictError):
+    return JSONResponse(status_code=409, content={"detail": str(exc)})
 
 app.add_middleware(
     CORSMiddleware,

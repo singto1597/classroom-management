@@ -95,18 +95,8 @@ async def _setup_written_off_bill(pool, client, headers, **bill_kwargs):
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# ⚠️ 1. /finance/debtors — อยู่ใน collections.py ซึ่ง P6.2 **ห้ามแก้เอง**
-#    (Gotcha 1 ของ brief: hot file ของ P2.1) ⇒ ยังเป็นสูตร 2 พจน์
-#    ⇒ xfail(strict=True): ถ้าวันหนึ่งมีคนแก้ collections.py ให้ถูก เทสต์นี้จะ
-#    "unexpectedly pass" แล้วเตือนให้เปลี่ยนเป็นเทสต์ปกติทันที
+# 1. /finance/debtors — Phase 2A แก้ get_all_debtors ให้หัก written_off_amount แล้ว
 # ══════════════════════════════════════════════════════════════════════════════
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "P6.2 ห้ามแก้ collections.py (hot ของ P2.1) — get_all_debtors ยอดค้างยังเป็น 2 พจน์ "
-        "ต้องประสานเจ้าของ P2.1 แก้ collections.py:1030 แล้วถอด xfail"
-    ),
-)
 async def test_outstanding_reflects_written_off_in_debtors(
     client, db_pool, admin_headers,
 ):

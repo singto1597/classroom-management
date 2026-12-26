@@ -101,7 +101,7 @@ async def revert_transaction(
         raise HTTPException(status_code=400, detail=str(e))
 
 
-@router.post("/{target_id}/finance/transfer", response_model=SuccessResponse)
+@router.post("/{target_id}/finance/transfer", response_model=TransferResponse)
 async def transfer_money(
     req: TransferCreate, 
     request: Request,

@@ -65,3 +65,11 @@ class PayloadTooLargeError(Exception):
 class RateLimitError(Exception):
     """อัปโหลดเกินโควตาต่อชั่วโมง → 429"""
     pass
+
+class PeriodLockedError(Exception):
+    """งวดเดือนนี้ถูกปิดงบ (status='final') แล้ว — ปฏิเสธการบันทึกหรือยกเลิก → 409"""
+    pass
+
+class ConflictError(Exception):
+    """ข้อขัดแย้งของสถานะ/ข้อมูล (idempotency payload ไม่ตรง, ยอดค้างเปลี่ยน, รายการมีเจ้าของ v2) → 409"""
+    pass
