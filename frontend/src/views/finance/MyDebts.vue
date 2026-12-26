@@ -31,12 +31,19 @@ const roomId = authStore.currentRoomId ?? 0
 
 const debts = ref<StudentDebtItem[]>([])
 const totalPending = ref(0)
+const creditBalance = ref(0)
+const readyToApply = ref(0)
 const studentName = ref('')
 const isLoading = ref(true)
 const hasError = ref(false)
 const errorMessage = ref('')
 /** 404 = ยังไม่มีโปรไฟล์นักเรียนในห้องนี้ (คนละเรื่องกับ "ไม่มีหนี้") */
 const notLinked = ref(false)
+
+const remainingAfterCredit = computed(
+  () =>
+    Math.max(0, Math.round(totalPending.value * 100) - Math.round(readyToApply.value * 100)) / 100,
+)
 
 const load = async () => {
   isLoading.value = true
@@ -47,6 +54,8 @@ const load = async () => {
     const profile = await FinanceService.getMyDebts(roomId)
     debts.value = profile.debts
     totalPending.value = profile.total_pending_amount
+    creditBalance.value = profile.credit_balance ?? 0
+    readyToApply.value = profile.ready_to_apply ?? 0
     studentName.value = profile.student_name
   } catch (err) {
     if (apiStatus(err) === 404) {
@@ -133,13 +142,30 @@ const overdueCount = computed(
       <!-- สรุปยอด — ยอดรวมต้องเท่ากับผลรวมของแถวในลิสต์ล่าง (คนละคำขอ แต่ชุดเดียวกัน) -->
       <div class="page-card p-4 sm:p-5">
         <p class="text-xs font-bold text-ink-3">ยอดค้างชำระรวม</p>
-        <p class="font-display num mt-1 text-3xl font-bold text-danger-600">
+        <p class="font-display num mt-1 break-words text-3xl font-bold text-danger-600">
           {{ formatMoney(totalPending) }}
         </p>
         <p class="mt-1 text-xs font-bold text-ink-3">
           {{ debts.length }} บิล
           <template v-if="overdueCount > 0"> · เลยกำหนดแล้ว {{ overdueCount }} บิล</template>
         </p>
+        <div
+          v-if="creditBalance > 0"
+          class="mt-3 grid grid-cols-2 gap-3 border-t border-line pt-3"
+        >
+          <div class="min-w-0">
+            <p class="text-xs text-ink-3">เครดิตที่มี</p>
+            <p class="num mt-0.5 break-words text-sm font-bold text-ok-700">
+              {{ formatMoney(creditBalance) }}
+            </p>
+          </div>
+          <div class="min-w-0 border-s border-line ps-3">
+            <p class="text-xs text-ink-3">เหลือจ่ายถ้าใช้เครดิต</p>
+            <p class="num mt-0.5 break-words text-sm font-bold text-ink-1">
+              {{ formatMoney(remainingAfterCredit) }}
+            </p>
+          </div>
+        </div>
         <p v-if="studentName" class="mt-2 truncate text-xs text-ink-3">
           ในชื่อ {{ studentName }}
         </p>

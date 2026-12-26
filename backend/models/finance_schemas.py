@@ -181,6 +181,9 @@ class AccountResponse(BaseModel):
     bank_name: Optional[str] = None
     bank_account_no: Optional[str] = None
     bank_account_name: Optional[str] = None
+    is_custody: bool = False
+    owner_person_id: Optional[int] = None
+    is_primary: bool = False
 
 class TransactionResponse(BaseModel):
     id: int
@@ -286,6 +289,8 @@ class StudentDebtProfileResponse(BaseModel):
     student_id: int
     student_name: str
     total_pending_amount: float
+    credit_balance: float = 0.0
+    ready_to_apply: float = 0.0
     debts: List[StudentDebtItem]
 
 class FeeCollectionResponse(BaseModel):

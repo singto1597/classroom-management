@@ -121,10 +121,21 @@ export function useAppShell() {
    */
   const switchRoom = (room: UserRoom) => {
     closeDropdowns();
+    if (room.status !== 'active') return;
     if (room.room_id === authStore.currentRoomId) return;
 
     authStore.setActiveRoom(room.room_id);
+    void loadRooms();
     if (route.path !== '/dashboard') router.push('/dashboard');
+  };
+
+  let lastRoomsRefreshAt = 0;
+  const handleVisibilityRefresh = () => {
+    if (document.visibilityState !== 'visible' || !authStore.isAuthenticated) return;
+    const now = Date.now();
+    if (now - lastRoomsRefreshAt < 60_000) return;
+    lastRoomsRefreshAt = now;
+    void loadRooms();
   };
 
   onMounted(async () => {
@@ -136,14 +147,16 @@ export function useAppShell() {
       await authStore.fetchProfile();
       await loadRooms();
     }
-    // 🔁 ปิด dropdown เมื่อเลื่อน/ย่อขยายหน้าจอ
+    // 🔁 ปิด dropdown เมื่อเลื่อน/ย่อขยายหน้าจอ + รีเฟรชสิทธิ์เมื่อกลับมาเปิดแท็บ
     window.addEventListener('scroll', closeDropdowns, true);
     window.addEventListener('resize', closeDropdowns);
+    document.addEventListener('visibilitychange', handleVisibilityRefresh);
   });
 
   onUnmounted(() => {
     window.removeEventListener('scroll', closeDropdowns, true);
     window.removeEventListener('resize', closeDropdowns);
+    document.removeEventListener('visibilitychange', handleVisibilityRefresh);
   });
 
   watch(

@@ -13,6 +13,9 @@ export interface Account {
   bank_name?: string | null;
   bank_account_no?: string | null;
   bank_account_name?: string | null;
+  is_custody?: boolean;
+  owner_person_id?: number | null;
+  is_primary?: boolean;
 }
 
 export interface Category {
@@ -132,6 +135,8 @@ export interface StudentDebtProfile {
   student_id: number;
   student_name: string;
   total_pending_amount: number;
+  credit_balance?: number;
+  ready_to_apply?: number;
   debts: StudentDebtItem[]; // ใช้ Type ที่เจาะจงแทนการปล่อยเป็น array กว้าง ๆ
 }
 

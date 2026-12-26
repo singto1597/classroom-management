@@ -6,15 +6,20 @@
  * เหลือเมนูเดียวโดยเจตนา: งานบัญชี/โปรไฟล์ย้ายไปหน้า "เพิ่มเติม" และ `/account`
  * ⇒ header ไม่ต้องถือสถานะเมนูโปรไฟล์อีก
  */
+import { computed } from 'vue';
 import type { UserRoom } from '@/types/classroom';
 import type { ShellMenu } from './useAppShell';
 
-defineProps<{
+const props = defineProps<{
   which: ShellMenu | null;
   position: { top: string; left: string; bottom?: string };
   rooms: readonly UserRoom[];
   currentRoomId: number | null;
 }>();
+
+const activeRooms = computed(() =>
+  props.rooms.filter((room) => room.status === 'active'),
+);
 
 const emit = defineEmits<{
   close: [];
@@ -41,7 +46,7 @@ const emit = defineEmits<{
 
         <div class="max-h-[220px] overflow-y-auto overscroll-contain">
           <button
-            v-for="room in rooms"
+            v-for="room in activeRooms"
             :key="room.room_id"
             type="button"
             role="menuitem"

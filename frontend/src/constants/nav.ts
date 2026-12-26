@@ -47,10 +47,14 @@ export interface NavGroup {
  */
 export const NAV_ITEMS: readonly NavItem[] = [
   { name: 'หน้าแรก', path: '/dashboard', icon: 'bi-grid' },
-  { name: 'นักเรียน', path: '/students', icon: 'bi-people' },
   { name: 'งานและโน้ต', path: '/tasks', icon: 'bi-clipboard-check' },
   { name: 'ตารางเรียน', path: '/schedules', icon: 'bi-calendar-event' },
   { name: 'การเงิน', path: '/finance', icon: 'bi-wallet2' },
+  { name: 'กิจกรรม', path: '/activities', icon: 'bi-calendar-heart' },
+  // 📢 P2.6 — "ประกาศ" คือรายการที่อ่านได้ทุกคน (เดิมเมนูชี้ไปหน้าเขียนอย่างเดียว)
+  // ปุ่ม "ส่งประกาศ" อยู่ในหน้ารายการ ไม่ต้องมีเมนูที่สอง
+  { name: 'ประกาศ', path: '/announcements', icon: 'bi-megaphone' },
+  { name: 'นักเรียน', path: '/students', icon: 'bi-people' },
   // 🧾 [FIN-V2 / P5.2] บิล/ใบเสร็จ (ทะเบียนเอกสารรวม) — วางติด "การเงิน"
   //    ใช้ชื่อ "บิล / ใบเสร็จ" ตามคำที่ผู้ใช้เรียก และแทนทางลัด "ประวัติรายการ"
   { name: 'บิล / ใบเสร็จ', path: '/finance/documents', icon: 'bi-receipt' },
@@ -61,10 +65,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
     path: '/finance/monthly-reports',
     icon: 'bi-file-earmark-bar-graph',
   },
-  { name: 'กิจกรรม', path: '/activities', icon: 'bi-calendar-heart' },
-  // 📢 P2.6 — "ประกาศ" คือรายการที่อ่านได้ทุกคน (เดิมเมนูชี้ไปหน้าเขียนอย่างเดียว)
-  // ปุ่ม "ส่งประกาศ" อยู่ในหน้ารายการ ไม่ต้องมีเมนูที่สอง
-  { name: 'ประกาศ', path: '/announcements', icon: 'bi-megaphone' },
   // 👤 P3.4 — "ของฉัน" = ไทม์ไลน์ส่วนตัว + สถิติ + รายการที่บันทึกไว้
   //    อยู่ใต้ "เพิ่มเติม" (ไม่ใช่แท็บหลัก) เพราะเป็นหน้าที่เปิดเป็นครั้งคราว
   { name: 'ของฉัน', path: '/me/activity', icon: 'bi-bookmark-star' },
@@ -78,19 +78,18 @@ export const NAV_ITEMS: readonly NavItem[] = [
 ];
 
 /**
- * แท็บบนมือถือ (แถบล่าง) — 5 ปลายทาง เท่ากับ PIRIvoice
+ * แท็บบนมือถือ (แถบล่าง) — 5 ปลายทางตาม SyncRoom v2:
+ * หน้าแรก · งาน · ตารางเรียน · การเงิน · เพิ่มเติม
  *
  * `key` ต้องตรงกับ `route.meta.navTab` ของทุกหน้าใน section นั้น
- * (`/students/:id` ยังไฮไลต์แท็บนักเรียน) — ไม่ได้ใช้ `startsWith(path)`
- * เพราะหน้า detail หลายหน้ามี path ที่ไม่ขึ้นต้นด้วย path ของแท็บ
  *
  * ⚠️ `/more` ไม่ได้อยู่ใน `NAV_ITEMS` (desktop sidebar ไม่ต้องมีทางเข้าที่สอง)
  *    เทสต์จึงต้องยกเว้นให้เฉพาะแท็บนี้
  */
 export const NAV_TABS: readonly NavTab[] = [
   { key: 'home', name: 'หน้าแรก', path: '/dashboard', icon: 'bi-house-door' },
-  { key: 'students', name: 'นักเรียน', path: '/students', icon: 'bi-people' },
   { key: 'tasks', name: 'งาน', path: '/tasks', icon: 'bi-clipboard-check' },
+  { key: 'schedules', name: 'ตารางเรียน', path: '/schedules', icon: 'bi-calendar-event' },
   { key: 'finance', name: 'การเงิน', path: '/finance', icon: 'bi-wallet2' },
   { key: 'more', name: 'เพิ่มเติม', path: '/more', icon: 'bi-grid-3x3-gap' },
 ];
@@ -111,9 +110,17 @@ export const MORE_NAV_ITEMS: readonly NavItem[] = NAV_ITEMS.filter(
  */
 export const MORE_NAV_GROUPS: readonly NavGroup[] = [
   {
-    title: 'การเรียน',
+    // 🎯 SyncRoom v2: กิจกรรมอยู่ลำดับแรกใน "เพิ่มเติม" เพื่อให้หายังง่ายหลังสลับแท็บล่าง
+    title: 'กิจกรรมและประกาศ',
     items: [
-      { name: 'ตารางเรียน', path: '/schedules', icon: 'bi-calendar-event' },
+      { name: 'กิจกรรม', path: '/activities', icon: 'bi-calendar-heart' },
+      { name: 'ประกาศ', path: '/announcements', icon: 'bi-megaphone' },
+    ],
+  },
+  {
+    title: 'ห้องเรียน',
+    items: [
+      { name: 'นักเรียน', path: '/students', icon: 'bi-people' },
       { name: 'ของฉัน', path: '/me/activity', icon: 'bi-bookmark-star' },
       { name: 'แผนผังห้องเรียน', path: '/roadmap', icon: 'bi-map' },
     ],
@@ -131,13 +138,6 @@ export const MORE_NAV_GROUPS: readonly NavGroup[] = [
         path: '/finance/monthly-reports',
         icon: 'bi-file-earmark-bar-graph',
       },
-    ],
-  },
-  {
-    title: 'กิจกรรมและประกาศ',
-    items: [
-      { name: 'กิจกรรม', path: '/activities', icon: 'bi-calendar-heart' },
-      { name: 'ประกาศ', path: '/announcements', icon: 'bi-megaphone' },
     ],
   },
   {

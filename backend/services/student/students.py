@@ -234,7 +234,12 @@ class StudentsMixin:
                     target_user_id = target_info['user_id']
                     target_student_id = target_info['id']
 
-                    actor_row = await conn.fetchrow("SELECT is_admin, permissions FROM students WHERE room_id = $1 AND user_id = $2", target_room_id, updater_user_id)
+                    actor_row = await conn.fetchrow(
+                        "SELECT is_admin, permissions FROM students "
+                        "WHERE room_id = $1 AND user_id = $2 "
+                        "AND status = 'active' AND deleted_at IS NULL",
+                        target_room_id, updater_user_id,
+                    )
                     actor_is_god = actor_row['is_admin'] if actor_row else False
                     
                     from core.config import settings

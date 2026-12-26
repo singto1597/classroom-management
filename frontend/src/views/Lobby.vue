@@ -184,6 +184,14 @@ const selectRoom = (room: UserRoom) => {
     );
     return;
   }
+  if (room.status === 'inactive') {
+    void dialog.alert(
+      'พ้นสภาพสมาชิกแล้ว',
+      'บัญชีของคุณในห้องนี้พ้นสภาพแล้ว จึงไม่สามารถเข้าดูข้อมูลห้องได้',
+      'warning',
+    );
+    return;
+  }
   // 🎯 เปิดห้องนี้ใน "แท็บนี้" — สิทธิ์ (is_admin/permissions) อยู่ในรายการห้องแล้ว
   //    ไม่ต้องยัดซ้ำทีละค่าอย่างเดิม และไม่กระทบแท็บอื่นที่อาจเปิดห้องอื่นอยู่
   authStore.setActiveRoom(room.room_id);

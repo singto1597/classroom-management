@@ -113,7 +113,8 @@ export const routes: RouteRecordRaw[] = [
         component: () => import('@/views/students/StudentList.vue'),
         meta: {
           title: routeTitles.students,
-          navTab: 'students',
+          navTab: 'more',
+          headerBack: true,
           width: 'wide',
           fab: {
             to: '/students/add',
@@ -129,7 +130,7 @@ export const routes: RouteRecordRaw[] = [
         component: () => import('@/views/students/AddStudent.vue'),
         meta: {
           title: routeTitles['add-student'],
-          navTab: 'students',
+          navTab: 'more',
           headerBack: true,
           width: 'form',
         },
@@ -138,7 +139,7 @@ export const routes: RouteRecordRaw[] = [
         path: '/students/export',
         name: 'export-students',
         component: () => import('@/views/students/ExportStudent.vue'),
-        meta: { title: routeTitles['export-students'], navTab: 'students', headerBack: true },
+        meta: { title: routeTitles['export-students'], navTab: 'more', headerBack: true },
       },
       {
         path: '/students/:id',
@@ -146,7 +147,7 @@ export const routes: RouteRecordRaw[] = [
         component: () => import('@/views/students/StudentProfile.vue'),
         meta: {
           title: routeTitles['student-profile'],
-          navTab: 'students',
+          navTab: 'more',
           headerBack: true,
           width: 'reading',
         },
@@ -157,7 +158,7 @@ export const routes: RouteRecordRaw[] = [
         component: () => import('@/views/students/EditStudent.vue'),
         meta: {
           title: routeTitles['edit-student'],
-          navTab: 'students',
+          navTab: 'more',
           headerBack: true,
           width: 'form',
         },
@@ -172,7 +173,7 @@ export const routes: RouteRecordRaw[] = [
         path: '/schedules',
         name: 'schedules',
         component: () => import('@/views/schedules/ScheduleManager.vue'),
-        meta: { title: routeTitles.schedules, navTab: 'more', headerBack: true, width: 'wide' },
+        meta: { title: routeTitles.schedules, navTab: 'schedules', width: 'wide' },
       },
       {
         path: '/tasks',

@@ -675,10 +675,10 @@ class CollectionsMixin:
                 if not student: raise RoomNotFoundError("ไม่พบข้อมูลนักเรียนคนนี้ในห้อง")
 
                 # 📌 ใช้ predicate "บิลเปิด" มาตรฐานเดียวทั้งระบบ (ดู accrual.py)
-                #    ไม่กรอง FC.status — ปิดแคมเปญไม่ใช่ล้างหนี้
+                #    ไม่กรอง FC.status — ปิดแคมเปญไม่ใช่ล้างหนี้ · หัก written_off_amount ด้วย
                 rows = await conn.fetch(f"""
                     SELECT SP.id as payment_id, FC.id as collection_id, FC.title,
-                           (FC.amount - COALESCE(SP.paid_amount, 0)) AS amount,
+                           (FC.amount - COALESCE(SP.paid_amount, 0) - COALESCE(SP.written_off_amount, 0)) AS amount,
                            FC.due_date, FC.status AS collection_status,
                            FC.collection_kind AS collection_kind,
                            F.id AS fine_id
@@ -688,19 +688,38 @@ class CollectionsMixin:
                            ON F.student_payment_id = SP.id AND F.deleted_at IS NULL
                     WHERE SP.student_id = $1 AND FC.room_id = $2
                       AND {cls._open_bill_predicate()}
+                      AND (FC.amount - COALESCE(SP.paid_amount, 0) - COALESCE(SP.written_off_amount, 0)) > 0.005
                     ORDER BY FC.due_date ASC, FC.id ASC
                 """, student_id, target_room_id)
 
                 formatted_debts, total_pending = [], 0.0
                 for r in rows:
                     row_dict = dict(r)
-                    row_dict['amount'] = float(row_dict['amount'])
+                    row_dict['amount'] = round(float(row_dict['amount']), 2)
                     formatted_debts.append(row_dict)
                     total_pending += row_dict['amount']
+                total_pending = round(total_pending, 2)
+
+                credit_row = await conn.fetchval(
+                    """SELECT balance_after
+                       FROM student_credits
+                       WHERE room_id = $1 AND student_id = $2 AND deleted_at IS NULL
+                       ORDER BY id DESC LIMIT 1""",
+                    target_room_id, student_id,
+                )
+                credit_balance = round(float(credit_row or 0), 2)
+                ready_to_apply = round(min(credit_balance, total_pending), 2)
 
                 formatted_name = _full_name(student) or "Unknown"
 
-                result = {"student_id": student_id, "student_name": formatted_name, "total_pending_amount": total_pending, "debts": formatted_debts}
+                result = {
+                    "student_id": student_id,
+                    "student_name": formatted_name,
+                    "total_pending_amount": total_pending,
+                    "credit_balance": credit_balance,
+                    "ready_to_apply": ready_to_apply,
+                    "debts": formatted_debts,
+                }
 
                 exec_time = int((time.time() - start_time) * 1000)
                 await service_logger.log(
