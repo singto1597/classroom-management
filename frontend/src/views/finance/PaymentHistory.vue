@@ -34,6 +34,7 @@ import AppButton from '@/components/ui/AppButton.vue'
 import AppChip from '@/components/ui/AppChip.vue'
 import PeriodPicker from '@/components/finance/PeriodPicker.vue'
 import VoidReasonModal from '@/components/finance/VoidReasonModal.vue'
+import FinanceEvidenceModal from '@/components/finance/FinanceEvidenceModal.vue'
 import SkeletonRows from '@/components/ui/SkeletonRows.vue'
 import StateBlock from '@/components/ui/StateBlock.vue'
 import { useDialog } from '@/composables/useDialog'
@@ -76,6 +77,29 @@ const defaultPeriod = (): PeriodValue => ({
 const period = ref<PeriodValue>(defaultPeriod())
 const kind = ref<HistoryKind>('all')
 const searchInput = ref('')
+const hasAttachmentsOnly = ref(false)
+
+const evidenceTarget = ref<PaymentHistoryItem | null>(null)
+const evidenceOwnerType = computed<'payment_event' | 'custody_handover'>(() =>
+  evidenceTarget.value?.kind === 'handover' ? 'custody_handover' : 'payment_event',
+)
+const evidenceTitle = computed(() => {
+  const target = evidenceTarget.value
+  if (!target) return 'ไฟล์หลักฐาน'
+  if (target.event) return `หลักฐานรับเงิน · ${target.event.payer_name}`
+  if (target.handover) return `หลักฐานส่งมอบเงิน · ${formatMoney(target.handover.amount)}`
+  return 'ไฟล์หลักฐาน'
+})
+
+const openEvidence = (item: PaymentHistoryItem) => {
+  evidenceTarget.value = item
+}
+
+const closeEvidence = () => {
+  evidenceTarget.value = null
+  // รีโหลดจำนวนไฟล์หลังปิดแผ่น (กรณีมีการแนบเพิ่มหรือลบ)
+  if (canManageFinance.value) void load()
+}
 
 const items = ref<PaymentHistoryItem[]>([])
 const nextCursor = ref<string | null>(null)
@@ -107,6 +131,7 @@ const buildQuery = (cursor?: string): PaymentHistoryQuery => {
   }
   const term = searchInput.value.trim()
   if (term) query.q = term
+  if (hasAttachmentsOnly.value) query.has_attachments = true
   if (cursor) query.cursor = cursor
   return query
 }
@@ -166,6 +191,7 @@ watch(searchInput, () => {
 })
 watch(period, () => void load(), { deep: true })
 watch(kind, () => void load())
+watch(hasAttachmentsOnly, () => void load())
 
 onMounted(load)
 onBeforeUnmount(() => {
@@ -173,7 +199,7 @@ onBeforeUnmount(() => {
 })
 
 const hasFilters = computed(
-  () => kind.value !== 'all' || searchInput.value.trim() !== ''
+  () => kind.value !== 'all' || searchInput.value.trim() !== '' || hasAttachmentsOnly.value,
 )
 
 const clearFilters = () => {
@@ -183,11 +209,13 @@ const clearFilters = () => {
   const wasDefault =
     kind.value === 'all' &&
     searchInput.value.trim() === '' &&
+    !hasAttachmentsOnly.value &&
     current.mode === 'range' &&
     current.startDate === nextFrom &&
     current.endDate === nextTo
   kind.value = 'all'
   searchInput.value = ''
+  hasAttachmentsOnly.value = false
   period.value = { mode: 'range', startDate: nextFrom, endDate: nextTo }
   // ค่าเดิมทุกช่อง → watcher ไม่ยิง ⇒ โหลดเอง (ถ้ามีอะไรเปลี่ยน watcher จัดการแทน)
   if (wasDefault) void load()
@@ -336,16 +364,32 @@ const confirmVoid = async (reason: string) => {
         </div>
 
         <div class="min-w-0 flex-1 sm:max-w-md">
-          <label class="field-label" for="history-q">ค้นหาชื่อผู้จ่าย/ผู้รับ</label>
+          <label class="field-label" for="history-q">ค้นหาชื่อผู้จ่าย / ผู้รับ / เลขเอกสาร</label>
           <input
             id="history-q"
             v-model="searchInput"
             type="search"
             class="field"
-            placeholder="พิมพ์ชื่อ…"
+            placeholder="พิมพ์ชื่อ หรือเลข REC / DEP…"
             autocomplete="off"
           />
         </div>
+
+        <button
+          type="button"
+          class="inline-flex min-h-11 items-center gap-1.5 rounded-control border px-3 text-sm font-bold transition-colors"
+          :class="
+            hasAttachmentsOnly
+              ? 'border-brand-700 bg-brand-700 text-white'
+              : 'border-line bg-surface text-ink-2 hover:bg-canvas'
+          "
+          :aria-pressed="hasAttachmentsOnly"
+          data-testid="filter-has-attachments"
+          @click="hasAttachmentsOnly = !hasAttachmentsOnly"
+        >
+          <i class="bi bi-paperclip" aria-hidden="true"></i>
+          มีรูปหลักฐาน
+        </button>
 
         <AppButton variant="secondary" :disabled="!hasFilters" @click="clearFilters">
           <i class="bi bi-eraser" aria-hidden="true"></i>
@@ -438,6 +482,25 @@ const confirmVoid = async (reason: string) => {
                 {{ docLabel(doc.doc_type) }} {{ doc.receipt_no }}
                 <template v-if="doc.status === 'voided'">(ยกเลิก)</template>
               </RouterLink>
+
+              <button
+                v-if="(item.attachment_count ?? 0) > 0 || canManageFinance"
+                type="button"
+                class="inline-flex min-h-9 items-center gap-1 rounded-pill border px-2.5 text-xs font-bold transition-colors"
+                :class="
+                  (item.attachment_count ?? 0) > 0
+                    ? 'border-brand-200 bg-brand-tint text-brand-700 hover:bg-brand-tint/70'
+                    : 'border-line bg-canvas text-ink-2 hover:bg-surface'
+                "
+                @click="openEvidence(item)"
+              >
+                <i class="bi bi-paperclip" aria-hidden="true"></i>
+                {{
+                  (item.attachment_count ?? 0) > 0
+                    ? `หลักฐาน (${item.attachment_count})`
+                    : 'แนบหลักฐาน'
+                }}
+              </button>
             </div>
 
             <!-- 🚫 ยกเลิกเหตุการณ์ — เฉพาะ event ที่ยัง active และผู้มีสิทธิ์จัดการการเงิน -->
@@ -533,6 +596,24 @@ const confirmVoid = async (reason: string) => {
                 <p class="num text-lg font-bold text-ink">
                   {{ formatMoney(item.handover.amount) }}
                 </p>
+                <button
+                  v-if="(item.attachment_count ?? 0) > 0 || canManageFinance"
+                  type="button"
+                  class="mt-1.5 inline-flex min-h-9 items-center gap-1 rounded-pill border px-2.5 text-xs font-bold transition-colors"
+                  :class="
+                    (item.attachment_count ?? 0) > 0
+                      ? 'border-brand-200 bg-brand-tint text-brand-700 hover:bg-brand-tint/70'
+                      : 'border-line bg-canvas text-ink-2 hover:bg-surface'
+                  "
+                  @click="openEvidence(item)"
+                >
+                  <i class="bi bi-paperclip" aria-hidden="true"></i>
+                  {{
+                    (item.attachment_count ?? 0) > 0
+                      ? `หลักฐาน (${item.attachment_count})`
+                      : 'แนบหลักฐาน'
+                  }}
+                </button>
               </div>
             </div>
           </template>
@@ -556,6 +637,16 @@ const confirmVoid = async (reason: string) => {
       :error-message="voidError"
       @close="isVoidOpen = false"
       @confirm="confirmVoid"
+    />
+    <!-- ════════════════ แผ่น: ดู/แนบไฟล์หลักฐาน ════════════════ -->
+    <FinanceEvidenceModal
+      :open="evidenceTarget !== null"
+      :owner-type="evidenceOwnerType"
+      :owner-id="evidenceTarget?.id ?? null"
+      :title="evidenceTitle"
+      :can-manage="canManageFinance && evidenceTarget?.status === 'active'"
+      :include-related="evidenceTarget?.kind === 'event'"
+      @close="closeEvidence"
     />
   </div>
 </template>

@@ -27,8 +27,9 @@ const props = withDefaults(
     canManage?: boolean
     compact?: boolean
     kind?: FinanceAttachmentKind
+    includeRelated?: boolean
   }>(),
-  { canManage: false, compact: false },
+  { canManage: false, compact: false, includeRelated: false },
 )
 
 const authStore = useAuthStore()
@@ -40,9 +41,9 @@ const isLoading = ref(false)
 const loadError = ref<string | null>(null)
 
 const maxCount = computed(() => limits.value?.max_per_owner ?? 20)
-const imageSizeLimitMb = computed(() => limits.value?.image_size_limit_mb ?? 10)
+const imageSizeLimitMb = computed(() => limits.value?.image_size_limit_mb ?? 12)
 const documentSizeLimitMb = computed(() => limits.value?.document_size_limit_mb ?? 20)
-const maxPerRequest = computed(() => limits.value?.max_per_request ?? 5)
+const maxPerRequest = computed(() => limits.value?.max_per_request ?? 6)
 
 async function load(): Promise<void> {
   if (props.ownerId == null) {
@@ -57,6 +58,7 @@ async function load(): Promise<void> {
       roomId,
       props.ownerType,
       props.ownerId,
+      props.includeRelated ? { includeRelated: true } : undefined,
     )
     items.value = res.items
     limits.value = res.limits

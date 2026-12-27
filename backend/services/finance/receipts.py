@@ -2574,6 +2574,7 @@ class ReceiptsMixin:
             pool, receipt_nos, client_source, actor_identifier,
             server_id=server_id, room_id=room_id, user_id=None,
             enforce_membership=False,
+            include_attachments=False,
         )
 
     @classmethod
@@ -2582,6 +2583,7 @@ class ReceiptsMixin:
         actor_identifier: str, server_id: Optional[int] = None,
         room_id: Optional[int] = None, user_id: Optional[int] = None,
         enforce_membership: bool = True,
+        include_attachments: bool = True,
     ) -> tuple:
         """ตัวจริงที่ใช้ร่วมกันของสองเมธอดข้างบน — **ห้ามเรียกตรงจาก router**
         (ผู้เรียกต้องเลือกเองว่าจะตรวจสมาชิกหรือไม่ และการเลือกนั้นต้องอ่านออกจากชื่อเมธอด)
@@ -2664,16 +2666,18 @@ class ReceiptsMixin:
             pdf_bytes = await html_to_pdf(html, timeout=PDF_BATCH_TIMEOUT)
 
             # 📎 พิมพ์รวม: ต่อท้ายไฟล์แนบของ **ทุกใบ** ตามลำดับเอกสาร (best-effort)
-            try:
-                from .document_attachments import append_attachments_to_receipts
+            # 🔒 เส้นทางบอทระบบ (`include_attachments=False`) ไม่ต่อท้ายสลิปส่วนตัวลง PDF ที่ส่งเข้า Discord
+            if include_attachments:
+                try:
+                    from .document_attachments import append_attachments_to_receipts
 
-                pdf_bytes = await append_attachments_to_receipts(pool, docs, pdf_bytes)
-            except Exception:
-                import logging
+                    pdf_bytes = await append_attachments_to_receipts(pool, docs, pdf_bytes)
+                except Exception:
+                    import logging
 
-                logging.getLogger("API_FINANCE_RECEIPTS").warning(
-                    "แนบไฟล์หลักฐานเข้า PDF รวมไม่สำเร็จ (พิมพ์เอกสารหลักต่อ)", exc_info=True
-                )
+                    logging.getLogger("API_FINANCE_RECEIPTS").warning(
+                        "แนบไฟล์หลักฐานเข้า PDF รวมไม่สำเร็จ (พิมพ์เอกสารหลักต่อ)", exc_info=True
+                    )
             # 🏷️ ถ้าชุดนี้ปนสองชนิดเอกสาร ชื่อไฟล์ต้องไม่แอบอ้างว่าเป็นชนิดใดชนิดหนึ่ง
             #    (`pdf_filename_batch` แปลงชนิดที่ไม่รู้จักเป็น "documents" ให้เอง)
             doc_types = {d["doc_type"] for d in docs}

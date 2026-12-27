@@ -6,7 +6,7 @@ path อยู่ใต้ `/finance/attachments/...` (segment ใหม่ ไ�
 from typing import List, Literal, Optional
 
 import asyncpg
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 
 from core.config import settings
 from core.dependencies import get_current_user, get_db_pool, resolve_target_to_room_id
@@ -24,7 +24,7 @@ from services import finance_attachments as attachment_service
 
 router = APIRouter()
 
-OwnerType = Literal["transaction", "student_payment", "payment_event", "receipt"]
+OwnerType = Literal["transaction", "student_payment", "payment_event", "receipt", "custody_handover"]
 
 
 async def _read_upload_capped(upload: UploadFile) -> bytes:
@@ -104,6 +104,7 @@ async def upload_finance_attachments(
 async def list_finance_attachments(
     owner_type: OwnerType,
     owner_id: int,
+    include_related: bool = Query(False),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
     user_ctx: dict = Depends(get_current_user),
@@ -115,6 +116,7 @@ async def list_finance_attachments(
             room_id=room_id,
             owner_type=owner_type,
             owner_id=owner_id,
+            include_related=include_related,
         )
     except Exception as e:
         raise _err(e)

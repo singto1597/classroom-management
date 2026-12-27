@@ -801,8 +801,16 @@ watch([selectedMonth, selectedYear], () => {
                   class="flex min-h-14 items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-canvas sm:px-5"
                 >
                   <div class="min-w-0 flex-1">
-                    <p class="truncate text-sm font-bold text-ink-1">
-                      {{ historyTitle(entry) }}
+                    <p class="flex items-center gap-1.5 truncate text-sm font-bold text-ink-1">
+                      <span class="truncate">{{ historyTitle(entry) }}</span>
+                      <span
+                        v-if="(entry.attachment_count ?? 0) > 0"
+                        class="inline-flex shrink-0 items-center gap-0.5 rounded-pill bg-brand-tint px-1.5 py-0.5 text-[11px] font-bold text-brand-700"
+                        :title="`มีไฟล์หลักฐาน ${entry.attachment_count} ไฟล์`"
+                      >
+                        <i class="bi bi-paperclip" aria-hidden="true"></i>
+                        <span class="num">{{ entry.attachment_count }}</span>
+                      </span>
                     </p>
                     <p class="mt-0.5 truncate text-xs text-ink-3">
                       {{ historySubtitle(entry) }}

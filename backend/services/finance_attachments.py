@@ -65,7 +65,7 @@ PDF_MAGIC = b"%PDF-"
 MIME_IMAGE = "image/webp"
 MIME_PDF = "application/pdf"
 
-OWNER_TYPES = ("transaction", "student_payment", "payment_event", "receipt")
+OWNER_TYPES = ("transaction", "student_payment", "payment_event", "receipt", "custody_handover")
 VALID_KINDS = ("payment_proof", "expense_evidence", "withdrawal_evidence", "other")
 
 
@@ -285,11 +285,12 @@ async def resolve_owner_room(
         )
 
     if owner_type == "payment_event":
+        status_filter = "" if allow_deleted else " AND status = 'active'"
         lock_sql = " FOR UPDATE" if lock else ""
         return await conn.fetchrow(
             f"""SELECT id, room_id, status
                 FROM finance_payment_events
-                WHERE id = $1{lock_sql}""",
+                WHERE id = $1{status_filter}{lock_sql}""",
             owner_id,
         )
 
@@ -304,12 +305,24 @@ async def resolve_owner_room(
             owner_id,
         )
 
+    if owner_type == "custody_handover":
+        status_filter = "" if allow_deleted else " AND status = 'active'"
+        lock_sql = " FOR UPDATE" if lock else ""
+        return await conn.fetchrow(
+            f"""SELECT id, room_id, status
+                FROM finance_custody_handovers
+                WHERE id = $1{status_filter}{lock_sql}""",
+            owner_id,
+        )
+
     return None
 
 
 def _default_kind(owner_type: str, owner_row: asyncpg.Record) -> str:
     if owner_type in ("student_payment", "payment_event"):
         return "payment_proof"
+    if owner_type == "custody_handover":
+        return "withdrawal_evidence"
     if owner_type == "receipt":
         # เอกสารหลักฐานการเบิกจ่าย vs การรับเงิน
         if owner_row["doc_type"] == "payment_voucher":
@@ -515,6 +528,8 @@ async def list_attachments(
     room_id: int,
     owner_type: str,
     owner_id: int,
+    *,
+    include_related: bool = False,
 ) -> dict:
     _validate_owner_type(owner_type)
     async with pool.acquire() as conn:
@@ -524,12 +539,27 @@ async def list_attachments(
 
         await require_member(conn, room_id, user_id)
 
-        rows = await conn.fetch(
-            """SELECT * FROM finance_attachments
-               WHERE owner_type = $1 AND owner_id = $2 AND deleted_at IS NULL
-               ORDER BY created_at, id""",
-            owner_type, owner_id,
-        )
+        if owner_type == "payment_event" and include_related:
+            rows = await conn.fetch(
+                """SELECT * FROM finance_attachments
+                   WHERE deleted_at IS NULL
+                     AND ((owner_type = 'payment_event' AND owner_id = $1)
+                          OR (owner_type = 'receipt' AND owner_id IN (
+                              SELECT id FROM finance_receipts
+                              WHERE payment_event_id = $1
+                                AND room_id = $2
+                                AND deleted_at IS NULL
+                          )))
+                   ORDER BY created_at, id""",
+                owner_id, room_id,
+            )
+        else:
+            rows = await conn.fetch(
+                """SELECT * FROM finance_attachments
+                   WHERE owner_type = $1 AND owner_id = $2 AND deleted_at IS NULL
+                   ORDER BY created_at, id""",
+                owner_type, owner_id,
+            )
 
     return {"items": [_attachment_to_dict(r, user_id) for r in rows], "limits": _limits()}
 

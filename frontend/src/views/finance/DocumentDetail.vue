@@ -273,6 +273,20 @@ const downloadPdf = async () => {
   }
 };
 
+const deleteAttachment = async (attachmentId: string) => {
+  try {
+    await FinanceService.deleteFinanceAttachment(currentRoomId, attachmentId);
+    dialog.notify('ลบไฟล์หลักฐานแล้ว');
+    await load();
+  } catch (error: unknown) {
+    void dialog.alert(
+      'ลบไฟล์ไม่สำเร็จ',
+      error instanceof Error ? error.message : 'เกิดข้อผิดพลาด กรุณาลองใหม่',
+      'error',
+    );
+  }
+};
+
 // ── 🚫 ยกเลิกเอกสาร (P6.3 → ทุกชนิด, 2026-11-27) ───────────────────────────
 //
 // backend ส่ง `void_target` มาพร้อม detail ⇒ หน้าจอไม่ต้องเดา endpoint
@@ -499,7 +513,10 @@ const confirmVoid = async (reason: string) => {
         <FinanceDocumentAttachments
           v-if="doc.attachments?.length"
           :attachments="doc.attachments"
+          :can-manage="canManageFinance"
           class="mb-3"
+          @delete="deleteAttachment"
+          @refresh="load"
         />
         <p v-else class="mb-3 text-sm text-ink-3">ยังไม่มีไฟล์หลักฐาน — แนบเพิ่มได้ด้านล่าง</p>
 
@@ -509,6 +526,9 @@ const confirmVoid = async (reason: string) => {
             owner-type="receipt"
             :owner-id="doc.doc_id"
             :max-count="20"
+            :existing-count="doc.attachments?.length ?? 0"
+            :image-size-limit-mb="12"
+            :max-per-request="6"
             @uploaded="load"
           />
         </div>

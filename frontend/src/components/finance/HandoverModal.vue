@@ -38,11 +38,14 @@ import AppButton from '@/components/ui/AppButton.vue'
 import AppChip from '@/components/ui/AppChip.vue'
 import SkeletonRows from '@/components/ui/SkeletonRows.vue'
 import StateBlock from '@/components/ui/StateBlock.vue'
+import FinanceFileUploader from '@/components/finance/FinanceFileUploader.vue'
+import FinanceEvidenceModal from '@/components/finance/FinanceEvidenceModal.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useDialog } from '@/composables/useDialog'
 import { formatMoney, newIdempotencyKey, roundMoney } from '@/utils/money'
 import { formatThaiDateTime } from '@/utils/datetime'
 import { createLatestGuard } from '@/utils/latest'
+import { uploadFinanceFilesWithProgress } from '@/utils/financeAttachmentUpload'
 
 const props = withDefaults(
   defineProps<{
@@ -92,12 +95,27 @@ const amountInput = ref<string | number>('')
 const handedOverBy = ref<number | null>(null)
 const receivedBy = ref<number | null>(null)
 const note = ref('')
+const evidenceFiles = ref<File[]>([])
+const savedHandoverIdForRetry = ref<number | null>(null)
+const pendingRetryFiles = ref<File[]>([])
+const isRetryingAttachments = ref(false)
 const isSaving = ref(false)
 /** 🔑 คีย์ของการเปิดฟอร์มครั้งนี้ — ห้ามสร้างใหม่ตอน submit */
 const idempotencyKey = ref('')
 
+const evidenceHandoverId = ref<number | null>(null)
+const evidenceHandoverTitle = ref('หลักฐานการส่งมอบเงิน')
+
+const openHandoverEvidence = (movement: CustodyMovement) => {
+  evidenceHandoverId.value = Number(movement.source_id)
+  evidenceHandoverTitle.value = `หลักฐาน${KIND_LABELS[movement.kind]} · ${formatMoney(Math.abs(movement.amount))}`
+}
+
 const resetForm = () => {
   direction.value = 'out'
+  evidenceFiles.value = []
+  savedHandoverIdForRetry.value = null
+  pendingRetryFiles.value = []
   selectedAccountId.value = props.accounts[0]?.id ?? null
   amountInput.value = ''
   handedOverBy.value = null
@@ -160,7 +178,7 @@ const submitHandover = async () => {
 
   isSaving.value = true
   try {
-    await FinanceService.createCustodyHandover(roomId, {
+    const handover = await FinanceService.createCustodyHandover(roomId, {
       idempotency_key: idempotencyKey.value,
       from_account_id: fromId,
       to_account_id: toId,
@@ -169,6 +187,23 @@ const submitHandover = async () => {
       received_by_person_id: receivedBy.value,
       note: note.value.trim() || null,
     })
+
+    if (evidenceFiles.value.length) {
+      const uploadRes = await uploadFinanceFilesWithProgress({
+        roomId,
+        ownerType: 'custody_handover',
+        ownerId: handover.id,
+        files: evidenceFiles.value,
+        kind: 'withdrawal_evidence',
+      })
+      if (uploadRes.failed.length) {
+        savedHandoverIdForRetry.value = handover.id
+        pendingRetryFiles.value = uploadRes.failed.map((f) => f.file)
+        emit('saved')
+        return
+      }
+    }
+
     dialog.notify('บันทึกการส่งมอบแล้ว')
     emit('saved')
     emit('close')
@@ -177,6 +212,28 @@ const submitHandover = async () => {
     void dialog.alert('ส่งมอบไม่สำเร็จ', describeError(error, 'บันทึกการส่งมอบไม่สำเร็จ'), 'error')
   } finally {
     isSaving.value = false
+  }
+}
+
+const retryHandoverAttachments = async () => {
+  const hid = savedHandoverIdForRetry.value
+  if (hid == null || !pendingRetryFiles.value.length || isRetryingAttachments.value) return
+  isRetryingAttachments.value = true
+  try {
+    const uploadRes = await uploadFinanceFilesWithProgress({
+      roomId,
+      ownerType: 'custody_handover',
+      ownerId: hid,
+      files: pendingRetryFiles.value,
+      kind: 'withdrawal_evidence',
+    })
+    pendingRetryFiles.value = uploadRes.failed.map((f) => f.file)
+    if (!pendingRetryFiles.value.length) {
+      dialog.notify('แนบไฟล์หลักฐานครบแล้ว')
+      emit('close')
+    }
+  } finally {
+    isRetryingAttachments.value = false
   }
 }
 
@@ -290,8 +347,35 @@ const sheetDescription = computed(() =>
     :dismissible="!isSaving"
     @close="emit('close')"
   >
+    <!-- ═════════════════════════ โหมดส่งมอบ (ลองแนบไฟล์ค้าง) ═════════════════════════ -->
+    <div
+      v-if="mode === 'handover' && savedHandoverIdForRetry !== null && pendingRetryFiles.length"
+      class="space-y-3 rounded-control border border-warn-200 bg-warn-50 p-3.5 text-sm text-warn-700"
+    >
+      <p class="font-bold">
+        บันทึกการส่งมอบแล้ว แต่แนบไม่สำเร็จ {{ pendingRetryFiles.length }} ไฟล์
+      </p>
+      <p class="text-xs text-ink-2">
+        ลองแนบเฉพาะไฟล์ที่ค้างใหม่ได้โดยไม่บันทึกซ้ำ:
+        {{ pendingRetryFiles.map((f) => f.name).join(', ') }}
+      </p>
+      <div class="flex flex-wrap gap-2">
+        <AppButton
+          variant="primary"
+          :loading="isRetryingAttachments"
+          @click="retryHandoverAttachments"
+        >
+          <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+          ลองแนบ {{ pendingRetryFiles.length }} ไฟล์ใหม่
+        </AppButton>
+        <AppButton variant="secondary" :disabled="isRetryingAttachments" @click="emit('close')">
+          ข้ามและปิด
+        </AppButton>
+      </div>
+    </div>
+
     <!-- ═════════════════════════ โหมดส่งมอบ ═════════════════════════ -->
-    <form v-if="mode === 'handover'" class="grid grid-cols-1 gap-4" @submit.prevent="submitHandover">
+    <form v-else-if="mode === 'handover'" class="grid grid-cols-1 gap-4" @submit.prevent="submitHandover">
       <div>
         <span class="field-label">ทิศทาง</span>
         <div class="flex flex-wrap gap-2">
@@ -417,6 +501,19 @@ const sheetDescription = computed(() =>
         ></textarea>
       </div>
 
+      <div>
+        <label class="field-label">ไฟล์หลักฐานการส่งมอบ (ไม่บังคับ)</label>
+        <FinanceFileUploader
+          v-model:files="evidenceFiles"
+          owner-type="custody_handover"
+          kind="withdrawal_evidence"
+          :max-count="6"
+          :image-size-limit-mb="12"
+          :max-per-request="6"
+          :disabled="isSaving"
+        />
+      </div>
+
       <p v-if="!idempotencyKey" class="text-sm text-danger-700">
         เบราว์เซอร์นี้สร้างรหัสกันบันทึกซ้ำไม่ได้ — กรุณาอัปเดตเบราว์เซอร์ก่อนทำรายการเงิน
       </p>
@@ -474,6 +571,14 @@ const sheetDescription = computed(() =>
               {{ formatMoney(m.amount) }}
             </span>
             <AppButton
+              v-if="isHandoverKind(m.kind)"
+              variant="quiet"
+              @click="openHandoverEvidence(m)"
+            >
+              <i class="bi bi-paperclip" aria-hidden="true"></i>
+              หลักฐาน
+            </AppButton>
+            <AppButton
               v-if="canManage && isHandoverKind(m.kind)"
               variant="quiet"
               :loading="voidingSourceId === m.source_id"
@@ -492,7 +597,7 @@ const sheetDescription = computed(() =>
       </p>
     </div>
 
-    <template #footer>
+    <template v-if="savedHandoverIdForRetry === null" #footer>
       <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <AppButton variant="secondary" block class="sm:w-auto" :disabled="isSaving" @click="emit('close')">
           ปิด
@@ -511,4 +616,13 @@ const sheetDescription = computed(() =>
       </div>
     </template>
   </AppSheet>
+
+  <FinanceEvidenceModal
+    :open="evidenceHandoverId !== null"
+    owner-type="custody_handover"
+    :owner-id="evidenceHandoverId"
+    :title="evidenceHandoverTitle"
+    :can-manage="canManage"
+    @close="evidenceHandoverId = null"
+  />
 </template>

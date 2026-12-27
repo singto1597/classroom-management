@@ -1838,6 +1838,7 @@ class PaymentHistoryItem(BaseModel):
     id: int
     occurred_at: datetime
     status: str
+    attachment_count: int = 0
     event: Optional[PaymentHistoryEvent] = None
     handover: Optional[PaymentHistoryHandover] = None
 

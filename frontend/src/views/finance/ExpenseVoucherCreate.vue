@@ -23,6 +23,8 @@ import StateBlock from '@/components/ui/StateBlock.vue';
 import SkeletonRows from '@/components/ui/SkeletonRows.vue';
 import PersonPicker from '@/components/finance/PersonPicker.vue';
 import ExpenseLineEditor from '@/components/finance/ExpenseLineEditor.vue';
+import FinanceFileUploader from '@/components/finance/FinanceFileUploader.vue';
+import { uploadFinanceFilesWithProgress } from '@/utils/financeAttachmentUpload';
 
 import { FinanceService } from '@/services/finance';
 import { apiStatus } from '@/services/api';
@@ -57,6 +59,7 @@ const categories = ref<Category[]>([]);
 const budgets = ref<Budget[]>([]);
 const isLoading = ref(true);
 const hasError = ref(false);
+const evidenceFiles = ref<File[]>([]);
 
 const payeeName = ref('');
 const payeePersonId = ref<number | null>(null);
@@ -256,6 +259,7 @@ const startNewDraft = () => {
   note.value = '';
   approverPersonId.value = null;
   approverName.value = currentUserName;
+  evidenceFiles.value = [];
   lines.value = [makeLine(0)];
 };
 
@@ -272,6 +276,22 @@ const handleSubmit = async () => {
   needsNewDraft.value = false;
   try {
     const result = await FinanceService.createExpenseVoucher(currentRoomId, buildPayload());
+    if (evidenceFiles.value.length && result.pv_receipt_id) {
+      const uploadRes = await uploadFinanceFilesWithProgress({
+        roomId: currentRoomId,
+        ownerType: 'receipt',
+        ownerId: result.pv_receipt_id,
+        files: evidenceFiles.value,
+        kind: 'expense_evidence',
+      });
+      if (uploadRes.failed.length) {
+        await dialog.alert(
+          `บันทึก ${result.pv_receipt_no} แล้ว แต่แนบไม่สำเร็จ ${uploadRes.failed.length} ไฟล์`,
+          'สามารถแนบไฟล์ที่ค้างเพิ่มเติมได้ในหน้ารายละเอียดใบสำคัญจ่ายโดยไม่บันทึกเงินซ้ำ',
+          'warning',
+        );
+      }
+    }
     dialog.notify(`บันทึกใบสำคัญจ่าย ${result.pv_receipt_no} แล้ว`);
     void router.push({
       name: 'finance-expense-voucher-detail',
@@ -521,6 +541,23 @@ onMounted(() => {
             <p class="mt-1 text-xs text-ink-3">ใช้ชื่อเดียวกับช่องผู้รับเงินด้านบน</p>
           </div>
         </div>
+      </div>
+
+      <!-- ③.5 หลักฐานประกอบใบสำคัญจ่าย -->
+      <div class="page-card p-4 sm:p-6">
+        <h2 class="section-title mb-3 flex items-center gap-2">
+          <i class="bi bi-paperclip text-brand-700" aria-hidden="true"></i>
+          ไฟล์หลักฐาน / ใบเสร็จรับเงิน (ไม่บังคับ)
+        </h2>
+        <FinanceFileUploader
+          v-model:files="evidenceFiles"
+          owner-type="receipt"
+          kind="expense_evidence"
+          :max-count="20"
+          :image-size-limit-mb="12"
+          :max-per-request="6"
+          :disabled="isSubmitting"
+        />
       </div>
 
       <!-- ④ แถบเตือน -->

@@ -39,6 +39,8 @@ import { useDialog } from '@/composables/useDialog'
 import AppSheet from '@/components/ui/AppSheet.vue'
 import AppButton from '@/components/ui/AppButton.vue'
 import FormSuccess from '@/components/ui/FormSuccess.vue'
+import FinanceFileUploader from '@/components/finance/FinanceFileUploader.vue'
+import { uploadFinanceFilesWithProgress } from '@/utils/financeAttachmentUpload'
 
 const props = withDefaults(
   defineProps<{
@@ -83,6 +85,14 @@ const walletAccountId = ref<number | null>(null)
 const receiverPersonId = ref<number | null>(null)
 const receiverName = ref('')
 const note = ref('')
+const evidenceFiles = ref<File[]>([])
+interface BulkRetryAttachment {
+  eventId: number
+  studentName: string
+  files: File[]
+}
+const pendingBulkRetries = ref<BulkRetryAttachment[]>([])
+const isRetryingBulkAttachments = ref(false)
 
 const isLoading = ref(false)
 const isPreviewing = ref(false)
@@ -259,6 +269,8 @@ const resetState = () => {
   receiverPersonId.value = null
   receiverName.value = ''
   note.value = ''
+  evidenceFiles.value = []
+  pendingBulkRetries.value = []
   initError.value = ''
   failedStudentId.value = null
   submittedResult.value = null
@@ -445,6 +457,30 @@ const submit = async () => {
         note: null,
       })),
     })
+
+    // 📎 อัปโหลดหลักฐานการรับเงินให้แต่ละ event หลัง commit สำเร็จ
+    pendingBulkRetries.value = []
+    if (evidenceFiles.value.length) {
+      const retries: BulkRetryAttachment[] = []
+      for (const item of result.events) {
+        const uploadRes = await uploadFinanceFilesWithProgress({
+          roomId: roomId.value,
+          ownerType: 'payment_event',
+          ownerId: item.event.event_id,
+          files: evidenceFiles.value,
+          kind: 'payment_proof',
+        })
+        if (uploadRes.failed.length) {
+          retries.push({
+            eventId: item.event.event_id,
+            studentName: item.student_name,
+            files: uploadRes.failed.map((f) => f.file),
+          })
+        }
+      }
+      pendingBulkRetries.value = retries
+    }
+
     submittedResult.value = result
     attemptKey.value = null
     emit('saved', result)
@@ -485,9 +521,40 @@ const submit = async () => {
   }
 }
 
-// ───────────────────────────────────────────────────── close / download
+// ───────────────────────────────────────────────────── retry / close / download
+const retryBulkAttachments = async () => {
+  if (!pendingBulkRetries.value.length || isRetryingBulkAttachments.value) return
+  isRetryingBulkAttachments.value = true
+  try {
+    const nextRetries: BulkRetryAttachment[] = []
+    for (const item of pendingBulkRetries.value) {
+      const uploadRes = await uploadFinanceFilesWithProgress({
+        roomId: roomId.value,
+        ownerType: 'payment_event',
+        ownerId: item.eventId,
+        files: item.files,
+        kind: 'payment_proof',
+      })
+      if (uploadRes.failed.length) {
+        nextRetries.push({
+          eventId: item.eventId,
+          studentName: item.studentName,
+          files: uploadRes.failed.map((f) => f.file),
+        })
+      }
+    }
+    pendingBulkRetries.value = nextRetries
+    if (!nextRetries.length) {
+      dialog.notify('แนบไฟล์หลักฐานครบทุกรายการแล้ว')
+    }
+  } finally {
+    isRetryingBulkAttachments.value = false
+  }
+}
+
 const closeSheet = () => {
   attemptKey.value = null
+  pendingBulkRetries.value = []
   emit('close')
 }
 
@@ -566,6 +633,27 @@ onBeforeUnmount(() => {
         ดาวน์โหลด REC ทั้งหมด
       </AppButton>
       <AppButton variant="secondary" @click="closeSheet">เสร็จสิ้น</AppButton>
+
+      <div
+        v-if="pendingBulkRetries.length"
+        class="mt-4 w-full rounded-control border border-warn-200 bg-warn-50 p-3 text-left text-sm text-warn-700"
+      >
+        <p class="font-bold">
+          บันทึกการรับเงินแล้ว แต่ยังมีไฟล์หลักฐานค้างแนบ {{ pendingBulkRetries.length }} รายการ
+        </p>
+        <p class="mt-1 text-xs text-ink-2">
+          ลองแนบเฉพาะรายการที่ค้างได้ทันทีโดยไม่บันทึกเงินซ้ำ
+        </p>
+        <AppButton
+          class="mt-2"
+          variant="secondary"
+          :loading="isRetryingBulkAttachments"
+          @click="retryBulkAttachments"
+        >
+          <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+          ลองแนบไฟล์ที่ค้างใหม่
+        </AppButton>
+      </div>
 
       <div class="mt-4 w-full space-y-2 text-left">
         <div
@@ -719,6 +807,18 @@ onBeforeUnmount(() => {
               v-model="note"
               class="field"
               placeholder="ไม่บังคับ"
+              :disabled="isSubmitting"
+            />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="field-label">ไฟล์หลักฐาน / สลิปรอบนี้ (ไม่บังคับ)</label>
+            <FinanceFileUploader
+              v-model:files="evidenceFiles"
+              owner-type="payment_event"
+              kind="payment_proof"
+              :max-count="6"
+              :image-size-limit-mb="12"
+              :max-per-request="6"
               :disabled="isSubmitting"
             />
           </div>

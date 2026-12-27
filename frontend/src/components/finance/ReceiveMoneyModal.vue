@@ -34,7 +34,10 @@ import type {
 import { createLatestGuard } from '@/utils/latest'
 import { formatMoney, newIdempotencyKey, roundMoney } from '@/utils/money'
 import { downloadBlob } from '@/utils/download'
-import { compressImages } from '@/utils/imageCompress'
+import {
+  uploadFinanceFilesWithProgress,
+  type AttachmentUploadProgress,
+} from '@/utils/financeAttachmentUpload'
 import { useDialog } from '@/composables/useDialog'
 
 import AppSheet from '@/components/ui/AppSheet.vue'
@@ -103,6 +106,9 @@ const payerName = ref('')
 const note = ref('')
 /** 📎 หลักฐานการรับเงิน (รูป/PDF) — อัปโหลดหลัง event ถูกสร้าง */
 const evidenceFiles = ref<File[]>([])
+const pendingRetryFiles = ref<File[]>([])
+const isRetryingAttachments = ref(false)
+const uploadProgress = ref<AttachmentUploadProgress | null>(null)
 
 const preview = ref<AllocationPreviewResponse | null>(null)
 const previewError = ref('')
@@ -261,6 +267,8 @@ const resetForm = () => {
   selectedBillIds.value = []
   note.value = ''
   evidenceFiles.value = []
+  pendingRetryFiles.value = []
+  uploadProgress.value = null
   preview.value = null
   previewError.value = ''
   initError.value = ''
@@ -451,25 +459,22 @@ const submit = async () => {
     const result = await FinanceService.createPaymentEvent(roomId.value, payload)
 
     // 📎 อัปหลักฐานหลัง event ถูกสร้างสำเร็จ — ห้าม throw เข้า catch หลัก
-    //    (เงินถูกบันทึกแล้ว → ข้อความ "บันทึกไม่สำเร็จ" จะชวนให้กดซ้ำ)
+    //    (เงินถูกบันทึกแล้ว → หากบางไฟล์ล้ม แสดงปุ่มลองแนบเฉพาะไฟล์ที่ค้างบนหน้าสำเร็จ)
+    pendingRetryFiles.value = []
     if (evidenceFiles.value.length) {
-      try {
-        const prepared = await compressImages(evidenceFiles.value)
-        for (let i = 0; i < prepared.length; i += 5) {
-          await FinanceService.uploadFinanceAttachments(
-            roomId.value,
-            'payment_event',
-            result.event_id,
-            prepared.slice(i, i + 5),
-            'payment_proof',
-          )
-        }
-      } catch (error: unknown) {
-        await dialog.alert(
-          'บันทึกการรับเงินแล้ว แต่แนบไฟล์ไม่สำเร็จ',
-          `${error instanceof Error ? error.message : 'กรุณาลองใหม่'} — เปิดหลักฐานของรายการนี้เพื่อแนบไฟล์อีกครั้ง`,
-          'warning',
-        )
+      const uploadRes = await uploadFinanceFilesWithProgress({
+        roomId: roomId.value,
+        ownerType: 'payment_event',
+        ownerId: result.event_id,
+        files: evidenceFiles.value,
+        kind: 'payment_proof',
+        onProgress: (p) => {
+          uploadProgress.value = p
+        },
+      })
+      uploadProgress.value = null
+      if (uploadRes.failed.length) {
+        pendingRetryFiles.value = uploadRes.failed.map((f) => f.file)
       }
     }
 
@@ -512,10 +517,36 @@ const submit = async () => {
   }
 }
 
-// ───────────────────────────────────────────────────── close / download
+// ───────────────────────────────────────────────────── retry attachments / close / download
+const retryPendingAttachments = async () => {
+  const result = submittedResult.value
+  if (!result || !pendingRetryFiles.value.length || isRetryingAttachments.value) return
+  isRetryingAttachments.value = true
+  try {
+    const uploadRes = await uploadFinanceFilesWithProgress({
+      roomId: roomId.value,
+      ownerType: 'payment_event',
+      ownerId: result.event_id,
+      files: pendingRetryFiles.value,
+      kind: 'payment_proof',
+      onProgress: (p) => {
+        uploadProgress.value = p
+      },
+    })
+    pendingRetryFiles.value = uploadRes.failed.map((f) => f.file)
+    if (!pendingRetryFiles.value.length) {
+      dialog.notify('แนบไฟล์หลักฐานครบแล้ว')
+    }
+  } finally {
+    isRetryingAttachments.value = false
+    uploadProgress.value = null
+  }
+}
+
 const closeSheet = () => {
   // 🧹 ทิ้งความพยายามที่ยังไม่สำเร็จ: เปิดใหม่ต้องเป็น "การกดครั้งใหม่"
   attemptKey.value = null
+  pendingRetryFiles.value = []
   emit('close')
 }
 
@@ -585,6 +616,29 @@ onBeforeUnmount(() => {
         ดาวน์โหลด DEP
       </AppButton>
       <AppButton variant="secondary" @click="closeSheet">เสร็จสิ้น</AppButton>
+
+      <div
+        v-if="pendingRetryFiles.length"
+        class="mt-4 w-full rounded-control border border-warn-200 bg-warn-50 p-3 text-left text-sm text-warn-700"
+        data-testid="receive-retry-attachments"
+      >
+        <p class="font-bold">
+          บันทึกการรับเงินสำเร็จแล้ว แต่แนบไม่สำเร็จ {{ pendingRetryFiles.length }} ไฟล์
+        </p>
+        <p class="mt-1 text-xs text-ink-2">
+          ลองแนบเฉพาะไฟล์ที่ค้างเข้ากับรายการนี้ได้ทันทีโดยไม่บันทึกเงินซ้ำ:
+          {{ pendingRetryFiles.map((f) => f.name).join(', ') }}
+        </p>
+        <AppButton
+          class="mt-2"
+          variant="secondary"
+          :loading="isRetryingAttachments"
+          @click="retryPendingAttachments"
+        >
+          <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+          ลองแนบ {{ pendingRetryFiles.length }} ไฟล์ใหม่
+        </AppButton>
+      </div>
 
       <dl class="mt-4 grid w-full grid-cols-1 gap-1 text-left text-sm sm:grid-cols-3">
         <div>
@@ -770,7 +824,9 @@ onBeforeUnmount(() => {
             v-model:files="evidenceFiles"
             owner-type="payment_event"
             kind="payment_proof"
-            :max-count="20"
+            :max-count="6"
+            :image-size-limit-mb="12"
+            :max-per-request="6"
             :disabled="isSubmitting"
           />
         </div>

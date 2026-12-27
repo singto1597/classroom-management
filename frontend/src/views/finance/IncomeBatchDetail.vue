@@ -19,6 +19,7 @@ import { useRoute } from 'vue-router';
 import PageIntro from '@/components/ui/PageIntro.vue';
 import StateBlock from '@/components/ui/StateBlock.vue';
 import SkeletonRows from '@/components/ui/SkeletonRows.vue';
+import FinanceEvidence from '@/components/finance/FinanceEvidence.vue';
 
 import { FinanceService } from '@/services/finance';
 import { apiStatus } from '@/services/api';
@@ -34,6 +35,7 @@ const route = useRoute();
 const dialog = useDialog();
 
 const currentRoomId = authStore.currentRoomId!;
+const canManageFinance = computed(() => authStore.canManageFinance);
 const batchId = Number(route.params.id);
 
 const detail = ref<IncomeBatchDetail | null>(null);
@@ -297,6 +299,20 @@ onMounted(() => {
             <p class="mt-1 text-xs text-ink-3">{{ slot.label }}</p>
           </div>
         </div>
+      </div>
+
+      <!-- ③.5 ไฟล์หลักฐานประกอบใบรับเงิน -->
+      <div v-if="detail.inc_receipt_id" class="page-card p-4 sm:p-5">
+        <h2 class="section-title mb-3 flex items-center gap-2">
+          <i class="bi bi-paperclip text-brand-700" aria-hidden="true"></i>
+          ไฟล์หลักฐาน
+        </h2>
+        <FinanceEvidence
+          owner-type="receipt"
+          :owner-id="detail.inc_receipt_id"
+          :can-manage="canManageFinance"
+          kind="payment_proof"
+        />
       </div>
 
       <!-- ④ void — ยังไม่มีในรอบนี้ -->

@@ -10,10 +10,13 @@ import PageIntro from '@/components/ui/PageIntro.vue';
 import StateBlock from '@/components/ui/StateBlock.vue';
 import SkeletonRows from '@/components/ui/SkeletonRows.vue';
 import AppTabs from '@/components/ui/AppTabs.vue';
+import AppButton from '@/components/ui/AppButton.vue';
 import FinanceFileUploader from '@/components/finance/FinanceFileUploader.vue';
 import type { AppTabItem } from '@/components/ui/AppTabs.vue';
 import { useDialog } from '@/composables/useDialog';
-import { compressImages } from '@/utils/imageCompress';
+import { newIdempotencyKey } from '@/utils/money';
+import { uploadFinanceFilesWithProgress } from '@/utils/financeAttachmentUpload';
+import type { FinanceAttachmentKind } from '@/types/finance';
 
 const authStore = useAuthStore();
 const router = useRouter();
@@ -54,6 +57,11 @@ const form = ref({
 
 /** 📎 ไฟล์หลักฐานที่เลือกไว้ก่อนบันทึก — อัปโหลดหลังรายการถูกสร้าง (มี transaction_id) */
 const evidenceFiles = ref<File[]>([]);
+const transferIdempotencyKey = ref<string>(newIdempotencyKey());
+const pendingRetryTxId = ref<number | null>(null);
+const pendingRetryKind = ref<FinanceAttachmentKind>('other');
+const pendingRetryFiles = ref<File[]>([]);
+const isRetryingAttachments = ref(false);
 
 const fetchInitData = async () => {
   isLoading.value = true;
@@ -112,6 +120,9 @@ const switchTab = (tab: 'expense' | 'income' | 'transfer') => {
   form.value.payee_name = '';
   form.value.approver_name = '';
   evidenceFiles.value = [];
+  if (tab === 'transfer') {
+    transferIdempotencyKey.value = newIdempotencyKey();
+  }
 };
 
 const setTab = (value: string) => {
@@ -190,17 +201,37 @@ const handleSubmit = async () => {
   isSubmitting.value = true;
   try {
     if (activeTab.value === 'transfer') {
-      await FinanceService.transferMoney(currentServerId, {
+      const transferRes = await FinanceService.transferMoney(currentServerId, {
         from_account_id: Number(form.value.from_account_id),
         to_account_id: Number(form.value.to_account_id),
         amount: form.value.amount,
         description: form.value.description,
-        user_name: currentUserName
+        user_name: currentUserName,
+        idempotency_key: transferIdempotencyKey.value,
       });
+
+      if (transferRes.tx_from_id != null && evidenceFiles.value.length) {
+        const uploadRes = await uploadFinanceFilesWithProgress({
+          roomId: currentServerId,
+          ownerType: 'transaction',
+          ownerId: transferRes.tx_from_id,
+          files: evidenceFiles.value,
+          kind: 'other',
+        });
+        if (uploadRes.failed.length) {
+          pendingRetryTxId.value = transferRes.tx_from_id;
+          pendingRetryKind.value = 'other';
+          pendingRetryFiles.value = uploadRes.failed.map((f) => f.file);
+          transferIdempotencyKey.value = newIdempotencyKey();
+          return;
+        }
+      }
+
+      transferIdempotencyKey.value = newIdempotencyKey();
       await dialog.fire({
         icon: 'success',
         title: 'บันทึกสำเร็จ!',
-        text: 'รายการของคุณถูกบันทึกเรียบร้อยแล้ว',
+        text: 'รายการโอนเงินของคุณถูกบันทึกเรียบร้อยแล้ว',
         timer: 1500
       });
     } else {
@@ -220,28 +251,22 @@ const handleSubmit = async () => {
       });
 
       // 📎 อัปโหลดหลักฐานที่เลือกไว้ (ถ้ามี) — **หลัง**รายการถูกสร้างแล้วเท่านั้น
-      //    ⚠️ ถ้าอัปพลาด รายการยังบันทึกสำเร็จ ⇒ ห้าม throw เข้า catch ด้านล่าง
-      //       (จะขึ้นว่า "บันทึกรายการไม่สำเร็จ" แล้วชวนให้กดซ้ำ = รายการเบิ้ล)
       const transactionId = result.transaction_id ?? null;
       if (transactionId != null && evidenceFiles.value.length) {
-        try {
-          const prepared = await compressImages(evidenceFiles.value);
-          const kind = activeTab.value === 'income' ? 'payment_proof' : 'expense_evidence';
-          for (let i = 0; i < prepared.length; i += 5) {
-            await FinanceService.uploadFinanceAttachments(
-              currentServerId,
-              'transaction',
-              transactionId,
-              prepared.slice(i, i + 5),
-              kind,
-            );
-          }
-        } catch (error: unknown) {
-          void dialog.alert(
-            'บันทึกรายการแล้ว แต่แนบไฟล์ไม่สำเร็จ',
-            `${error instanceof Error ? error.message : 'กรุณาลองใหม่'} — เปิดบิล/ใบเสร็จของรายการนี้เพื่อแนบไฟล์อีกครั้ง`,
-            'warning',
-          );
+        const kind: FinanceAttachmentKind =
+          activeTab.value === 'income' ? 'payment_proof' : 'expense_evidence';
+        const uploadRes = await uploadFinanceFilesWithProgress({
+          roomId: currentServerId,
+          ownerType: 'transaction',
+          ownerId: transactionId,
+          files: evidenceFiles.value,
+          kind,
+        });
+        if (uploadRes.failed.length) {
+          pendingRetryTxId.value = transactionId;
+          pendingRetryKind.value = kind;
+          pendingRetryFiles.value = uploadRes.failed.map((f) => f.file);
+          return;
         }
       }
 
@@ -259,6 +284,29 @@ const handleSubmit = async () => {
     );
   } finally {
     isSubmitting.value = false;
+  }
+};
+
+const retryPendingAttachments = async () => {
+  const txId = pendingRetryTxId.value;
+  if (txId == null || !pendingRetryFiles.value.length || isRetryingAttachments.value) return;
+  isRetryingAttachments.value = true;
+  try {
+    const uploadRes = await uploadFinanceFilesWithProgress({
+      roomId: currentServerId,
+      ownerType: 'transaction',
+      ownerId: txId,
+      files: pendingRetryFiles.value,
+      kind: pendingRetryKind.value,
+    });
+    pendingRetryFiles.value = uploadRes.failed.map((f) => f.file);
+    if (!pendingRetryFiles.value.length) {
+      pendingRetryTxId.value = null;
+      dialog.notify('แนบไฟล์หลักฐานครบแล้ว');
+      router.push('/finance/documents');
+    }
+  } finally {
+    isRetryingAttachments.value = false;
   }
 };
 
@@ -291,7 +339,37 @@ onMounted(() => {
         @update:model-value="setTab"
       />
 
-      <div class="page-card p-4 sm:p-6">
+      <div
+        v-if="pendingRetryTxId !== null && pendingRetryFiles.length"
+        class="page-card space-y-3 border-warn-200 bg-warn-50 p-4 text-sm text-warn-700 sm:p-5"
+      >
+        <p class="font-bold">
+          บันทึกรายการเงินสำเร็จแล้ว แต่แนบไฟล์ไม่สำเร็จ {{ pendingRetryFiles.length }} ไฟล์
+        </p>
+        <p class="text-xs text-ink-2">
+          ลองแนบไฟล์ที่ค้างเข้ากับรายการนี้ได้ทันทีโดยไม่บันทึกเงินซ้ำ:
+          {{ pendingRetryFiles.map((f) => f.name).join(', ') }}
+        </p>
+        <div class="flex flex-wrap gap-2">
+          <AppButton
+            variant="primary"
+            :loading="isRetryingAttachments"
+            @click="retryPendingAttachments"
+          >
+            <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+            ลองแนบ {{ pendingRetryFiles.length }} ไฟล์ใหม่
+          </AppButton>
+          <AppButton
+            variant="secondary"
+            :disabled="isRetryingAttachments"
+            @click="router.push('/finance/documents')"
+          >
+            ข้ามไปหน้าเอกสาร
+          </AppButton>
+        </div>
+      </div>
+
+      <div v-else class="page-card p-4 sm:p-6">
         <form class="space-y-4" @submit.prevent="handleSubmit">
           <!-- จำนวนเงิน -->
           <div>
@@ -398,14 +476,22 @@ onMounted(() => {
             </div>
           </div>
 
-          <!-- 📎 หลักฐาน (ไม่บังคับ) — รูปภาพหรือ PDF, อัปโหลดหลังบันทึกสำเร็จ -->
-          <div v-if="activeTab !== 'transfer'">
-            <label class="field-label">ไฟล์หลักฐาน (ถ้ามี)</label>
+          <!-- 📎 หลักฐาน (ไม่บังคับ) — รูปภาพหรือ PDF, รองรับทุกแท็บรวมถึงโอนเงิน -->
+          <div>
+            <label class="field-label">ไฟล์หลักฐาน / สลิป (ไม่บังคับ)</label>
             <FinanceFileUploader
               v-model:files="evidenceFiles"
               owner-type="transaction"
-              :kind="activeTab === 'income' ? 'payment_proof' : 'expense_evidence'"
+              :kind="
+                activeTab === 'income'
+                  ? 'payment_proof'
+                  : activeTab === 'expense'
+                    ? 'expense_evidence'
+                    : 'other'
+              "
               :max-count="20"
+              :image-size-limit-mb="12"
+              :max-per-request="6"
               :disabled="isSubmitting"
             />
           </div>

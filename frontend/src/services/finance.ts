@@ -248,14 +248,18 @@ export const FinanceService = {
   },
 
   // ── 📎 ไฟล์หลักฐานการเงิน (รูป + PDF) ────────────────────────────────
-  //    ownerType = transaction | student_payment | payment_event
+  //    ownerType = transaction | student_payment | payment_event | receipt | custody_handover
   async getFinanceAttachments(
     roomId: number,
     ownerType: FinanceAttachmentOwnerType,
     ownerId: number,
+    options?: { includeRelated?: boolean },
   ): Promise<FinanceAttachmentList> {
+    const query = options?.includeRelated
+      ? 'target_type=room&include_related=true'
+      : 'target_type=room';
     return await api.get(
-      `/api/classroom/${roomId}/finance/attachments/${ownerType}/${ownerId}?target_type=room`,
+      `/api/classroom/${roomId}/finance/attachments/${ownerType}/${ownerId}?${query}`,
     ) as unknown as FinanceAttachmentList;
   },
 
@@ -1194,7 +1198,7 @@ export const FinanceService = {
     roomId: number,
     params: PaymentHistoryQuery = {}
   ): Promise<PaymentHistoryResponse> {
-    const query: Record<string, string | number> = { target_type: 'room' };
+    const query: Record<string, string | number | boolean> = { target_type: 'room' };
     for (const [key, value] of Object.entries(params)) {
       if (value === undefined || value === null || value === '') continue;
       query[key] = value;

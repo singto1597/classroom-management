@@ -129,4 +129,42 @@ describe('FinanceFileUploader', () => {
     expect(kind).toBe('expense_evidence')
     expect(wrapper.emitted('uploaded')).toBeTruthy()
   })
+
+  it('buffer mode: เลือก 2 รูป เอาออก 1 รูป และเลือกเพิ่มใหม่ได้ครบ', async () => {
+    const wrapper = mount(FinanceFileUploader, {
+      props: { ownerType: 'payment_event', maxCount: 6 },
+    })
+    await pick(wrapper, [fileOf('s1.png', 'image/png'), fileOf('s2.png', 'image/png')])
+    const removeBtn = wrapper.find('button[aria-label="เอาไฟล์ s1.png ออก"]')
+    await removeBtn.trigger('click')
+    await pick(wrapper, [fileOf('s3.png', 'image/png')])
+
+    const emitted = wrapper.emitted('update:files')
+    const latest = emitted![emitted!.length - 1]![0] as File[]
+    expect(latest.map((f) => f.name)).toEqual(['s2.png', 's3.png'])
+  })
+
+  it('immediate mode: หากอัปโหลดสำเร็จบางไฟล์ จะเก็บเฉพาะไฟล์ที่ค้างไว้ลองใหม่', async () => {
+    uploadMock
+      .mockResolvedValueOnce(listResult)
+      .mockRejectedValueOnce(new Error('network error'))
+
+    const wrapper = mount(FinanceFileUploader, {
+      props: {
+        ownerType: 'custody_handover',
+        ownerId: 11,
+        maxCount: 6,
+        kind: 'withdrawal_evidence',
+      },
+    })
+    await pick(wrapper, [fileOf('ok.png', 'image/png'), fileOf('fail.png', 'image/png')])
+
+    const button = wrapper.findAll('button').find((b) => b.text().includes('แนบ 2 ไฟล์'))
+    await button!.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.emitted('uploaded')).toBeTruthy()
+    expect(wrapper.text()).toContain('fail.png')
+    expect(wrapper.text()).toContain('ลองแนบ 1 ไฟล์ที่ค้างใหม่')
+  })
 })

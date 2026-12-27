@@ -1929,6 +1929,7 @@ export interface PaymentHistoryItem {
   id: number
   occurred_at: string
   status: string
+  attachment_count?: number
   event: PaymentHistoryEvent | null
   handover: PaymentHistoryHandover | null
 }
@@ -1947,6 +1948,7 @@ export interface PaymentHistoryQuery {
   person_id?: number
   receiver_id?: number
   q?: string
+  has_attachments?: boolean
   cursor?: string
   limit?: number
 }
@@ -2708,7 +2710,8 @@ export type FinanceAttachmentOwnerType =
   | 'transaction'
   | 'student_payment'
   | 'payment_event'
-  | 'receipt';
+  | 'receipt'
+  | 'custody_handover';
 
 export type FinanceAttachmentKind =
   | 'payment_proof'

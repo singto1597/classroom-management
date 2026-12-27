@@ -46,7 +46,8 @@ async def list_payment_history(
     student_id: Optional[int] = Query(None, description="กรองนักเรียน (ตัด handover)"),
     person_id: Optional[int] = Query(None, description="กรองผู้ถือเงินใน handover"),
     receiver_id: Optional[int] = Query(None, description="กรองผู้รับเงินของ event"),
-    q: Optional[str] = Query(None, description="ค้นหาชื่อผู้จ่าย/ผู้รับ"),
+    q: Optional[str] = Query(None, description="ค้นหาชื่อผู้จ่าย/ผู้รับ/เลขเอกสาร"),
+    has_attachments: Optional[bool] = Query(None, description="กรองเฉพาะรายการที่มี/ไม่มีไฟล์แนบ"),
     cursor: Optional[str] = Query(None, description="cursor ของหน้าถัดไป"),
     limit: int = Query(30, description="จำนวนต่อหน้า (1–100)"),
     room_id: int = Depends(resolve_target_to_room_id),
@@ -59,7 +60,7 @@ async def list_payment_history(
             pool=pool, room_id=room_id, user_id=user_ctx["user_id"],
             date_from=date_from, date_to=date_to, kind=kind,
             student_id=student_id, person_id=person_id, receiver_id=receiver_id,
-            q=q, cursor=cursor, limit=limit,
+            q=q, has_attachments=has_attachments, cursor=cursor, limit=limit,
         )
     except Exception as e:
         _raise_translated(e)
