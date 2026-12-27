@@ -50,9 +50,14 @@ export function useAppShell() {
    */
   const loadRooms = async () => {
     if (!authStore.userId) return;
+    const hadActiveRoom = authStore.currentRoomId !== null;
     try {
       const list = await ClassroomService.getUserRooms(authStore.userId);
       authStore.setRooms(list);
+      // ห้องที่เปิดอยู่ถูกถอดสิทธิ์ / พ้นสภาพ (inactive) ⇒ พากลับ Lobby ทันที
+      if (hadActiveRoom && authStore.currentRoomId === null && route.path !== '/lobby') {
+        void router.push('/lobby');
+      }
     } catch (error: unknown) {
       // ดึงไม่ได้ = ใช้รายการที่แคชไว้ต่อ ดีกว่าเด้งผู้ใช้ออก
       console.error('Failed to load rooms:', error);
@@ -138,6 +143,15 @@ export function useAppShell() {
     void loadRooms();
   };
 
+  let lastForbiddenRefreshAt = 0;
+  const handleForbiddenRefresh = () => {
+    if (!authStore.isAuthenticated) return;
+    const now = Date.now();
+    if (now - lastForbiddenRefreshAt < 5_000) return;
+    lastForbiddenRefreshAt = now;
+    void loadRooms();
+  };
+
   onMounted(async () => {
     isSidebarCollapsed.value = localStorage.getItem(COLLAPSE_KEY) === '1';
     if (authStore.isAuthenticated) {
@@ -147,15 +161,17 @@ export function useAppShell() {
       await authStore.fetchProfile();
       await loadRooms();
     }
-    // 🔁 ปิด dropdown เมื่อเลื่อน/ย่อขยายหน้าจอ + รีเฟรชสิทธิ์เมื่อกลับมาเปิดแท็บ
+    // 🔁 ปิด dropdown เมื่อเลื่อน/ย่อขยายหน้าจอ + รีเฟรชสิทธิ์เมื่อกลับมาเปิดแท็บหรือเจอ 403
     window.addEventListener('scroll', closeDropdowns, true);
     window.addEventListener('resize', closeDropdowns);
+    window.addEventListener('syncroom:forbidden', handleForbiddenRefresh);
     document.addEventListener('visibilitychange', handleVisibilityRefresh);
   });
 
   onUnmounted(() => {
     window.removeEventListener('scroll', closeDropdowns, true);
     window.removeEventListener('resize', closeDropdowns);
+    window.removeEventListener('syncroom:forbidden', handleForbiddenRefresh);
     document.removeEventListener('visibilitychange', handleVisibilityRefresh);
   });
 

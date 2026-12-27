@@ -7,7 +7,7 @@ from models.classroom_sync_schemas import (
     SuccessResponse, RoomSetupRequest, ChannelSetRequest, TimeSetRequest, RoomNotifyResponse,
     AutoChannelsRequest, AutoChannelsResponse, ChannelMuteRequest, ChannelMuteResponse,
     BirthdayNotifyResponse,
-    DefaultScheduleRequest, OverrideScheduleRequest,
+    DefaultScheduleRequest, OverrideScheduleRequest, RoomSchedulesResponse,
     TaskCreateRequest, TaskEditRequest, TaskResponse, TaskActionResponse,
     DailyNoteRequest, DailyNoteDeletedResponse, DailySummaryResponse, TaskStatus, ActionWithUserRequest, RoomDataResponse,
     AuditLogResponse
@@ -187,6 +187,17 @@ async def set_notify_time(
             client_source=client_source, actor_identifier=actor
         )
         return SuccessResponse()
+    except ForbiddenError as e:
+        raise HTTPException(status_code=403, detail=str(e))
+
+@router.get("/{target_id}/schedules", response_model=RoomSchedulesResponse)
+async def get_schedules(
+    user_ctx: dict = Depends(get_current_user),
+    room_id: int = Depends(resolve_target_to_room_id),
+    pool: asyncpg.Pool = Depends(get_db_pool),
+):
+    try:
+        return await ClassroomService.get_schedules(pool, room_id=room_id, user_id=user_ctx["user_id"])
     except ForbiddenError as e:
         raise HTTPException(status_code=403, detail=str(e))
 
@@ -423,12 +434,15 @@ async def get_daily_summary(
 @router.get("/{target_id}/logs", response_model=List[AuditLogResponse])
 async def get_logs(
     request: Request,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user)
 ):
-    client_source, actor = get_audit_context(request, user_ctx)
-    return await ClassroomService.get_audit_logs(
-        pool, room_id=room_id,
-        client_source=client_source, actor_identifier=actor, user_id=user_ctx.get("user_id")
-    )
+    try:
+        client_source, actor = get_audit_context(request, user_ctx)
+        return await ClassroomService.get_audit_logs(
+            pool, room_id=room_id,
+            client_source=client_source, actor_identifier=actor, user_id=user_ctx.get("user_id")
+        )
+    except ForbiddenError as e:
+        raise HTTPException(status_code=403, detail=str(e))

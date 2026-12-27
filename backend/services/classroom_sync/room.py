@@ -95,7 +95,7 @@ class RoomMixin:
         try:
             async with pool.acquire() as conn:
                 if user_id is not None:
-                    await require_member(conn, room_id, user_id)
+                    await require_permission(conn, room_id, user_id, "VIEW_AUDIT_LOGS")
                 # ป้องกัน LIMIT ติดลบ → asyncpg error "LIMIT must not be negative"
                 safe_limit = max(0, limit)
                 rows = await conn.fetch(

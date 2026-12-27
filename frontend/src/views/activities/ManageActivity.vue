@@ -58,6 +58,7 @@ const canManage = computed(
 // ================================================================
 const activity = ref<Activity | null>(null)
 const isLoading = ref(true)
+const loadError = ref('')
 
 const requiredFields = computed<string[]>(() => {
   const raw = activity.value?.metadata?.required_fields
@@ -89,9 +90,8 @@ const fetchData = async () => {
     activity.value = await ActivityService.getActivity(currentRoomId, activityId)
     await loadSheets()
   } catch (error: unknown) {
-    const msg = error instanceof Error ? error.message : 'ไม่พบกิจกรรม'
-    void dialog.alert('ข้อผิดพลาด', msg, 'error')
-    router.push('/activities')
+    activity.value = null
+    loadError.value = error instanceof Error ? error.message : 'ไม่พบกิจกรรมหรือโหลดข้อมูลไม่สำเร็จ'
   } finally {
     isLoading.value = false
   }
@@ -584,6 +584,19 @@ onMounted(() => {
         <DynamicFieldManager :defs="dynamicFieldDefs" @update="updateDynamicFields" />
       </div>
     </template>
+
+    <StateBlock
+      v-else
+      variant="error"
+      title="โหลดข้อมูลกิจกรรมไม่สำเร็จ"
+      :hint="loadError || 'ตรวจการเชื่อมต่อแล้วลองใหม่อีกครั้ง'"
+      @retry="fetchData"
+    >
+      <router-link to="/activities" class="btn-ghost-ui mt-2">
+        <i class="bi bi-arrow-left" aria-hidden="true"></i>
+        กลับรายการกิจกรรม
+      </router-link>
+    </StateBlock>
 
     <!-- 📋 Modal: ข้อมูลเพิ่มเติมของนักเรียน (ต่อคน) -->
     <ParticipantInfoModal

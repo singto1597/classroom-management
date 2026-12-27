@@ -7,31 +7,30 @@ import type { Activity } from '@/types/activity'
 import ActivityForm from '@/components/activities/ActivityForm.vue'
 import StateBlock from '@/components/ui/StateBlock.vue'
 import SkeletonRows from '@/components/ui/SkeletonRows.vue'
-import { useDialog } from '@/composables/useDialog'
 import { usePageTitle } from '@/composables/usePageTitle'
 
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
-const dialog = useDialog()
 
 const currentRoomId = authStore.currentRoomId!
 const activityId = Number(route.params.id)
 
 const isLoading = ref(true)
+const loadError = ref('')
 const activity = ref<Activity | null>(null)
 const pageTitle = ref<string | null>(null)
 usePageTitle(pageTitle)
 
 const load = async () => {
   isLoading.value = true
+  loadError.value = ''
   try {
     activity.value = await ActivityService.getActivity(currentRoomId, activityId)
     pageTitle.value = `แก้ไข · ${activity.value.title}`
   } catch (error: unknown) {
-    const msg = error instanceof Error ? error.message : 'ไม่พบกิจกรรม'
-    void dialog.alert('ข้อผิดพลาด', msg, 'error')
-    router.push('/activities')
+    activity.value = null
+    loadError.value = error instanceof Error ? error.message : 'ไม่พบกิจกรรมหรือโหลดข้อมูลไม่สำเร็จ'
   } finally {
     isLoading.value = false
   }
@@ -54,8 +53,13 @@ onMounted(load)
       v-else
       variant="error"
       title="โหลดข้อมูลกิจกรรมไม่สำเร็จ"
-      hint="ตรวจการเชื่อมต่อแล้วลองใหม่อีกครั้ง"
+      :hint="loadError || 'ตรวจการเชื่อมต่อแล้วลองใหม่อีกครั้ง'"
       @retry="load"
-    />
+    >
+      <router-link to="/activities" class="btn-ghost-ui mt-2">
+        <i class="bi bi-arrow-left" aria-hidden="true"></i>
+        กลับรายการกิจกรรม
+      </router-link>
+    </StateBlock>
   </div>
 </template>

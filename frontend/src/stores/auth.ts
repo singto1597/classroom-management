@@ -331,8 +331,13 @@ export const useAuthStore = defineStore('auth', () => {
     localStorage.setItem(ROOMS_KEY, JSON.stringify(rooms.value));
     // ได้ข้อมูลจริงแล้ว ⇒ คีย์เก่าไม่มีประโยชน์อีก เก็บกวาดได้
     clearLegacyRoomKeys();
-    // ห้องที่เปิดอยู่อาจไม่ปรากฏในรายการใหม่ (ถูกลบ / ถูกถอดสิทธิ์)
-    if (activeRoomId.value !== null && currentRoom.value === null) clearActiveRoom();
+    // ห้องที่เปิดอยู่อาจถูกลบ ถูกถอดสิทธิ์ หรือพ้นสภาพ (inactive/pending)
+    if (
+      activeRoomId.value !== null &&
+      (currentRoom.value === null || currentRoom.value.status !== 'active')
+    ) {
+      clearActiveRoom();
+    }
   };
 
   /** เปิดห้องใน **แท็บนี้** — ไม่กระทบแท็บอื่นที่อาจเปิดห้องอื่นอยู่ */

@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { ref, reactive, onMounted, computed } from 'vue'
+import { ref, onMounted, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { FinanceService } from '@/services/finance'
-import type { CollectionStatus, Account, StudentPaymentDetail } from '@/types/finance'
+import type { CollectionStatus, StudentPaymentDetail } from '@/types/finance'
 import { displayName } from '@/utils/name'
 import { formatThaiDateTime } from '@/utils/datetime'
 import { downloadBlob, combinedPdfFilename } from '@/utils/download'
@@ -13,12 +13,10 @@ import { isSettled, outstandingOf } from '@/utils/outstanding'
 import PageIntro from '@/components/ui/PageIntro.vue'
 import StateBlock from '@/components/ui/StateBlock.vue'
 import SkeletonRows from '@/components/ui/SkeletonRows.vue'
-import AppSheet from '@/components/ui/AppSheet.vue'
+import ReceiveMoneyModal from '@/components/finance/ReceiveMoneyModal.vue'
 import WriteOffModal from '@/components/finance/WriteOffModal.vue'
-import FinanceFileUploader from '@/components/finance/FinanceFileUploader.vue'
 import FinanceEvidenceModal from '@/components/finance/FinanceEvidenceModal.vue'
 import { useDialog } from '@/composables/useDialog'
-import { compressImages } from '@/utils/imageCompress'
 
 const route = useRoute()
 const router = useRouter()
@@ -27,11 +25,10 @@ const dialog = useDialog()
 
 const currentServerId = authStore.currentRoomId!
 const currentUserName = authStore.currentUserName!
-const isAdmin = computed(() => authStore.isAdmin)
+const canManageFinance = computed(() => authStore.canManageFinance)
 
 const collectionId = Number(route.params.id)
 const data = ref<CollectionStatus | null>(null)
-const accounts = ref<Account[]>([])
 const isLoading = ref(true)
 
 // สถานะผิดพลาดสำหรับ StateBlock (แสดงผลเท่านั้น ไม่กระทบการเรียก API)
@@ -44,15 +41,9 @@ const fetchDetail = async () => {
   isLoading.value = true
   hasError.value = false
   try {
-    const [detailRes, accountsRes] = await Promise.all([
-      FinanceService.getCollectionStatus(currentServerId, collectionId),
-      FinanceService.getAccounts(currentServerId),
-    ])
-    data.value = detailRes
-    accounts.value = accountsRes
+    data.value = await FinanceService.getCollectionStatus(currentServerId, collectionId)
   } catch {
     hasError.value = true
-    void dialog.alert('เกิดข้อผิดพลาด', 'ไม่สามารถโหลดรายละเอียดแคมเปญได้', 'error')
   } finally {
     isLoading.value = false
   }
@@ -66,14 +57,6 @@ const progress = computed(() => {
 
 const isPayOpen = ref(false)
 const payTarget = ref<StudentPaymentDetail | null>(null)
-const isPaying = ref(false)
-const payForm = reactive({
-  accountId: '',
-  amount: '',
-})
-
-/** 📎 ไฟล์หลักฐานที่เลือกไว้ — อัปโหลดหลังบันทึกการรับเงินสำเร็จ */
-const evidenceFiles = ref<File[]>([])
 
 // 📎 ดูหลักฐานของการรับเงินที่บันทึกแล้ว
 const evidenceOpen = ref(false)
@@ -102,18 +85,18 @@ const outstandingOfStudent = (student: StudentPaymentDetail) =>
 /** "ไม่มีอะไรค้าง" — บิลที่ถูกตัดหนี้มี `paid < amount` แต่ settled แล้ว */
 const isStudentSettled = (student: StudentPaymentDetail) => isSettled(outstandingOfStudent(student))
 
-/** เปิดแผ่นรับเงิน — ยอดเริ่มต้นคือยอดคงเหลือของบิลนั้น */
+/** เปิดแผ่นรับเงิน v2 พร้อมเลือกบิลใบนี้ไว้ล่วงหน้า */
 const handlePay = (student: StudentPaymentDetail) => {
-  if (!isAdmin.value) {
-    void dialog.alert('ไม่มีสิทธิ์', 'เฉพาะแอดมินเท่านั้นที่สามารถรับเงินได้', 'error')
+  if (!canManageFinance.value) {
+    void dialog.alert('ไม่มีสิทธิ์', 'เฉพาะผู้มีสิทธิ์จัดการการเงินเท่านั้นที่สามารถรับเงินได้', 'error')
     return
   }
   payTarget.value = student
-  payForm.accountId = accounts.value[0]?.id.toString() ?? ''
-  const remaining = outstandingOfStudent(student)
-  payForm.amount = remaining > 0 ? String(remaining) : ''
-  evidenceFiles.value = []
   isPayOpen.value = true
+}
+
+const handlePaySaved = () => {
+  void fetchDetail()
 }
 
 // ──────────────────────── ✂️ ตัดหนี้ / ให้ส่วนลด (P6.3) ────────────────────────
@@ -142,59 +125,6 @@ const handleWriteOffSaved = () => {
   isWriteOffOpen.value = false
   void dialog.notify('บันทึกการตัดหนี้แล้ว')
   void fetchDetail()
-}
-
-const submitPayment = async () => {
-  const student = payTarget.value
-  if (!student) return
-  const amount = Number(payForm.amount)
-  if (!payForm.accountId || !Number.isFinite(amount) || amount <= 0) {
-    void dialog.alert('ข้อมูลไม่ครบ', 'กรุณาเลือกบัญชีและกรอกจำนวนเงินที่มากกว่า 0 บาท', 'warning')
-    return
-  }
-
-  isPaying.value = true
-  try {
-    await FinanceService.confirmPayment(currentServerId, student.payment_id, {
-      paid_to_account_id: Number(payForm.accountId),
-      paid_amount: amount,
-      user_name: currentUserName,
-    })
-
-    // 📎 อัปหลักฐานที่เลือกไว้ — หลังบันทึกเงินสำเร็จเท่านั้น (ห้าม throw เข้า catch หลัก)
-    if (evidenceFiles.value.length) {
-      try {
-        const prepared = await compressImages(evidenceFiles.value)
-        for (let i = 0; i < prepared.length; i += 5) {
-          await FinanceService.uploadFinanceAttachments(
-            currentServerId,
-            'student_payment',
-            student.payment_id,
-            prepared.slice(i, i + 5),
-            'payment_proof',
-          )
-        }
-      } catch (error: unknown) {
-        void dialog.alert(
-          'รับเงินแล้ว แต่แนบไฟล์ไม่สำเร็จ',
-          `${error instanceof Error ? error.message : 'กรุณาลองใหม่'} — เปิดหลักฐานของรายการนี้เพื่อแนบไฟล์อีกครั้ง`,
-          'warning',
-        )
-      }
-    }
-
-    isPayOpen.value = false
-    await dialog.fire({ icon: 'success', title: 'รับเงินสำเร็จ!', timer: 1500 })
-    await fetchDetail()
-  } catch (error: unknown) {
-    void dialog.alert(
-      'เกิดข้อผิดพลาด',
-      error instanceof Error ? error.message : 'รับเงินไม่สำเร็จ',
-      'error',
-    )
-  } finally {
-    isPaying.value = false
-  }
 }
 
 // ✨ ฟังก์ชันใหม่: ลบรายชื่อคนออกจากแคมเปญ
@@ -252,8 +182,6 @@ const formatNumber = (num: number) => {
 //    บิลที่ผ่อนจ่าย 500+500 จะได้ใบเสร็จของงวดที่ 2 — ใบของงวดแรกออกได้เฉพาะเมื่อระบุ
 //    `transaction_id` ซึ่งยังไม่มี UI ให้เลือกในรอบนี้ (ตั้งใจ — ต้องมี endpoint
 //    list งวดรับเงินของบิลก่อน)
-
-const canManageFinance = computed(() => authStore.canManageFinance)
 
 /** `payment_id` ที่กำลังออกเอกสาร — กันกดรัวและให้ spinner หมุนเฉพาะแถวนั้น */
 const issuingPaymentId = ref<number | null>(null)
@@ -428,7 +356,7 @@ onMounted(() => {
     >
       <template #actions>
         <button
-          v-if="isAdmin"
+          v-if="canManageFinance"
           type="button"
           :class="
             isEditMode
@@ -598,7 +526,7 @@ onMounted(() => {
                 ตัดหนี้
               </button>
               <button
-                v-if="s.status === 'pending' && isAdmin"
+                v-if="!isStudentSettled(s) && s.status !== 'waived' && canManageFinance"
                 type="button"
                 class="btn-primary"
                 @click="handlePay(s)"
@@ -607,10 +535,10 @@ onMounted(() => {
                 รับเงิน
               </button>
               <span
-                v-else-if="s.status === 'pending'"
+                v-else-if="!isStudentSettled(s) && s.status !== 'waived'"
                 class="chip bg-canvas text-ink-2"
               >
-                รอแอดมินรับยอด
+                รอรับยอด
               </span>
               <button
                 v-if="s.paid_amount > 0"
@@ -755,7 +683,7 @@ onMounted(() => {
                         ตัดหนี้
                       </button>
                       <button
-                        v-if="s.status === 'pending' && isAdmin"
+                        v-if="!isStudentSettled(s) && s.status !== 'waived' && canManageFinance"
                         type="button"
                         class="btn-primary"
                         @click="handlePay(s)"
@@ -764,10 +692,10 @@ onMounted(() => {
                         รับเงิน
                       </button>
                       <span
-                        v-else-if="s.status === 'pending'"
+                        v-else-if="!isStudentSettled(s) && s.status !== 'waived'"
                         class="chip bg-canvas text-ink-2"
                       >
-                        รอแอดมินรับยอด
+                        รอรับยอด
                       </span>
                       <button
                         v-if="s.paid_amount > 0"
@@ -807,66 +735,16 @@ onMounted(() => {
       </div>
     </template>
 
-    <!-- ══════════════════════ แผ่น: รับเงิน ══════════════════════ -->
-    <AppSheet
-      :open="isPayOpen && !!payTarget"
-      label="รับเงิน"
-      :title="payTarget ? `รับเงิน: ${displayName(payTarget)}` : 'รับเงิน'"
-      :description="
-        payTarget
-          ? `ยอดคงเหลือ ฿${formatNumber(outstandingOfStudent(payTarget))}`
-          : undefined
-      "
-      size="form"
-      :dismissible="!isPaying"
+    <!-- ══════════════════════ แผ่น: รับเงิน (v2 engine + auto-credit) ══════════════════════ -->
+    <ReceiveMoneyModal
+      v-if="payTarget"
+      :open="isPayOpen"
+      :student-id="payTarget.student_id"
+      :student-name="displayName(payTarget)"
+      :initial-bill-id="payTarget.payment_id"
       @close="isPayOpen = false"
-    >
-      <div class="space-y-3">
-        <div>
-          <label class="field-label" for="pay-account">รับเงินเข้าบัญชีห้อง</label>
-          <select id="pay-account" v-model="payForm.accountId" class="field">
-            <option v-for="acc in accounts" :key="acc.id" :value="acc.id.toString()">
-              {{ acc.account_name }}
-            </option>
-          </select>
-        </div>
-
-        <div>
-          <label class="field-label" for="pay-amount">จำนวนเงินที่จ่าย (฿)</label>
-          <input
-            id="pay-amount"
-            v-model="payForm.amount"
-            type="number"
-            min="0.01"
-            step="0.01"
-            inputmode="decimal"
-            class="field num"
-            placeholder="0.00"
-          />
-        </div>
-
-        <div>
-          <label class="field-label">ไฟล์หลักฐาน / สลิป (ถ้ามี)</label>
-          <FinanceFileUploader
-            v-model:files="evidenceFiles"
-            owner-type="student_payment"
-            kind="payment_proof"
-            :max-count="20"
-            :disabled="isPaying"
-          />
-        </div>
-      </div>
-
-      <template #footer>
-        <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <button type="button" class="btn-ghost-ui" @click="isPayOpen = false">ยกเลิก</button>
-          <button type="button" class="btn-primary" :disabled="isPaying" @click="submitPayment">
-            <i class="bi bi-wallet2" aria-hidden="true"></i>
-            ยืนยันการรับเงิน
-          </button>
-        </div>
-      </template>
-    </AppSheet>
+      @saved="handlePaySaved"
+    />
 
     <!-- ══════════════════ แผ่น: ตัดหนี้ / ให้ส่วนลด (P6.3) ══════════════════ -->
     <WriteOffModal

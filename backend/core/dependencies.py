@@ -35,8 +35,11 @@ async def get_current_user(
                 discord_id = int(x_discord_id)
                 pool: asyncpg.Pool = request.app.state.db_pool
                 async with pool.acquire() as conn:
-                    # แปลง discord_id เป็น user_id ตรงนี้เลย
-                    user_id = await conn.fetchval("SELECT id FROM users WHERE discord_id = $1", discord_id)
+                    # แปลง discord_id เป็น user_id ตรงนี้เลย (ไม่รวมบัญชีที่ถูกลบ)
+                    user_id = await conn.fetchval(
+                        "SELECT id FROM users WHERE discord_id = $1 AND deleted_at IS NULL",
+                        discord_id,
+                    )
                 
                 if not user_id:
                     raise HTTPException(status_code=404, detail="ไม่พบบัญชีผู้ใช้ที่ผูกกับ Discord ID นี้")
@@ -56,8 +59,16 @@ async def get_current_user(
             
             if user_id is None:
                 raise HTTPException(status_code=401, detail="Invalid token: Missing user_id")
-                
-            return {"user_id": int(user_id)}
+
+            uid = int(user_id)
+            pool: Optional[asyncpg.Pool] = getattr(request.app.state, "db_pool", None)
+            if pool is not None:
+                async with pool.acquire() as conn:
+                    row = await conn.fetchrow("SELECT deleted_at FROM users WHERE id = $1", uid)
+                if row is not None and row["deleted_at"] is not None:
+                    raise HTTPException(status_code=404, detail="ไม่พบบัญชีผู้ใช้หรือบัญชีถูกปิดใช้งานแล้ว")
+
+            return {"user_id": uid}
         except JWTError:
             raise HTTPException(status_code=401, detail="Invalid or expired token")
 
@@ -82,7 +93,10 @@ async def get_current_user_or_bot(
                 discord_id = int(x_discord_id)
                 pool: asyncpg.Pool = request.app.state.db_pool
                 async with pool.acquire() as conn:
-                    user_id = await conn.fetchval("SELECT id FROM users WHERE discord_id = $1", discord_id)
+                    user_id = await conn.fetchval(
+                        "SELECT id FROM users WHERE discord_id = $1 AND deleted_at IS NULL",
+                        discord_id,
+                    )
                 if user_id:
                     return {"user_id": user_id, "is_bot_system": False}
                 # 🤖 bot application — มี API key ถูกต้อง แต่ไม่ใช่ user จริงในระบบ
@@ -101,7 +115,14 @@ async def get_current_user_or_bot(
             user_id = payload.get("user_id")
             if user_id is None:
                 raise HTTPException(status_code=401, detail="Invalid token: Missing user_id")
-            return {"user_id": int(user_id), "is_bot_system": False}
+            uid = int(user_id)
+            pool: Optional[asyncpg.Pool] = getattr(request.app.state, "db_pool", None)
+            if pool is not None:
+                async with pool.acquire() as conn:
+                    row = await conn.fetchrow("SELECT deleted_at FROM users WHERE id = $1", uid)
+                if row is not None and row["deleted_at"] is not None:
+                    raise HTTPException(status_code=404, detail="ไม่พบบัญชีผู้ใช้หรือบัญชีถูกปิดใช้งานแล้ว")
+            return {"user_id": uid, "is_bot_system": False}
         except JWTError:
             raise HTTPException(status_code=401, detail="Invalid or expired token")
 

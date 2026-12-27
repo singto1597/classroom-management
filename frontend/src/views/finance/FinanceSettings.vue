@@ -53,7 +53,8 @@ const handleCategoryAction = (cat: Category, key: string) => {
 // ดึงค่าจาก Store แทน Mock Data เดิม
 const currentServerId = authStore.currentRoomId!;
 const currentUserName = authStore.currentUserName!;
-const isAdmin = computed(() => authStore.isAdmin); // ดึง isAdmin มาใช้งาน
+// 🔒 ทุก endpoint ตั้งค่าการเงินฝั่ง backend ตรวจ `MANAGE_FINANCE` (is_admin bypass อัตโนมัติ)
+const canManageFinance = computed(() => authStore.canManageFinance);
 
 const accounts = ref<Account[]>([]);
 const categories = ref<Category[]>([]);
@@ -94,10 +95,10 @@ const ACCOUNT_KIND_LABELS: Record<AccountKind, string> = {
 
 const dialog = useDialog();
 
-/** 🔒 กันทุกฟังก์ชันที่แตะข้อมูล — ข้อความเดียว ไม่ต้องเขียนซ้ำ 8 ที่ */
-const ensureAdmin = (): boolean => {
-  if (isAdmin.value) return true;
-  void dialog.alert('ไม่มีสิทธิ์', 'เฉพาะแอดมินเท่านั้น', 'error');
+/** 🔒 กันทุกฟังก์ชันที่แตะข้อมูล — ตรงกับ MANAGE_FINANCE ฝั่ง backend */
+const ensureCanManageFinance = (): boolean => {
+  if (canManageFinance.value) return true;
+  void dialog.alert('ไม่มีสิทธิ์', 'เฉพาะผู้มีสิทธิ์จัดการการเงินเท่านั้น', 'error');
   return false;
 };
 
@@ -135,14 +136,14 @@ const resetAccountForm = () => {
 };
 
 const handleAddAccount = () => {
-  if (!ensureAdmin()) return;
+  if (!ensureCanManageFinance()) return;
   editingAccount.value = null;
   resetAccountForm();
   accountSheetOpen.value = true;
 };
 
 const handleEditAccount = (account: Account) => {
-  if (!ensureAdmin()) return;
+  if (!ensureCanManageFinance()) return;
   editingAccount.value = account;
   Object.assign(accountForm, {
     account_name: account.account_name,
@@ -200,7 +201,7 @@ const saveAccount = async () => {
 };
 
 const handleDeleteAccount = async (id: number) => {
-  if (!ensureAdmin()) return;
+  if (!ensureCanManageFinance()) return;
 
   const result = await dialog.confirm(
     'ยืนยันการลบ?',
@@ -233,7 +234,7 @@ const categoryForm = reactive<{ category_name: string; category_type: 'income' |
 });
 
 const handleAddCategory = () => {
-  if (!ensureAdmin()) return;
+  if (!ensureCanManageFinance()) return;
   editingCategory.value = null;
   categoryForm.category_name = '';
   categoryForm.category_type = 'income';
@@ -241,7 +242,7 @@ const handleAddCategory = () => {
 };
 
 const handleEditCategory = (category: Category) => {
-  if (!ensureAdmin()) return;
+  if (!ensureCanManageFinance()) return;
   editingCategory.value = category;
   categoryForm.category_name = category.category_name;
   categoryForm.category_type = category.category_type;
@@ -281,7 +282,7 @@ const saveCategory = async () => {
 };
 
 const handleDeleteCategory = async (id: number) => {
-  if (!ensureAdmin()) return;
+  if (!ensureCanManageFinance()) return;
 
   const result = await dialog.confirm('ลบหมวดหมู่?', 'การลบหมวดหมู่อาจส่งผลต่อการจัดกลุ่มรายงาน', {
     icon: 'warning',
@@ -314,9 +315,7 @@ const formatNumber = (num: number) => {
 // ═══════════════════════════════════════════════════════════════════
 // 👥 [FIN-V2 / P1.2] ผู้เกี่ยวข้องทางการเงิน + ค่าเริ่มต้นของหน้าจอรับเงิน
 // ═══════════════════════════════════════════════════════════════════
-// 🔒 ปุ่มเขียนของส่วนนี้ gate ด้วย `canManageFinance` (MANAGE_FINANCE) — ตรงกับ
-//    backend; ส่วนกระเป๋า/หมวดหมู่ด้านบนยังใช้ `isAdmin` แบบเดิม (ไม่แตะในงานนี้)
-const canManageFinance = computed(() => authStore.canManageFinance);
+// 🔒 ปุ่มเขียนทุกส่วนของหน้านี้ gate ด้วย `canManageFinance` (MANAGE_FINANCE) ตรงกับ backend
 
 const PERSON_TYPE_LABELS: Record<PersonType, string> = {
   student: 'นักเรียน',
@@ -629,7 +628,7 @@ void (async () => {
             <i class="bi bi-wallet2 text-brand-700" aria-hidden="true"></i>
             <span class="truncate">กระเป๋าเงินห้อง</span>
           </h2>
-          <button v-if="isAdmin" class="btn-primary shrink-0" @click="handleAddAccount">
+          <button v-if="canManageFinance" class="btn-primary shrink-0" @click="handleAddAccount">
             <i class="bi bi-plus-lg" aria-hidden="true"></i>
             เพิ่มบัญชี
           </button>
@@ -673,7 +672,7 @@ void (async () => {
               </div>
 
               <div
-                v-if="isAdmin"
+                v-if="canManageFinance"
                 class="flex shrink-0 items-center gap-1 lg:opacity-0 lg:transition-opacity lg:group-hover:opacity-100 lg:focus-within:opacity-100"
               >
                 <button
@@ -704,7 +703,7 @@ void (async () => {
             <i class="bi bi-tags text-brand-700" aria-hidden="true"></i>
             <span class="truncate">หมวดหมู่รายการ</span>
           </h2>
-          <button v-if="isAdmin" class="btn-primary shrink-0" @click="handleAddCategory">
+          <button v-if="canManageFinance" class="btn-primary shrink-0" @click="handleAddCategory">
             <i class="bi bi-plus-lg" aria-hidden="true"></i>
             เพิ่มหมวดหมู่
           </button>
@@ -736,7 +735,7 @@ void (async () => {
                 class="group flex items-center justify-between gap-2 rounded-control border border-line px-3 py-1.5"
               >
                 <span class="truncate text-sm font-bold text-ink-1">{{ cat.category_name }}</span>
-                <div v-if="isAdmin" class="flex shrink-0 items-center gap-1">
+                <div v-if="canManageFinance" class="flex shrink-0 items-center gap-1">
                   <button
                     class="flex h-11 w-11 items-center justify-center rounded-control text-ink-3 transition-colors hover:bg-canvas hover:text-brand-700"
                     title="แก้ไข"
@@ -780,7 +779,7 @@ void (async () => {
                 class="group flex items-center justify-between gap-2 rounded-control border border-line px-3 py-1.5"
               >
                 <span class="truncate text-sm font-bold text-ink-1">{{ cat.category_name }}</span>
-                <div v-if="isAdmin" class="flex shrink-0 items-center gap-1">
+                <div v-if="canManageFinance" class="flex shrink-0 items-center gap-1">
                   <button
                     class="flex h-11 w-11 items-center justify-center rounded-control text-ink-3 transition-colors hover:bg-canvas hover:text-brand-700"
                     title="แก้ไข"

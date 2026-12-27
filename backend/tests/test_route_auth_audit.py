@@ -205,7 +205,9 @@ def test_route_count_is_not_silently_shrinking():
     # 250 → 254 (2026-11-26): ไฟล์หลักฐานการเงิน — attachments 3 route
     #   (POST/GET/DELETE ใต้ `/api/classroom/{id}/finance/attachments`) +
     #   `GET /api/finance-files/{attachment_id}` (signed URL — อยู่ใน PUBLIC_ROUTES พร้อมเหตุผล)
-    expected = 254
+    # 254 → 255 (2026-12-27): SyncRoom v2 Phase 4B — `GET /api/classroom/{target_id}/schedules`
+    #   มี `Depends(get_current_user)` และ `require_member` ใน service
+    expected = 255
 
     actual = len(list(_iter_api_routes()))
     assert actual == expected, (

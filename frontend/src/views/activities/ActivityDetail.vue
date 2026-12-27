@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, computed } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { ActivityService } from '@/services/activity'
 import { downloadBlob, safeActivityFilename } from '@/utils/download'
@@ -26,7 +26,6 @@ import SkeletonRows from '@/components/ui/SkeletonRows.vue'
 import { useDialog } from '@/composables/useDialog'
 
 const route = useRoute()
-const router = useRouter()
 const authStore = useAuthStore()
 const dialog = useDialog()
 
@@ -36,6 +35,7 @@ const activityId = Number(route.params.id)
 
 const activity = ref<Activity | null>(null)
 const isLoading = ref(true)
+const loadError = ref('')
 const isExporting = ref(false)
 
 // 🏷️ P4.4 — ป้ายหมวด (คำนวณจาก response ไม่ต้องยิงเพิ่ม)
@@ -121,12 +121,12 @@ const statusBanner = computed(() => {
 
 const fetchData = async () => {
   isLoading.value = true
+  loadError.value = ''
   try {
     activity.value = await ActivityService.getActivity(currentRoomId, activityId)
   } catch (error: unknown) {
-    const msg = error instanceof Error ? error.message : 'ไม่พบกิจกรรม'
-    void dialog.alert('ข้อผิดพลาด', msg, 'error')
-    router.push('/activities')
+    activity.value = null
+    loadError.value = error instanceof Error ? error.message : 'ไม่พบกิจกรรมหรือโหลดข้อมูลไม่สำเร็จ'
   } finally {
     isLoading.value = false
   }
@@ -600,6 +600,19 @@ onUnmounted(() => document.removeEventListener('click', closeActionMenu))
         </router-link>
       </div>
     </template>
+
+    <StateBlock
+      v-else
+      variant="error"
+      title="โหลดข้อมูลกิจกรรมไม่สำเร็จ"
+      :hint="loadError || 'ตรวจการเชื่อมต่อแล้วลองใหม่อีกครั้ง'"
+      @retry="fetchData"
+    >
+      <router-link to="/activities" class="btn-ghost-ui mt-2">
+        <i class="bi bi-arrow-left" aria-hidden="true"></i>
+        กลับรายการกิจกรรม
+      </router-link>
+    </StateBlock>
 
     <!-- 📋 Modal: ข้อมูลเพิ่มเติมของนักเรียน (ต่อคน) — อ่านอย่างเดียว -->
     <ParticipantInfoModal

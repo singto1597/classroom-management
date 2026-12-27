@@ -335,7 +335,7 @@ onMounted(() => {
             เรียกเก็บเอง (รายคน)
           </button>
           <button
-            v-if="authStore.isAdmin"
+            v-if="canManageFinance"
             type="button"
             class="btn-primary"
             @click="openCreateModal"
@@ -359,7 +359,7 @@ onMounted(() => {
       hint="กดปุ่ม «สร้างโปรเจกต์ใหม่» เพื่อเริ่มต้นเรียกเก็บเงินจากเพื่อน ๆ ได้เลย"
     >
       <button
-        v-if="authStore.isAdmin"
+        v-if="canManageFinance"
         type="button"
         class="btn-primary mt-1.5"
         @click="openCreateModal"
@@ -391,7 +391,7 @@ onMounted(() => {
             </span>
 
             <button
-              v-if="authStore.isAdmin"
+              v-if="canManageFinance"
               type="button"
               class="flex h-11 w-11 shrink-0 items-center justify-center rounded-control text-ink-3 transition-colors hover:bg-canvas hover:text-ink active:scale-[0.97]"
               title="ตั้งค่าโปรเจกต์"

@@ -16,6 +16,25 @@ export interface ScheduleOverride {
   created_at?: string;
 }
 
+export interface DefaultScheduleItem {
+  day_of_week: string;
+  attire: string | null;
+  subjects: string | null;
+}
+
+export interface ScheduleOverrideItem {
+  target_date: string;
+  new_attire: string | null;
+  note: string | null;
+}
+
+export interface RoomSchedulesResponse {
+  today_date: string;
+  today_day_of_week: string;
+  defaults: DefaultScheduleItem[];
+  overrides: ScheduleOverrideItem[];
+}
+
 export interface DefaultScheduleCreate {
   day_of_week: string;
   attire: string;

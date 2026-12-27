@@ -54,8 +54,15 @@ const isAdmin = computed(() => authStore.isAdmin);
 const canManageStudents = computed(
   () => isAdmin.value || authStore.currentPermissions.includes('MANAGE_STUDENTS'),
 );
+const canExportStudents = computed(
+  () => isAdmin.value || authStore.currentPermissions.includes('EXPORT_STUDENTS'),
+);
 const canManageTasks = computed(
   () => isAdmin.value || authStore.currentPermissions.includes('MANAGE_CLASSROOM_TASKS'),
+);
+const canManageFinance = computed(() => authStore.canManageFinance);
+const canManageSettings = computed(
+  () => isAdmin.value || authStore.currentPermissions.includes('MANAGE_CLASSROOM_SETTINGS'),
 );
 
 const roomCode = computed(() => authStore.currentRoomCode || 'ไม่มีรหัส');
@@ -468,27 +475,27 @@ const goToMyProfile = async () => {
             </span>
           </button>
 
-          <template v-if="canManageStudents">
-            <RouterLink
-              to="/students/add"
-              class="page-card card-hover flex min-w-0 flex-col items-center justify-center gap-1.5 p-3 text-center sm:p-4"
-            >
-              <i class="bi bi-person-plus text-lg text-brand-700" aria-hidden="true"></i>
-              <span class="w-full min-w-0 break-words text-xs font-bold leading-snug text-ink-2">
-                เพิ่มนักเรียน
-              </span>
-            </RouterLink>
+          <RouterLink
+            v-if="canManageStudents"
+            to="/students/add"
+            class="page-card card-hover flex min-w-0 flex-col items-center justify-center gap-1.5 p-3 text-center sm:p-4"
+          >
+            <i class="bi bi-person-plus text-lg text-brand-700" aria-hidden="true"></i>
+            <span class="w-full min-w-0 break-words text-xs font-bold leading-snug text-ink-2">
+              เพิ่มนักเรียน
+            </span>
+          </RouterLink>
 
-            <RouterLink
-              to="/students/export"
-              class="page-card card-hover flex min-w-0 flex-col items-center justify-center gap-1.5 p-3 text-center sm:p-4"
-            >
-              <i class="bi bi-file-earmark-excel-fill text-lg text-brand-700" aria-hidden="true"></i>
-              <span class="w-full min-w-0 break-words text-xs font-bold leading-snug text-ink-2">
-                ไฟล์ Export
-              </span>
-            </RouterLink>
-          </template>
+          <RouterLink
+            v-if="canExportStudents"
+            to="/students/export"
+            class="page-card card-hover flex min-w-0 flex-col items-center justify-center gap-1.5 p-3 text-center sm:p-4"
+          >
+            <i class="bi bi-file-earmark-excel-fill text-lg text-brand-700" aria-hidden="true"></i>
+            <span class="w-full min-w-0 break-words text-xs font-bold leading-snug text-ink-2">
+              ไฟล์ Export
+            </span>
+          </RouterLink>
 
           <RouterLink
             to="/finance"
@@ -521,7 +528,7 @@ const goToMyProfile = async () => {
           </RouterLink>
 
           <RouterLink
-            v-if="isAdmin"
+            v-if="canManageFinance"
             to="/finance/individual-accounts?status=outstanding"
             class="card-hover flex min-w-0 flex-col items-center justify-center gap-1.5 rounded-card border border-danger-200 bg-surface p-3 text-center sm:p-4"
           >
@@ -532,6 +539,17 @@ const goToMyProfile = async () => {
           </RouterLink>
 
           <RouterLink
+            to="/announcements"
+            class="page-card card-hover flex min-w-0 flex-col items-center justify-center gap-1.5 p-3 text-center sm:p-4"
+          >
+            <i class="bi bi-bell text-lg text-brand-700" aria-hidden="true"></i>
+            <span class="w-full min-w-0 break-words text-xs font-bold leading-snug text-ink-2">
+              ประกาศห้อง
+            </span>
+          </RouterLink>
+
+          <RouterLink
+            v-if="canManageSettings"
             to="/messages"
             class="page-card card-hover flex min-w-0 flex-col items-center justify-center gap-1.5 p-3 text-center sm:p-4"
           >

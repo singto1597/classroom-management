@@ -81,6 +81,9 @@ export const normalizeApiError = async (
       isRedirectingToLogin = true;
       window.location.href = '/login';
     }
+  } else if (error.response.status === 403 && typeof window !== 'undefined') {
+    // 🔄 แจ้ง shell ให้รีเฟรชรายการห้อง/สิทธิ์ล่าสุดจากเซิร์ฟเวอร์ (กันสิทธิ์ค้างใน localStorage)
+    window.dispatchEvent(new CustomEvent('syncroom:forbidden'));
   }
 
   // 🚨 คำขอที่ส่ง `responseType: 'blob'` (export Excel / ดาวน์โหลด PDF) จะได้ error body

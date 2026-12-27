@@ -101,6 +101,22 @@ class OverrideScheduleRequest(BaseModel):
     note: str = Field(..., max_length=255)
     user_name: str
 
+class DefaultScheduleItem(BaseModel):
+    day_of_week: str
+    attire: Optional[str] = None
+    subjects: Optional[str] = None
+
+class ScheduleOverrideItem(BaseModel):
+    target_date: date
+    new_attire: Optional[str] = None
+    note: Optional[str] = None
+
+class RoomSchedulesResponse(BaseModel):
+    today_date: date
+    today_day_of_week: str
+    defaults: List[DefaultScheduleItem] = Field(default_factory=list)
+    overrides: List[ScheduleOverrideItem] = Field(default_factory=list)
+
 # --- Task Schemas ---
 class TaskCreateRequest(BaseModel):
     task_name: str = Field(..., max_length=200)
