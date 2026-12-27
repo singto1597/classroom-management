@@ -703,7 +703,7 @@ onBeforeUnmount(() => {
           </div>
           <button
             type="button"
-            class="inline-flex min-h-9 items-center gap-1 rounded-control border border-line bg-surface px-2.5 py-1 text-xs font-medium text-brand-700 hover:bg-brand-50"
+            class="inline-flex min-h-11 items-center gap-1 rounded-control border border-line bg-surface px-3 py-1.5 text-xs font-medium text-brand-700 hover:bg-brand-50"
             :disabled="isSubmitting"
             @click="applyExactSuggested"
           >
@@ -749,12 +749,12 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
-        <div class="space-y-2 rounded-control border border-line p-3">
-          <label class="flex items-start gap-2 text-sm">
+        <div class="space-y-1 rounded-control border border-line px-3 py-1.5">
+          <label class="flex min-h-11 cursor-pointer items-center gap-2.5 text-sm">
             <input
               v-model="useCredit"
               type="checkbox"
-              class="mt-0.5 h-5 w-5 accent-brand"
+              class="h-5 w-5 shrink-0 accent-brand"
               :disabled="creditBalance <= 0"
             />
             <span>
@@ -762,8 +762,8 @@ onBeforeUnmount(() => {
               <span class="num text-ink-3">({{ formatMoney(creditBalance) }})</span>
             </span>
           </label>
-          <label class="flex items-start gap-2 text-sm">
-            <input v-model="excessToCredit" type="checkbox" class="mt-0.5 h-5 w-5 accent-brand" />
+          <label class="flex min-h-11 cursor-pointer items-center gap-2.5 text-sm">
+            <input v-model="excessToCredit" type="checkbox" class="h-5 w-5 shrink-0 accent-brand" />
             <span>เงินเกิน: เก็บเป็นเครดิตของนักเรียน (ไม่ติ๊ก = ปฏิเสธยอดเกิน)</span>
           </label>
         </div>

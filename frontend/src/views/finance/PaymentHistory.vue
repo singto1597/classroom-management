@@ -476,7 +476,7 @@ const confirmVoid = async (reason: string) => {
                 v-for="doc in item.event.documents"
                 :key="`${doc.doc_type}-${doc.receipt_no}`"
                 :to="docLink(doc.receipt_no)"
-                class="chip bg-brand-tint text-brand hover:underline"
+                class="inline-flex min-h-11 items-center gap-1 rounded-pill bg-brand-tint px-3 text-xs font-bold text-brand hover:underline"
               >
                 <i class="bi bi-file-earmark-text" aria-hidden="true"></i>
                 {{ docLabel(doc.doc_type) }} {{ doc.receipt_no }}
@@ -486,7 +486,7 @@ const confirmVoid = async (reason: string) => {
               <button
                 v-if="(item.attachment_count ?? 0) > 0 || canManageFinance"
                 type="button"
-                class="inline-flex min-h-9 items-center gap-1 rounded-pill border px-2.5 text-xs font-bold transition-colors"
+                class="inline-flex min-h-11 items-center gap-1 rounded-pill border px-3 text-xs font-bold transition-colors"
                 :class="
                   (item.attachment_count ?? 0) > 0
                     ? 'border-brand-200 bg-brand-tint text-brand-700 hover:bg-brand-tint/70'
@@ -514,7 +514,7 @@ const confirmVoid = async (reason: string) => {
             <button
               v-if="item.event.lines.length"
               type="button"
-              class="mt-2 inline-flex min-h-9 items-center gap-1 text-xs font-bold text-brand hover:underline"
+              class="mt-2 inline-flex min-h-11 items-center gap-1 text-xs font-bold text-brand hover:underline"
               @click="toggleExpanded(item)"
             >
               <i
@@ -599,7 +599,7 @@ const confirmVoid = async (reason: string) => {
                 <button
                   v-if="(item.attachment_count ?? 0) > 0 || canManageFinance"
                   type="button"
-                  class="mt-1.5 inline-flex min-h-9 items-center gap-1 rounded-pill border px-2.5 text-xs font-bold transition-colors"
+                  class="mt-1.5 inline-flex min-h-11 items-center gap-1 rounded-pill border px-3 text-xs font-bold transition-colors"
                   :class="
                     (item.attachment_count ?? 0) > 0
                       ? 'border-brand-200 bg-brand-tint text-brand-700 hover:bg-brand-tint/70'

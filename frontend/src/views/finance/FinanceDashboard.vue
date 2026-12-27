@@ -932,15 +932,21 @@ watch([selectedMonth, selectedYear], () => {
             <dl class="divide-y divide-line border-t border-line pt-1 text-sm">
               <div class="flex items-center justify-between gap-2 py-2">
                 <dt class="text-ink-2">รายรับเดือนนี้</dt>
-                <dd class="num font-bold text-ok-700">+{{ formatMoney(summary.total_income) }}</dd>
+                <dd class="num break-words text-right font-bold text-ok-700">
+                  +{{ formatMoney(summary.total_income) }}
+                </dd>
               </div>
               <div class="flex items-center justify-between gap-2 py-2">
                 <dt class="text-ink-2">รายจ่ายเดือนนี้</dt>
-                <dd class="num font-bold text-danger-600">-{{ formatMoney(summary.total_expense) }}</dd>
+                <dd class="num break-words text-right font-bold text-danger-600">
+                  -{{ formatMoney(summary.total_expense) }}
+                </dd>
               </div>
               <div class="flex items-center justify-between gap-2 py-2">
                 <dt class="font-bold text-ink-1">สุทธิ</dt>
-                <dd class="num font-bold text-ink-1">{{ formatMoney(monthlyNet) }}</dd>
+                <dd class="num break-words text-right font-bold text-ink-1">
+                  {{ formatMoney(monthlyNet) }}
+                </dd>
               </div>
             </dl>
           </section>

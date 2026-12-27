@@ -114,7 +114,7 @@ onMounted(() => {
       <input
         :id="inputId"
         ref="inputEl"
-        class="field num pe-10"
+        class="field num pe-12"
         :class="invalid ? 'border-danger-500' : ''"
         type="text"
         inputmode="decimal"
@@ -130,7 +130,7 @@ onMounted(() => {
       <button
         v-if="text !== '' && !disabled"
         type="button"
-        class="absolute end-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-control text-ink-3 hover:bg-canvas hover:text-ink-1"
+        class="absolute end-0.5 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-control text-ink-3 hover:bg-canvas hover:text-ink-1"
         aria-label="ล้างยอดเงิน"
         @click="model = null"
       >

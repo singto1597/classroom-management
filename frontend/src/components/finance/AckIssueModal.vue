@@ -204,7 +204,7 @@ const submit = async () => {
           <button
             v-if="debtors.length"
             type="button"
-            class="btn-ghost-ui min-h-9 text-sm"
+            class="btn-ghost-ui text-sm"
             @click="toggleAll"
           >
             {{ allSelected ? 'ล้างที่เลือก' : 'เลือกทั้งหมด' }}

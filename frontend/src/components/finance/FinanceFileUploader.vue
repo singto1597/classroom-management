@@ -374,7 +374,7 @@ defineExpose({ uploadNow })
           <span class="min-w-0 truncate text-[11px] text-ink-3">{{ formatBytes(file.size) }}</span>
           <button
             type="button"
-            class="inline-flex min-h-9 items-center gap-1 rounded-control px-2 text-xs font-bold text-danger-700 hover:bg-danger-50"
+            class="inline-flex min-h-11 items-center gap-1 rounded-control px-2.5 text-xs font-bold text-danger-700 hover:bg-danger-50"
             :aria-label="`เอาไฟล์ ${file.name} ออก`"
             :disabled="uploading"
             @click="removeAt(i)"

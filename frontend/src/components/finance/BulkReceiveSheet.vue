@@ -779,22 +779,22 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
-        <div class="grid grid-cols-1 gap-3 rounded-control border border-line p-3 sm:grid-cols-2">
-          <label class="flex items-start gap-2 text-sm">
+        <div class="grid grid-cols-1 gap-2 rounded-control border border-line p-3 sm:grid-cols-2">
+          <label class="flex min-h-11 cursor-pointer items-center gap-2.5 text-sm">
             <input
               v-model="useCredit"
               type="checkbox"
-              class="mt-0.5 h-5 w-5 accent-brand-700"
+              class="h-5 w-5 shrink-0 accent-brand-700"
               aria-label="ใช้เครดิตคงเหลือปิดบิล"
               :disabled="isSubmitting"
             />
             <span>ใช้เครดิตคงเหลือปิดบิล (หักเครดิตก่อนเก็บเงินสด)</span>
           </label>
-          <label class="flex items-start gap-2 text-sm">
+          <label class="flex min-h-11 cursor-pointer items-center gap-2.5 text-sm">
             <input
               v-model="excessToCredit"
               type="checkbox"
-              class="mt-0.5 h-5 w-5 accent-brand-700"
+              class="h-5 w-5 shrink-0 accent-brand-700"
               aria-label="เงินเกินเก็บเป็นเครดิต"
               :disabled="isSubmitting"
             />
@@ -874,15 +874,17 @@ onBeforeUnmount(() => {
                 class="border-t border-line"
                 :class="failedStudentId === d.student_id ? 'bg-danger-50' : ''"
               >
-                <td class="px-3 py-2">
-                  <input
-                    v-model="selectedIds"
-                    type="checkbox"
-                    class="h-5 w-5 accent-brand-700"
-                    :value="d.student_id"
-                    :aria-label="`เลือก ${d.student_name}`"
-                    :disabled="isSubmitting"
-                  />
+                <td class="px-1 py-1">
+                  <label class="flex min-h-11 min-w-11 cursor-pointer items-center justify-center">
+                    <input
+                      v-model="selectedIds"
+                      type="checkbox"
+                      class="h-5 w-5 accent-brand-700"
+                      :value="d.student_id"
+                      :aria-label="`เลือก ${d.student_name}`"
+                      :disabled="isSubmitting"
+                    />
+                  </label>
                 </td>
                 <td class="px-3 py-2">
                   <div class="font-medium text-ink-1">{{ d.student_name }}</div>
@@ -907,7 +909,7 @@ onBeforeUnmount(() => {
                     />
                     <button
                       type="button"
-                      class="text-caption text-brand underline-offset-2 hover:underline"
+                      class="inline-flex min-h-11 shrink-0 items-center rounded-control px-2.5 text-caption font-semibold text-brand transition-colors hover:bg-brand-tint"
                       :disabled="isSubmitting || !selectedIds.includes(d.student_id)"
                       @click="applyJaiFull(d)"
                     >

@@ -151,7 +151,7 @@ onBeforeUnmount(() => {
             <img
               :src="thumbOf(file)"
               :alt="file.original_name ?? 'รูปหลักฐาน'"
-              class="h-32 w-full object-cover"
+              class="h-32 w-full bg-canvas object-cover"
               loading="lazy"
               @error="markBroken(file.id)"
             />
@@ -183,19 +183,19 @@ onBeforeUnmount(() => {
           </span>
         </a>
 
-        <div class="flex flex-wrap items-center justify-between gap-1 border-t border-line px-1.5 py-1">
+        <div class="flex flex-wrap items-center justify-between gap-1 border-t border-line px-1 py-1">
           <a
             :href="openUrl(file)"
             target="_blank"
             rel="noopener noreferrer"
-            class="inline-flex min-h-9 items-center gap-1 rounded-control px-2 text-[12px] font-bold text-brand hover:bg-brand-tint"
+            class="inline-flex min-h-11 items-center gap-1 rounded-control px-2.5 text-xs font-bold text-brand hover:bg-brand-tint"
           >
             <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
             เปิด
           </a>
           <a
             :href="downloadUrl(file)"
-            class="inline-flex min-h-9 items-center gap-1 rounded-control px-2 text-[12px] font-bold text-ink-2 hover:bg-canvas"
+            class="inline-flex min-h-11 items-center gap-1 rounded-control px-2.5 text-xs font-bold text-ink-2 hover:bg-canvas"
           >
             <i class="bi bi-download" aria-hidden="true"></i>
             โหลด
@@ -203,7 +203,7 @@ onBeforeUnmount(() => {
           <button
             v-if="canManage"
             type="button"
-            class="inline-flex min-h-9 items-center gap-1 rounded-control px-2 text-[12px] font-bold text-danger-700 hover:bg-danger-50"
+            class="inline-flex min-h-11 items-center gap-1 rounded-control px-2.5 text-xs font-bold text-danger-700 hover:bg-danger-50"
             :aria-label="`ลบไฟล์ ${file.original_name ?? ''}`"
             @click="askDelete(file)"
           >

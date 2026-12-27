@@ -145,7 +145,7 @@ onBeforeUnmount(() => {
             <img
               :src="absoluteMediaUrl(file.thumb_url ?? file.url)"
               :alt="file.original_name ?? 'รูปหลักฐาน'"
-              class="h-28 w-full object-cover"
+              class="h-28 w-full bg-canvas object-cover"
               loading="lazy"
               @error="markBroken(file.id)"
             />
@@ -181,11 +181,11 @@ onBeforeUnmount(() => {
         <button
           v-if="canManage"
           type="button"
-          class="absolute right-1 top-1 flex h-8 w-8 items-center justify-center rounded-full bg-ink-1/85 text-white shadow-sm"
+          class="absolute right-1 top-1 flex h-11 w-11 items-center justify-center rounded-full bg-ink-1/85 text-white shadow-sm"
           :aria-label="`ลบไฟล์ ${file.original_name ?? ''}`"
           @click="askDelete(file)"
         >
-          <i class="bi bi-trash text-xs" aria-hidden="true"></i>
+          <i class="bi bi-trash text-sm" aria-hidden="true"></i>
         </button>
       </li>
     </ul>
