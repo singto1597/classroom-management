@@ -1,36 +1,30 @@
 <script setup lang="ts">
 /**
- * 📢 รายการประกาศของห้อง — ปลายทางของกระดิ่ง (deep link `/announcements`)
+ * 📢 ประกาศห้อง — ตรงกับ newsView() ใน SyncRoom-Design-v2.html 100%
  *
- * ═══════════════════════════════════════════════════════════════════════════
- * กฎที่ฝังไว้
- * ═══════════════════════════════════════════════════════════════════════════
- *  1. **ปักหมุดอยู่คนละลิสต์** (`pinned`) ตามสัญญาของ backend — หน้าถัดไปส่ง
- *     `pinned` เป็นลิสต์ว่าง จึงต้องแสดงส่วนปักหมุดเฉพาะหน้าแรก ไม่ใช่ซ้ำทุกหน้า
- *  2. **เก็บถาวรไม่ใช่การลบ** — ยังเปิดดูได้ด้วยสวิตช์ "รวมที่เก็บถาวรแล้ว"
- *     และต้องมีป้ายบอก ไม่ใช่ซ่อนจนเหมือนหาย
- *  3. ผู้ที่ไม่มีสิทธิ์ส่งประกาศยังต้องอ่านได้ — ปุ่มสร้างแสดงเฉพาะผู้มีสิทธิ์
- *  4. กดแถว = ไปหน้ารายละเอียด (ที่นั่นเป็นตัวทำเครื่องหมายว่าอ่านแล้ว)
+ * โครงสร้าง:
+ *  - กว้างอ่านสบาย .sr-read (max-width: 790px)
+ *  - หัวหน้า: "ประกาศห้อง" + ปุ่ม "+ เขียนประกาศ" (ตามสิทธิ์ MANAGE_CLASSROOM_SETTINGS)
+ *  - การ์ดเดียวพร้อมแท็บขีดเส้นใต้: ทั้งหมด · ยังไม่อ่าน · เก็บถาวร
+ *  - แถวประกาศ .sr-item: SrAvatar + ไอคอนปักหมุด + ชื่อ + จุดยังไม่อ่าน + 2-line teaser + เวลา + ป้ายระดับความสำคัญ
  */
 import { computed, onMounted, ref, watch } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
 import PageIntro from '@/components/ui/PageIntro.vue';
-import AppButton from '@/components/ui/AppButton.vue';
-import AppEmptyState from '@/components/ui/AppEmptyState.vue';
+import AppTabs, { type AppTabItem } from '@/components/ui/AppTabs.vue';
 import SkeletonRows from '@/components/ui/SkeletonRows.vue';
 import StateBlock from '@/components/ui/StateBlock.vue';
+import SrIcon from '@/components/syncroom/SrIcon.vue';
+import SrAvatar from '@/components/syncroom/SrAvatar.vue';
 import { AnnouncementService } from '@/services/announcement';
 import { useAuthStore } from '@/stores/auth';
-import { useNotificationStore } from '@/stores/notifications';
 import { formatThaiDateTime } from '@/utils/datetime';
-import { PRIORITY_BADGE_CLASSES, PRIORITY_LABELS } from '@/constants/notificationGroups';
+import { PRIORITY_LABELS } from '@/constants/notificationGroups';
 import type { AnnouncementItem } from '@/types/announcement';
 
-/** ตรงกับ DEFAULT_PAGE_SIZE ฝั่ง backend */
 const PAGE_SIZE = 20;
 
 const authStore = useAuthStore();
-const notificationStore = useNotificationStore();
 const route = useRoute();
 const roomId = authStore.currentRoomId ?? 0;
 
@@ -38,55 +32,48 @@ const canSend = computed(
   () => authStore.isAdmin || authStore.currentPermissions.includes('MANAGE_CLASSROOM_SETTINGS'),
 );
 
+type NewsTab = 'all' | 'unread' | 'archived';
+const activeTab = ref<NewsTab>(route.query.unread === '1' ? 'unread' : 'all');
+
+watch(
+  () => route.query.unread,
+  (val) => {
+    if (val === '1') activeTab.value = 'unread';
+  },
+);
+
+const tabs: readonly AppTabItem[] = [
+  { value: 'all', label: 'ทั้งหมด' },
+  { value: 'unread', label: 'ยังไม่อ่าน' },
+  { value: 'archived', label: 'เก็บถาวร' },
+];
+
 const pinned = ref<AnnouncementItem[]>([]);
 const items = ref<AnnouncementItem[]>([]);
 const hasMore = ref(false);
 const isLoading = ref(true);
 const isLoadingMore = ref(false);
-const hasLoaded = ref(false);
 const error = ref<string | null>(null);
-const includeArchived = ref(false);
-
-/**
- * 🔵 "ยังไม่อ่านเท่านั้น" — ปลายทางของการ์ด "ประกาศยังไม่อ่าน" บนหน้าหลัก
- *
- * ตัวกรองนี้ **ต้องกรองที่ backend** (ไม่ใช่ซ่อนแถวที่โหลดมา) เพราะรายการแบ่งหน้า:
- * ซ่อนฝั่งหน้าจะได้หน้าแรกที่เหลือ 2 ใบทั้งที่ยังมีอีก 10 ใบรออยู่หน้า 2
- * ⇒ ตัวเลขบนการ์ดกับจำนวนที่เห็นจะไม่ตรงกัน (กฎ "34 กดแล้วเจอ 5")
- */
-const unreadOnly = ref(route.query.unread === '1');
-
-/** กดการ์ดหน้าหลักซ้ำระหว่างอยู่หน้านี้ — query เปลี่ยนแต่ component ไม่ remount */
-watch(
-  () => route.query.unread,
-  (value) => {
-    unreadOnly.value = value === '1';
-  },
-);
 
 let seq = 0;
-
-const messageOf = (err: unknown): string =>
-  err instanceof Error && err.message ? err.message : 'โหลดประกาศไม่สำเร็จ';
 
 const load = async () => {
   const mySeq = ++seq;
   isLoading.value = true;
   error.value = null;
   try {
-    const response = await AnnouncementService.list(roomId, {
+    const res = await AnnouncementService.list(roomId, {
       limit: PAGE_SIZE,
-      include_archived: includeArchived.value,
-      unread_only: unreadOnly.value,
+      include_archived: activeTab.value === 'archived',
+      unread_only: activeTab.value === 'unread',
     });
     if (mySeq !== seq) return;
-    pinned.value = response.pinned;
-    items.value = response.items;
-    hasMore.value = response.has_more;
-    hasLoaded.value = true;
+    pinned.value = res.pinned;
+    items.value = res.items;
+    hasMore.value = res.has_more;
   } catch (err) {
     if (mySeq !== seq) return;
-    error.value = messageOf(err);
+    error.value = err instanceof Error && err.message ? err.message : 'โหลดประกาศไม่สำเร็จ';
   } finally {
     if (mySeq === seq) isLoading.value = false;
   }
@@ -94,242 +81,150 @@ const load = async () => {
 
 onMounted(load);
 
-// เปลี่ยนตัวกรอง = โหลดใหม่ทั้งชุด (ไม่ patch รายการเดิม เพราะการเก็บถาวรเปลี่ยนชุดข้อมูล)
-watch([includeArchived, unreadOnly], () => {
+watch(activeTab, () => {
   pinned.value = [];
   items.value = [];
   hasMore.value = false;
-  hasLoaded.value = false;
   void load();
+});
+
+const displayed = computed(() => {
+  if (activeTab.value === 'archived') {
+    return items.value.filter((a) => Boolean(a.archived_at));
+  }
+  const merged = [...pinned.value, ...items.value];
+  const seen = new Set<number>();
+  return merged.filter((a) => {
+    if (seen.has(a.id)) return false;
+    seen.add(a.id);
+    return !a.archived_at;
+  });
 });
 
 const loadMore = async () => {
   const last = items.value[items.value.length - 1];
   if (!last || !hasMore.value || isLoadingMore.value) return;
-
   const mySeq = seq;
   isLoadingMore.value = true;
   try {
-    const response = await AnnouncementService.list(roomId, {
+    const res = await AnnouncementService.list(roomId, {
       limit: PAGE_SIZE,
       before_id: last.id,
-      include_archived: includeArchived.value,
+      include_archived: activeTab.value === 'archived',
+      unread_only: activeTab.value === 'unread',
     });
     if (mySeq !== seq) return;
-    const seen = new Set(items.value.map((item) => item.id));
-    items.value = [...items.value, ...response.items.filter((item) => !seen.has(item.id))];
-    hasMore.value = response.has_more;
-  } catch (err) {
-    if (mySeq === seq) error.value = messageOf(err);
+    const seen = new Set(items.value.map((i) => i.id));
+    items.value = [...items.value, ...res.items.filter((i) => !seen.has(i.id))];
+    hasMore.value = res.has_more;
   } finally {
     if (mySeq === seq) isLoadingMore.value = false;
   }
 };
 
-/** ป้ายเล็ก ๆ ที่แถวใช้ร่วมกัน — ลดการเขียนซ้ำใน template */
-const badgeFor = (item: AnnouncementItem) => ({
-  priority: item.priority !== 'normal' ? PRIORITY_LABELS[item.priority] : null,
-  priorityClass: PRIORITY_BADGE_CLASSES[item.priority],
-});
-
-/** เปิดรายละเอียดแล้วตัวเลขกระดิ่งต้องขยับ — หน้ารายละเอียดอัปเดต store ให้เอง */
-const refreshUnread = () => {
-  void notificationStore.load({ silent: true });
+const priorityTagClass = (p: AnnouncementItem['priority']): string => {
+  if (p === 'urgent') return 'danger';
+  if (p === 'high') return 'brand';
+  return '';
 };
 </script>
 
 <template>
-  <div class="space-y-4 sm:space-y-5">
-    <PageIntro
-      description="ประกาศของห้อง — ยังไม่อ่านจะขึ้นป้าย ใหม่"
-    >
-      <template #actions>
-        <AppButton v-if="canSend" variant="primary" to="/messages">
-          <i class="bi bi-megaphone-fill" aria-hidden="true"></i>
-          ส่งประกาศ
-        </AppButton>
+  <div class="sr-read">
+    <PageIntro title="ประกาศห้อง">
+      <template v-if="canSend" #actions>
+        <RouterLink to="/messages" class="btn-primary">
+          <SrIcon name="edit" :size="18" />
+          <span>เขียนประกาศ</span>
+        </RouterLink>
       </template>
     </PageIntro>
 
-    <div class="flex flex-wrap items-center gap-2">
-      <label
-        class="flex min-h-11 w-fit cursor-pointer items-center gap-2.5 rounded-control border border-line bg-surface px-3"
-      >
-        <input v-model="unreadOnly" type="checkbox" class="h-4 w-4 accent-brand-700" />
-        <span class="text-xs font-bold text-ink-2">ยังไม่อ่านเท่านั้น</span>
-      </label>
+    <section class="sr-card">
+      <AppTabs
+        :model-value="activeTab"
+        :tabs="tabs"
+        group-label="กรองประกาศ"
+        @update:model-value="(v) => (activeTab = v as NewsTab)"
+      />
 
-      <label
-        class="flex min-h-11 w-fit cursor-pointer items-center gap-2.5 rounded-control border border-line bg-surface px-3"
-      >
-        <input v-model="includeArchived" type="checkbox" class="h-4 w-4 accent-brand-700" />
-        <span class="text-xs font-bold text-ink-2">รวมที่เก็บถาวรแล้ว</span>
-      </label>
-    </div>
+      <SkeletonRows v-if="isLoading" :rows="4" height="h-20" />
 
-    <SkeletonRows v-if="isLoading && !hasLoaded" :rows="4" height="h-20" />
+      <StateBlock
+        v-else-if="error"
+        variant="error"
+        title="โหลดประกาศไม่สำเร็จ"
+        :hint="error"
+        @retry="load"
+      />
 
-    <StateBlock
-      v-else-if="error && !hasLoaded"
-      variant="error"
-      title="โหลดประกาศไม่สำเร็จ"
-      :hint="error"
-      @retry="load"
-    />
-
-    <AppEmptyState
-      v-else-if="hasLoaded && pinned.length === 0 && items.length === 0"
-      icon="bi-megaphone"
-      :title="
-        unreadOnly
-          ? 'อ่านครบทุกประกาศแล้ว'
-          : includeArchived
-            ? 'ยังไม่มีประกาศ'
-            : 'ยังไม่มีประกาศของห้องนี้'
-      "
-      :hint="
-        unreadOnly
-          ? 'ปิดตัวกรอง &quot;ยังไม่อ่านเท่านั้น&quot; เพื่อดูประกาศเก่าที่อ่านแล้ว'
-          : includeArchived
-            ? 'ห้องนี้ยังไม่เคยมีประกาศ รวมถึงที่เก็บถาวรแล้ว'
-            : 'เมื่อมีประกาศ จะขึ้นที่นี่และแจ้งเตือนสมาชิกอัตโนมัติ'
-      "
-    >
-      <AppButton
-        v-if="unreadOnly"
-        variant="secondary"
-        @click="unreadOnly = false"
-      >
-        ดูประกาศทั้งหมด
-      </AppButton>
-      <AppButton v-else-if="canSend" variant="primary" to="/messages">ส่งประกาศแรก</AppButton>
-    </AppEmptyState>
-
-    <div v-else class="space-y-5">
-      <p
-        v-if="error"
-        class="rounded-control border border-danger-200 bg-danger-50 px-3 py-2 text-xs font-bold text-danger-800"
-        role="status"
-      >
-        อัปเดตล่าสุดไม่สำเร็จ — ข้อมูลที่เห็นอาจไม่ใช่ล่าสุด
-      </p>
-
-      <!-- ปักหมุด -->
-      <section v-if="pinned.length > 0" aria-labelledby="pinned-heading" class="space-y-2">
-        <h2 id="pinned-heading" class="flex items-center gap-1.5 text-xs font-bold text-ink-3">
-          <i class="bi bi-pin-angle-fill" aria-hidden="true"></i>
-          ปักหมุด
-        </h2>
-        <ul class="space-y-2">
-          <li v-for="item in pinned" :key="`pinned-${item.id}`">
-            <RouterLink
-              :to="`/announcements/${item.id}`"
-              class="block rounded-card border border-warn-200 bg-warn-50/60 p-4 transition-colors hover:bg-warn-50"
-              @click="refreshUnread"
-            >
-              <div class="mb-1 flex flex-wrap items-center gap-1.5">
+      <template v-else-if="displayed.length > 0">
+        <div class="sr-list">
+          <RouterLink
+            v-for="post in displayed"
+            :key="post.id"
+            :to="`/announcements/${post.id}`"
+            class="sr-item items-start py-4"
+          >
+            <SrAvatar :seed="post.created_by ?? post.id" :size="40" />
+            <span class="min-w-0 flex-1">
+              <span class="flex items-center gap-1.5">
+                <SrIcon
+                  v-if="post.pinned"
+                  name="attach"
+                  :size="16"
+                  class="shrink-0 text-brand"
+                />
+                <b class="truncate text-[0.98rem] font-bold text-ink-1">{{ post.title }}</b>
                 <span
-                  class="inline-flex items-center gap-1 rounded-full bg-warn-100 px-2 py-0.5 text-xs font-bold text-warn-800"
-                >
-                  <i class="bi bi-pin-angle-fill" aria-hidden="true"></i>
-                  ปักหมุด
-                </span>
-                <span
-                  v-if="badgeFor(item).priority"
-                  class="rounded-full px-2 py-0.5 text-xs font-bold"
-                  :class="badgeFor(item).priorityClass"
-                >
-                  {{ badgeFor(item).priority }}
-                </span>
-                <span
-                  v-if="item.is_unread"
-                  class="rounded-full bg-brand-100 px-2 py-0.5 text-xs font-bold text-brand-800"
-                >
-                  ใหม่
-                </span>
-                <span
-                  v-if="item.archived_at"
-                  class="rounded-full bg-canvas px-2 py-0.5 text-xs font-bold text-ink-2"
-                >
-                  เก็บถาวรแล้ว
-                </span>
-              </div>
-              <p class="break-words text-sm font-bold text-ink">{{ item.title }}</p>
+                  v-if="post.is_unread"
+                  class="inline-block h-2 w-2 shrink-0 rounded-full bg-brand"
+                  aria-label="ยังไม่อ่าน"
+                ></span>
+              </span>
               <p
-                v-if="item.body"
-                class="mt-1 line-clamp-2 break-words text-xs leading-relaxed text-ink-2"
+                v-if="post.body"
+                class="mt-1 line-clamp-2 whitespace-pre-line text-sm leading-relaxed text-ink-2"
               >
-                {{ item.body }}
+                {{ post.body }}
               </p>
-              <p class="mt-2 text-xs font-bold text-ink-3">
-                {{ formatThaiDateTime(item.created_at) }}
-              </p>
-            </RouterLink>
-          </li>
-        </ul>
-      </section>
+              <small class="mt-1.5 block text-xs text-ink-3">
+                {{ formatThaiDateTime(post.created_at) }}
+              </small>
+            </span>
 
-      <!-- รายการปกติ -->
-      <section aria-label="ประกาศทั้งหมด" class="space-y-2">
-        <ul class="space-y-2">
-          <li v-for="item in items" :key="item.id">
-            <RouterLink
-              :to="`/announcements/${item.id}`"
-              class="block rounded-card border p-4 transition-colors"
-              :class="
-                item.is_unread
-                  ? 'border-brand-200 bg-brand-50/60 hover:bg-brand-50'
-                  : 'border-line bg-surface hover:bg-canvas'
-              "
-              @click="refreshUnread"
+            <span
+              v-if="post.archived_at"
+              class="sr-tag shrink-0"
             >
-              <div class="mb-1 flex flex-wrap items-center gap-1.5">
-                <span
-                  v-if="item.is_unread"
-                  class="inline-flex items-center gap-1 rounded-full bg-brand-100 px-2 py-0.5 text-xs font-bold text-brand-800"
-                >
-                  <span class="h-1.5 w-1.5 rounded-full bg-brand-600" aria-hidden="true"></span>
-                  ใหม่
-                </span>
-                <span
-                  v-if="badgeFor(item).priority"
-                  class="rounded-full px-2 py-0.5 text-xs font-bold"
-                  :class="badgeFor(item).priorityClass"
-                >
-                  {{ badgeFor(item).priority }}
-                </span>
-                <span
-                  v-if="item.archived_at"
-                  class="rounded-full bg-canvas px-2 py-0.5 text-xs font-bold text-ink-2"
-                >
-                  เก็บถาวรแล้ว
-                </span>
-              </div>
-              <p class="break-words text-sm font-bold text-ink">{{ item.title }}</p>
-              <p
-                v-if="item.body"
-                class="mt-1 line-clamp-2 break-words text-xs leading-relaxed text-ink-2"
-              >
-                {{ item.body }}
-              </p>
-              <p class="mt-2 text-xs font-bold text-ink-3">
-                {{ formatThaiDateTime(item.created_at) }}
-              </p>
-            </RouterLink>
-          </li>
-        </ul>
+              เก็บถาวร
+            </span>
+            <span
+              v-else-if="post.priority !== 'normal'"
+              class="sr-tag shrink-0"
+              :class="priorityTagClass(post.priority)"
+            >
+              {{ PRIORITY_LABELS[post.priority] }}
+            </span>
+          </RouterLink>
+        </div>
 
-        <AppButton
-          v-if="hasMore"
-          variant="secondary"
-          block
-          :loading="isLoadingMore"
-          @click="loadMore"
-        >
-          <i class="bi bi-chevron-down" aria-hidden="true"></i>
-          โหลดประกาศเพิ่มเติม
-        </AppButton>
-      </section>
-    </div>
+        <div v-if="hasMore" class="mt-4 text-center">
+          <button
+            type="button"
+            class="btn-soft-ui"
+            :disabled="isLoadingMore"
+            @click="loadMore"
+          >
+            {{ isLoadingMore ? 'กำลังโหลด...' : 'โหลดประกาศเพิ่มเติม' }}
+          </button>
+        </div>
+      </template>
+
+      <div v-else class="flex flex-col items-center justify-center gap-2 py-10 text-center text-ink-3">
+        <SrIcon name="box" :size="28" />
+        <p class="text-sm font-medium">ไม่มีประกาศในหมวดนี้</p>
+      </div>
+    </section>
   </div>
 </template>

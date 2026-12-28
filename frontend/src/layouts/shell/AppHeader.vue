@@ -1,21 +1,17 @@
 <script setup lang="ts">
 /**
- * 🔝 Header — เจ้าของ `<h1>` ของทุกหน้า (PIRIvoice)
+ * 🔝 AppHeader — แถบบนสไตล์ SyncRoom v2 (ตรงกับ header#top ใน SyncRoom-Design-v2.html)
  *
- * องค์ประกอบที่เหลือมีแค่:
- *  - ปุ่มย้อนกลับ 44px (เมื่อ `route.meta.headerBack`)
- *  - ตัวสลับห้องเรียนแบบกะทัดรัด 44px (ไอคอน + ชื่อห้องที่ตัดได้ + chevron)
- *  - กระดิ่งแจ้งเตือน
- *
- * 🚫 ไม่มี avatar / ชื่อผู้ใช้ / เมนูโปรไฟล์ที่นี่ — งานบัญชีเป็นเรื่องส่วนกลาง
- *    (หน้า "เพิ่มเติม" และ `/account`) ไม่ใช่ของห้องใดห้องหนึ่ง
- *
- * ชื่อหน้า: `usePageTitle` override มาก่อนเสมอ แล้วจึง fallback ไป `route.meta.title`
- * (หน้า detail ที่โหลดชื่อจริงได้ทีหลังจะเรียก `usePageTitle` ใน setup)
+ * โครงสร้าง:
+ *  - ซ้าย: โลโก้ SyncRoom + ปุ่มเลือกห้องบนมือถือ (<= 880px)
+ *  - กลาง (เดสก์ท็อป): แถบค้นหาพิล `.sr-finder` พร้อมปุ่มลัด `/`
+ *  - ขวา: ค้นหา (มือถือ) + กระดิ่งแจ้งเตือน + เส้นคั่น + ปุ่มบัญชีผู้ใช้ (SrAvatar + ชื่อ + ▾)
  */
 import { computed, watch } from 'vue';
-import { RouterLink, useRoute, useRouter } from 'vue-router';
-import NotificationBell from '@/components/notifications/NotificationBell.vue';
+import { RouterLink, useRoute } from 'vue-router';
+import SrLogo from '@/components/syncroom/SrLogo.vue';
+import SrIcon from '@/components/syncroom/SrIcon.vue';
+import SrAvatar from '@/components/syncroom/SrAvatar.vue';
 import { APP_NAME, pageTitle } from '@/router/meta';
 import { clearPageTitle, pageTitleOverride } from '@/composables/usePageTitle';
 import type { ShellMenu } from './useAppShell';
@@ -23,44 +19,26 @@ import type { ShellMenu } from './useAppShell';
 defineProps<{
   roomId: number | null;
   roomName: string;
+  userName: string;
+  userSeed: string | number;
   activeDropdown: ShellMenu | null;
-  /** ตัวเลขยังไม่อ่านจาก store (backend เป็นเจ้าของตัวเลข) */
   unreadCount: number;
-  /** แผงแจ้งเตือนเปิดอยู่หรือไม่ — ใช้ทำ `aria-expanded` */
   notificationsOpen: boolean;
 }>();
 
 const emit = defineEmits<{
-  changeRoom: [];
   toggleDropdown: [event: MouseEvent, menu: ShellMenu];
   openNotifications: [];
+  openSearch: [];
+  openProfile: [];
 }>();
 
 const route = useRoute();
-const router = useRouter();
-
-const canGoBack = computed(() => route.meta.headerBack === true);
-
 const title = computed(() => pageTitleOverride.value || route.meta.title || APP_NAME);
 
-/** ความกว้างเดียวกับเนื้อหา — หัวข้อจึงอยู่ตรงกับคอลัมน์แรกของการ์ด */
-const widthClass = computed(() => {
-  switch (route.meta.width) {
-    case 'reading':
-      return 'max-w-3xl';
-    case 'form':
-      return 'max-w-2xl';
-    default:
-      return 'max-w-7xl';
-  }
-});
-
-// เปลี่ยนหน้า = ล้างหัวข้อไดนามิกของหน้าเดิมทันที (กันชื่อค้าง)
 watch(
   () => route.fullPath,
   () => clearPageTitle(),
-  // ต้องล้าง **ก่อน** หน้าใหม่ mount — ถ้าใช้ flush ปกติ (pre) การล้างอาจเกิด
-  // หลัง view ใหม่ตั้งชื่อของตัวเองแล้ว ⇒ ชื่อ detail หายทันทีที่โหลดเสร็จ
   { flush: 'sync' },
 );
 
@@ -71,73 +49,85 @@ watch(
   },
   { immediate: true },
 );
-
-const goBack = () => {
-  if (window.history.length > 1) router.back();
-  else router.push('/dashboard');
-};
 </script>
 
 <template>
-  <header
-    class="z-20 shrink-0 border-b border-line bg-surface"
-    :style="{ paddingTop: 'env(safe-area-inset-top)' }"
-  >
-    <div
-      class="mx-auto flex h-14 w-full items-center gap-1.5 px-4 sm:px-6 lg:px-8"
-      :class="widthClass"
-    >
-      <button
-        v-if="canGoBack"
-        type="button"
-        class="flex h-11 w-11 shrink-0 items-center justify-center rounded-control text-ink-2 transition-colors hover:bg-canvas hover:text-ink-1"
-        aria-label="ย้อนกลับ"
-        @click="goBack"
-      >
-        <i class="bi bi-arrow-left text-lg" aria-hidden="true"></i>
-      </button>
-
-      <RouterLink
-        v-else
-        to="/dashboard"
-        class="flex h-11 w-11 shrink-0 items-center justify-center rounded-control bg-brand text-white lg:hidden"
-        aria-label="หน้าแรก"
-      >
-        <i class="bi bi-box-fill text-base" aria-hidden="true"></i>
+  <header class="sr-header shrink-0" :style="{ paddingTop: 'env(safe-area-inset-top)' }">
+    <div class="sr-frame sr-head">
+      <!-- โลโก้ SyncRoom -->
+      <RouterLink to="/dashboard" class="sr-brand" aria-label="SyncRoom หน้าแรก">
+        <SrLogo :size="36" />
       </RouterLink>
 
-      <h1 class="min-w-0 flex-1 truncate px-1.5 text-base font-bold text-ink-1">
-        {{ title }}
-      </h1>
+      <!-- มือถือ: ปุ่มเปลี่ยนห้องข้างโลโก้ -->
+      <button
+        v-if="roomId"
+        type="button"
+        class="sr-top-room"
+        aria-haspopup="menu"
+        :aria-expanded="activeDropdown === 'roomSwitcher'"
+        :aria-label="`สลับห้องเรียน — ${roomName || `ห้อง ${roomId}`}`"
+        @click.stop="emit('toggleDropdown', $event, 'roomSwitcher')"
+      >
+        <span class="truncate">{{ roomName || `ห้อง ${roomId}` }}</span>
+        <SrIcon name="down" :size="15" class="shrink-0 text-ink-3" />
+      </button>
 
-      <div class="flex shrink-0 items-center gap-1">
-        <!-- ตัวสลับห้องเรียน: 44px, ชื่อห้องตัดด้วย ellipsis ไม่ดันหัวข้อ -->
+      <!-- เดสก์ท็อป: แถบค้นหาพิล + ปุ่มลัด / -->
+      <button
+        v-if="roomId"
+        type="button"
+        class="sr-finder sr-desk-only"
+        aria-label="ค้นหาในห้อง (กด /)"
+        @click="emit('openSearch')"
+      >
+        <SrIcon name="search" :size="19" class="shrink-0" />
+        <span class="truncate">ค้นหางาน กิจกรรม หรือเพื่อนในห้อง</span>
+        <kbd>/</kbd>
+      </button>
+
+      <!-- ด้านขวา: ค้นหา (มือถือ) · แจ้งเตือน · โปรไฟล์ -->
+      <div class="ml-auto flex shrink-0 items-center gap-1">
         <button
           v-if="roomId"
           type="button"
-          class="flex h-11 min-w-0 items-center gap-1.5 rounded-control px-2 text-ink-2 transition-colors hover:bg-canvas hover:text-ink-1"
-          aria-haspopup="menu"
-          :aria-expanded="activeDropdown === 'roomSwitcher'"
-          :aria-label="`สลับห้องเรียน — ${roomName || `ห้อง ${roomId}`}`"
-          :title="roomName || `ห้อง ${roomId}`"
-          @click.stop="emit('toggleDropdown', $event, 'roomSwitcher')"
+          class="sr-icon-btn sr-mobile-only"
+          aria-label="ค้นหาในห้อง"
+          @click="emit('openSearch')"
         >
-          <i class="bi bi-door-open shrink-0 text-base" aria-hidden="true"></i>
-          <!-- มือถือซ่อนชื่อห้อง (เหลือไอคอน+chevron) เพื่อคืนพื้นที่ให้หัวข้อหน้า
-               ชื่อเต็มยังเข้าถึงได้ผ่าน aria-label/title และเมนูสลับห้อง -->
-          <span class="hidden max-w-[12rem] truncate text-sm font-semibold text-ink-1 sm:inline">
-            {{ roomName || `ห้อง ${roomId}` }}
-          </span>
-          <i class="bi bi-chevron-down shrink-0 text-xs opacity-60" aria-hidden="true"></i>
+          <SrIcon name="search" :size="21" />
         </button>
 
-        <!-- 🔔 มีห้องที่กำลังเปิดอยู่เท่านั้น — ยังไม่มีห้อง = ไม่มีอะไรให้แจ้ง -->
-        <NotificationBell
+        <button
           v-if="roomId"
-          :unread-count="unreadCount"
-          :expanded="notificationsOpen"
-          @open="emit('openNotifications')"
-        />
+          type="button"
+          class="sr-icon-btn"
+          :aria-expanded="notificationsOpen"
+          :aria-label="unreadCount > 0 ? `การแจ้งเตือน ${unreadCount} รายการใหม่` : 'การแจ้งเตือน'"
+          @click="emit('openNotifications')"
+        >
+          <SrIcon name="bell" :size="21" />
+          <span
+            v-if="unreadCount > 0"
+            class="absolute right-2 top-2 h-2.5 w-2.5 rounded-full border-2 border-surface bg-brand"
+            aria-hidden="true"
+          ></span>
+        </button>
+
+        <span class="sr-divider-v sr-desk-only mx-1" aria-hidden="true"></span>
+
+        <button
+          type="button"
+          class="sr-who"
+          aria-label="บัญชีของฉัน"
+          @click="emit('openProfile')"
+        >
+          <SrAvatar :seed="userSeed" :size="36" />
+          <b class="sr-desk-only max-w-[9rem] truncate text-sm font-bold text-ink-1">
+            {{ userName }}
+          </b>
+          <SrIcon name="down" :size="16" class="sr-desk-only text-ink-3" />
+        </button>
       </div>
     </div>
   </header>

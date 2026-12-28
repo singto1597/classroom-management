@@ -1,120 +1,177 @@
 <script setup lang="ts">
 /**
- * 🧱 MainLayout — เปลือกแอปแบบ PIRIvoice
+ * 🧱 MainLayout — เปลือกแอป SyncRoom v2 (ตรงกับ SyncRoom-Design-v2.html 100%)
  *
- *   ┌──────────┬──────────────────────────────┐
- *   │ Sidebar  │ Header (in-flow, h-14)       │
- *   │ (lg+)    ├──────────────────────────────┤
- *   │          │ Main — scroll ที่นี่ที่เดียว │
- *   ├──────────┴──────────────────────────────┤
- *   │ BottomNav (mobile) · FAB (absolute)     │
- *   └─────────────────────────────────────────┘
- *
- * 🔑 root ตรึง `h-[100dvh] overflow-hidden` ⇒ มี scroll container เดียวคือ `<main>`
- *    ซึ่งทำให้ header อยู่นิ่ง, `position: sticky` ในหน้าเนื้อหาทำงาน, และ
- *    safe-area ของแถบล่างไม่ทับเนื้อหาสุดท้าย
- *
- * ความกว้างเนื้อหาอ่านจาก `route.meta.width` (wide/reading/form)
- * — header ใช้ค่าเดียวกันจึงจัดแนวคอลัมน์ตรงกัน
+ *   ┌──────────────────────────────────────────────────────────┐
+ *   │ Header (sticky 72px): SyncRoom | Search pill / | Bell+Me │
+ *   ├──────────────────────────────────────────────────────────┤
+ *   │ .sr-frame.sr-layout (centered max 1380px):               │
+ *   │   [Sticky Aside 222px]   [Main Content 1fr]              │
+ *   ├──────────────────────────────────────────────────────────┤
+ *   │ Mobile Bottom Bar (<= 880px): 5 tabs                     │
+ *   └──────────────────────────────────────────────────────────┘
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import { RouterView, useRoute } from 'vue-router';
+import { RouterView, useRoute, useRouter } from 'vue-router';
 import { useAppShell } from './shell/useAppShell';
 import AppSidebar from './shell/AppSidebar.vue';
 import AppHeader from './shell/AppHeader.vue';
 import AppBottomNav from './shell/AppBottomNav.vue';
-import AppFab from './shell/AppFab.vue';
 import AppMenus from './shell/AppMenus.vue';
+import AppSheet from '@/components/ui/AppSheet.vue';
+import SrIcon from '@/components/syncroom/SrIcon.vue';
+import SrAvatar from '@/components/syncroom/SrAvatar.vue';
+import SrGlobalSearchModal from '@/components/syncroom/SrGlobalSearchModal.vue';
+import SrCreateMenuModal from '@/components/syncroom/SrCreateMenuModal.vue';
 import InstallPrompt from '@/components/pwa/InstallPrompt.vue';
 import NotificationCenter from '@/components/notifications/NotificationCenter.vue';
 import { useNotificationStore } from '@/stores/notifications';
+import { useDialog } from '@/composables/useDialog';
 
 const route = useRoute();
+const router = useRouter();
 const shell = useAppShell();
 const notifications = useNotificationStore();
+const dialog = useDialog();
 
 const isNotificationCenterOpen = ref(false);
+const isSearchOpen = ref(false);
+const isCreateOpen = ref(false);
+const isProfileOpen = ref(false);
+
+const backNav = computed<{ to: string; label: string } | null>(() => {
+  if (!route.meta.headerBack) return null;
+  const p = route.path;
+  if (p.startsWith('/finance/')) return { to: '/finance', label: 'การเงินห้อง' };
+  if (p.startsWith('/activities/')) return { to: '/activities', label: 'กิจกรรมทั้งหมด' };
+  if (p.startsWith('/students/') || p === '/roadmap') return { to: '/students', label: 'สมาชิกในห้อง' };
+  if (p.startsWith('/announcements/') || p === '/messages') return { to: '/announcements', label: 'ประกาศห้อง' };
+  if (p.startsWith('/tasks/')) return { to: '/tasks', label: 'งานและโน้ต' };
+  if (p.startsWith('/settings/') || p === '/discord-connect') return { to: '/more', label: 'เพิ่มเติมและตั้งค่า' };
+  return { to: '/dashboard', label: 'หน้าแรก' };
+});
+
 const openNotificationCenter = () => {
   shell.closeDropdowns();
   isNotificationCenterOpen.value = true;
 };
 
-/** ความกว้างเดียวกับ AppHeader — จัดหัวข้อกับเนื้อหาให้อยู่คอลัมน์เดียวกัน */
-const widthClass = computed(() => {
+const canCreate = computed(() => {
+  const perms = shell.authStore.currentPermissions;
+  return (
+    shell.authStore.isAdmin ||
+    shell.authStore.canManageFinance ||
+    perms.includes('MANAGE_CLASSROOM_TASKS') ||
+    perms.includes('MANAGE_CLASSROOM_SETTINGS') ||
+    perms.includes('MANAGE_ACTIVITIES') ||
+    perms.includes('MANAGE_STUDENTS')
+  );
+});
+
+const roomSubtitle = computed(() => {
+  const code = shell.authStore.currentRoomCode;
+  const role = shell.authStore.currentRoleLabel;
+  return code ? `${code} · ${role}` : role || 'ห้องเรียนของฉัน';
+});
+
+const userSeed = computed(
+  () => shell.authStore.userId ?? shell.authStore.nickname ?? shell.displayName.value,
+);
+
+const contentWidthClass = computed(() => {
   switch (route.meta.width) {
     case 'reading':
-      return 'max-w-3xl';
+      return 'sr-read';
     case 'form':
-      return 'max-w-2xl';
+      return 'mx-auto w-full max-w-2xl';
     default:
-      return 'max-w-7xl';
+      return 'w-full min-w-0';
   }
 });
 
-/**
- * 🔔 สตรีมแจ้งเตือนมีชีวิตเท่าที่เปลือกแอปมีชีวิต
- *
- * store จัดการ "สลับห้อง" เองผ่าน `watch(roomId)` — ที่นี่รับผิดชอบแค่
- * เริ่มเมื่อเข้าเปลือกแอป และหยุดเมื่อออก (เช่น ไปหน้า lobby) เพื่อไม่ถือ connection ค้าง
- * ⚠️ เบราว์เซอร์มือถือตัด connection ตอนอยู่เบื้องหลัง ⇒ ฟัง `visibilitychange`
- */
+const handleGlobalKeydown = (e: KeyboardEvent) => {
+  if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;
+  const target = e.target as HTMLElement | null;
+  if (target && target.closest('input, textarea, select, [contenteditable="true"]')) return;
+  if (isSearchOpen.value || isCreateOpen.value || isProfileOpen.value) return;
+  e.preventDefault();
+  isSearchOpen.value = true;
+};
+
+const goFromProfile = (path: string) => {
+  isProfileOpen.value = false;
+  void router.push(path);
+};
+
+const handleLogout = async () => {
+  isProfileOpen.value = false;
+  const { isConfirmed } = await dialog.confirm(
+    'ออกจากระบบ?',
+    'คุณต้องการออกจากระบบบนอุปกรณ์นี้ใช่หรือไม่',
+    { confirmButtonText: 'ออกจากระบบ', cancelButtonText: 'ยกเลิก', danger: true },
+  );
+  if (!isConfirmed) return;
+  shell.authStore.logout();
+  void router.push('/login');
+};
+
 onMounted(() => {
-  // ดึงตัวเลขบนกระดิ่งทันที ไม่รอ `event: ready` — ถ้าสตรีมต่อไม่ได้
-  // (เน็ตหลุด/พร็อกซีบล็อก SSE) ผู้ใช้ยังต้องเห็นจำนวนที่ค้างอยู่
   void notifications.load();
   notifications.startStream();
   document.addEventListener('visibilitychange', notifications.handleVisibility);
+  window.addEventListener('keydown', handleGlobalKeydown);
 });
 
 onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', notifications.handleVisibility);
+  window.removeEventListener('keydown', handleGlobalKeydown);
   notifications.stopStream();
 });
 </script>
 
 <template>
-  <!--
-    🔒 `overflow-clip` ไม่ใช่ `overflow-hidden`: `overflow:hidden` **ยังเป็น scroll
-    container** ⇒ เบราว์เซอร์แอบเลื่อน scrollTop ได้ตอน focus element ที่หลุด
-    absolute ออกมานอก <main> (เช่น input.sr-only ที่ label ไม่มี relative)
-    → Header ถูกดันหาย/จอขาวครึ่งจอ · `clip` ไม่สร้าง scroll container เลย
-  -->
-  <div class="relative flex h-[100dvh] overflow-clip bg-canvas font-sans text-ink-1">
-    <AppSidebar
-      :collapsed="shell.isSidebarCollapsed.value"
+  <div class="relative flex h-[100dvh] flex-col overflow-clip bg-canvas font-sans text-ink-1">
+    <AppHeader
+      v-if="!route.meta.headerHidden && !route.meta.fullscreen"
+      :room-id="shell.authStore.currentRoomId"
+      :room-name="shell.authStore.currentRoomName || ''"
       :user-name="shell.displayName.value"
-      :role-label="shell.authStore.currentRoleLabel"
-      :avatar-char="shell.avatarChar.value"
-      @toggle-collapse="shell.toggleSidebarCollapse"
+      :user-seed="userSeed"
+      :active-dropdown="shell.activeDropdown.value"
+      :unread-count="notifications.unreadCount"
+      :notifications-open="isNotificationCenterOpen"
+      @toggle-dropdown="shell.toggleDropdown"
+      @open-notifications="openNotificationCenter"
+      @open-search="isSearchOpen = true"
+      @open-profile="isProfileOpen = true"
     />
 
-    <div class="flex min-w-0 flex-1 flex-col overflow-clip">
-      <AppHeader
-        v-if="!route.meta.headerHidden && !route.meta.fullscreen"
-        :room-id="shell.authStore.currentRoomId"
-        :room-name="shell.authStore.currentRoomName || ''"
-        :active-dropdown="shell.activeDropdown.value"
-        :unread-count="notifications.unreadCount"
-        :notifications-open="isNotificationCenterOpen"
-        @change-room="shell.handleChangeRoom"
-        @toggle-dropdown="shell.toggleDropdown"
-        @open-notifications="openNotificationCenter"
-      />
+    <!-- พื้นที่เลื่อนหลักจุดเดียว (รองรับ sticky aside + scroll restoration) -->
+    <div
+      data-scroll-container
+      class="relative flex-1 overflow-y-auto overflow-x-clip overscroll-contain focus:outline-none"
+    >
+      <div class="sr-frame sr-layout">
+        <AppSidebar
+          v-if="!route.meta.fullscreen"
+          :room-id="shell.authStore.currentRoomId"
+          :room-name="shell.authStore.currentRoomName || ''"
+          :room-subtitle="roomSubtitle"
+          :can-create="canCreate"
+          @toggle-dropdown="shell.toggleDropdown"
+          @open-create="isCreateOpen = true"
+        />
 
-      <!-- เนื้อหา — scroll เกิดที่นี่ที่เดียว -->
-      <!--
-        🔒 `relative` = containing block ของ absolute ที่หลุดจาก label (sr-only input)
-        ถ้าไม่มี จะไปเกาะ root shell แล้ว focus ทำให้เปลือกนอกเลื่อน
-      -->
-      <main
-        data-scroll-container
-        class="relative flex-1 overflow-y-auto overflow-x-clip overscroll-contain px-4 pt-4 pb-[calc(var(--app-nav-h)+env(safe-area-inset-bottom,0px)+1rem)] focus:outline-none sm:px-6 lg:px-8 lg:pt-6 lg:pb-8"
-      >
-        <div class="mx-auto w-full" :class="widthClass">
-          <!--
-            ⚠️ key ต้องมี roomId ด้วย ไม่ใช่แค่ path — วิวส่วนใหญ่อ่าน currentRoomId
-            ใส่ `const` ตอน setup (ไม่ reactive) ⇒ สลับห้องแล้วไม่ remount จะยิง API ห้องเดิมต่อ
-          -->
+        <main class="min-w-0" :class="contentWidthClass">
+          <RouterLink
+            v-if="backNav"
+            :to="backNav.to"
+            class="sr-link !min-h-9 mb-1 text-sm"
+          >
+            <SrIcon name="prev" :size="16" />
+            <span>{{ backNav.label }}</span>
+          </RouterLink>
+
           <RouterView v-slot="{ Component, route: r }">
             <transition name="fade-slide" mode="out-in">
               <div :key="`${r.path}::${shell.authStore.currentRoomId ?? 'none'}`">
@@ -122,26 +179,88 @@ onBeforeUnmount(() => {
               </div>
             </transition>
           </RouterView>
-        </div>
-      </main>
+        </main>
+      </div>
     </div>
 
     <template v-if="!route.meta.fullscreen">
       <AppBottomNav />
-
-      <!-- ➕ FAB ของหน้ารายการ (ถ้า route ประกาศ `fab` และผู้ใช้มีสิทธิ์) -->
-      <AppFab />
-
-      <!-- 📲 แถบชวนติดตั้ง — ซ่อนเองเมื่อไม่ใช่มือถือ/ติดตั้งแล้ว/เคยปิด -->
       <InstallPrompt />
     </template>
 
-    <!-- 🔔 แผงแจ้งเตือน — Teleport ไป body เอง (z-index ชนะ layout) -->
+    <!-- ค้นหาทั้งห้อง (/) -->
+    <SrGlobalSearchModal :open="isSearchOpen" @close="isSearchOpen = false" />
+
+    <!-- สร้างรายการ (+ สร้างรายการ) -->
+    <SrCreateMenuModal :open="isCreateOpen" @close="isCreateOpen = false" />
+
+    <!-- เมนูบัญชีของฉัน (ตรงกับ profileMenu() ในพรีวิว) -->
+    <AppSheet
+      :open="isProfileOpen"
+      label="บัญชีของฉัน"
+      title="บัญชีของฉัน"
+      size="dialog"
+      @close="isProfileOpen = false"
+    >
+      <div class="space-y-4">
+        <div class="flex items-center gap-3">
+          <SrAvatar :seed="userSeed" :size="44" />
+          <div class="min-w-0 flex-1">
+            <b class="block truncate text-base font-bold text-ink-1">{{ shell.displayName.value }}</b>
+            <small class="block truncate text-xs text-ink-3">
+              {{ shell.authStore.currentRoomName || 'SyncRoom' }} · {{ shell.authStore.currentRoleLabel }}
+            </small>
+          </div>
+        </div>
+
+        <hr class="border-t border-line" />
+
+        <div class="sr-list">
+          <button type="button" class="sr-item" @click="goFromProfile('/account')">
+            <span class="sr-badge"><SrIcon name="me" :size="20" /></span>
+            <span class="min-w-0 flex-1">
+              <b class="block text-sm font-bold text-ink-1">บัญชีส่วนกลางและโปรไฟล์</b>
+              <small class="block text-xs text-ink-3">จัดการข้อมูลส่วนตัวและเชื่อมต่อบัญชี</small>
+            </span>
+            <SrIcon name="chev" :size="18" class="text-ink-3" />
+          </button>
+
+          <button type="button" class="sr-item" @click="goFromProfile('/lobby')">
+            <span class="sr-badge"><SrIcon name="school" :size="20" /></span>
+            <span class="min-w-0 flex-1">
+              <b class="block text-sm font-bold text-ink-1">เปลี่ยนห้องเรียน</b>
+              <small class="block text-xs text-ink-3">{{ shell.authStore.currentRoomName || 'เลือกห้องเรียน' }}</small>
+            </span>
+            <SrIcon name="chev" :size="18" class="text-ink-3" />
+          </button>
+
+          <button type="button" class="sr-item" @click="goFromProfile('/more')">
+            <span class="sr-badge"><SrIcon name="settings" :size="20" /></span>
+            <span class="min-w-0 flex-1">
+              <b class="block text-sm font-bold text-ink-1">ตั้งค่าห้องและการแจ้งเตือน</b>
+              <small class="block text-xs text-ink-3">ปีการศึกษา · Discord · บันทึกกิจกรรม</small>
+            </span>
+            <SrIcon name="chev" :size="18" class="text-ink-3" />
+          </button>
+
+          <button type="button" class="sr-item" @click="handleLogout">
+            <span class="sr-badge"><SrIcon name="lock" :size="20" /></span>
+            <span class="min-w-0 flex-1">
+              <b class="block text-sm font-bold text-danger-600">ออกจากระบบ</b>
+            </span>
+            <SrIcon name="chev" :size="18" class="text-ink-3" />
+          </button>
+        </div>
+      </div>
+    </AppSheet>
+
+    <!-- แผงแจ้งเตือน -->
     <NotificationCenter
       :open="isNotificationCenterOpen"
       @close="isNotificationCenterOpen = false"
     />
 
+    <!-- เมนูสลับห้องเรียน -->
     <AppMenus
       :which="shell.activeDropdown.value"
       :position="shell.dropdownStyle.value"
@@ -155,18 +274,17 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-/* 🪄 เปลี่ยนหน้าเนื้อหาเท่านั้น (header/tab bar อยู่นิ่ง) */
 .fade-slide-enter-active,
 .fade-slide-leave-active {
-  transition: all 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: opacity 0.16s ease, transform 0.16s ease;
 }
 .fade-slide-enter-from {
   opacity: 0;
-  transform: translateY(8px);
+  transform: translateY(6px);
 }
 .fade-slide-leave-to {
   opacity: 0;
-  transform: translateY(-8px);
+  transform: translateY(-4px);
 }
 
 @media (prefers-reduced-motion: reduce) {

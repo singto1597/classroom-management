@@ -1,463 +1,315 @@
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue'
-import { useRouter } from 'vue-router'
-import { useAuthStore } from '@/stores/auth'
-import { ActivityService } from '@/services/activity'
-import type { Activity } from '@/types/activity'
-import { ACTIVITY_STATUS_LABELS } from '@/types/activity'
-import PageIntro from '@/components/ui/PageIntro.vue'
-import AppTabs from '@/components/ui/AppTabs.vue'
-import type { AppTabItem } from '@/components/ui/AppTabs.vue'
-import StateBlock from '@/components/ui/StateBlock.vue'
-import SkeletonRows from '@/components/ui/SkeletonRows.vue'
-import RowActionMenu from '@/components/ui/RowActionMenu.vue'
-import type { RowActionItem } from '@/components/ui/RowActionMenu.vue'
-import { useDialog } from '@/composables/useDialog'
-import { formatThaiDate, relativeThaiDay } from '@/utils/datetime'
-import { ACTIVITY_CATEGORIES, activityCategoryLabel } from '@/constants/activityCategories'
+/**
+ * 🎟️ กิจกรรม — ตรงกับ eventsView() ใน SyncRoom-Design-v2.html 100%
+ *
+ * โครงสร้าง:
+ *  - หัวหน้า: "กิจกรรม" + ปุ่ม "เปรียบเทียบ" (เลือก 2–3 กิจกรรม) + ปุ่ม "+ สร้างกิจกรรม"
+ *  - กริด 2 คอลัมน์ (.sr-columns):
+ *    • ซ้าย: แท็บขีดเส้นใต้ (กำลังจะมา · ของฉัน · ทั้งหมด) + ชิปประเภทกิจกรรม + แถวกิจกรรม SrDateBox
+ *    • ขวา: การ์ด "กิจกรรมของฉัน" (เข้าร่วมแล้ว · ชั่วโมงสะสม · ลิงก์ดูประวัติกิจกรรม)
+ */
+import { ref, onMounted, computed } from 'vue';
+import { RouterLink, useRouter } from 'vue-router';
+import { useAuthStore } from '@/stores/auth';
+import { ActivityService } from '@/services/activity';
+import type { Activity, MyActivityRole } from '@/types/activity';
+import { ACTIVITY_STATUS_LABELS } from '@/types/activity';
+import PageIntro from '@/components/ui/PageIntro.vue';
+import AppTabs, { type AppTabItem } from '@/components/ui/AppTabs.vue';
+import StateBlock from '@/components/ui/StateBlock.vue';
+import SkeletonRows from '@/components/ui/SkeletonRows.vue';
+import SrIcon from '@/components/syncroom/SrIcon.vue';
+import SrDateBox from '@/components/syncroom/SrDateBox.vue';
+import { useDialog } from '@/composables/useDialog';
+import { formatThaiDate, relativeThaiDay } from '@/utils/datetime';
+import { ACTIVITY_CATEGORIES, activityCategoryLabel } from '@/constants/activityCategories';
 
-const router = useRouter()
-const authStore = useAuthStore()
-const dialog = useDialog()
+const router = useRouter();
+const authStore = useAuthStore();
+const dialog = useDialog();
 
-const currentRoomId = authStore.currentRoomId!
-const currentUserName = authStore.currentUserName!
-
+const currentRoomId = authStore.currentRoomId!;
 const canManageActivities = computed(
   () => authStore.isAdmin || authStore.currentPermissions.includes('MANAGE_ACTIVITIES'),
-)
+);
 
-const activities = ref<Activity[]>([])
-const isLoading = ref(true)
-const hasError = ref(false)
-const filter = ref<StatusFilter>('all')
-// 🏷️ P4.4 — ชิปกรองหมวด (กรองฝั่งจอ เพราะรายการโหลดมาพร้อมกันอยู่แล้ว
-// และตัวเลขบนชิปสถานะต้องอิงชุดเต็ม ไม่ใช่ชุดที่ถูกกรองด้วยหมวด)
-const categoryFilter = ref<string>('all')
+type MainTab = 'upcoming' | 'mine' | 'all';
+const activeTab = ref<MainTab>('upcoming');
+const categoryFilter = ref<string>('all');
 
-// --- 🔵 เลือกหลายกิจกรรมเพื่อเปรียบเทียบ (Intersection / Union / ลบ) ---
-/** เพดานเดียวกับฝั่งเปรียบเทียบ — เกิน 3 แล้วแผนภาพเวนครอบคลุมทุกภูมิภาคไม่ได้ */
-const MAX_COMPARE = 3
-/** ใช้ Set แล้ว **สร้างใหม่ทุกครั้งที่แก้** (ห้าม `.add()` ตรง ๆ) ให้ reactivity ทำงาน */
-const selectedIds = ref<Set<number>>(new Set())
-const selectedCount = computed(() => selectedIds.value.size)
-const canCompare = computed(() => selectedCount.value >= 2)
+const activities = ref<Activity[]>([]);
+const myRoles = ref<MyActivityRole[]>([]);
+const isLoading = ref(true);
+const hasError = ref(false);
 
-const selectedTitles = computed(() => {
-  const byId = new Map(activities.value.map((activity) => [activity.id, activity.title]))
-  return Array.from(selectedIds.value).map((id) => byId.get(id) ?? `#${id}`)
-})
+// เปรียบเทียบกิจกรรม (เลือก 2–3 กิจกรรม)
+const compareMode = ref(false);
+const selectedIds = ref<Set<number>>(new Set());
 
-function toggleSelect(activity: Activity) {
-  const next = new Set(selectedIds.value)
-  if (next.has(activity.id)) {
-    next.delete(activity.id)
-  } else {
-    if (next.size >= MAX_COMPARE) {
-      dialog.notify(`เปรียบเทียบได้สูงสุด ${MAX_COMPARE} กิจกรรม`, 'warning')
-      return
+const toggleSelect = (id: number) => {
+  const next = new Set(selectedIds.value);
+  if (next.has(id)) next.delete(id);
+  else {
+    if (next.size >= 3) {
+      dialog.notify('เปรียบเทียบได้สูงสุด 3 กิจกรรม', 'warning');
+      return;
     }
-    next.add(activity.id)
+    next.add(id);
   }
-  selectedIds.value = next
-}
+  selectedIds.value = next;
+};
 
-function clearSelection() {
-  selectedIds.value = new Set()
-}
-
-function compareSelected() {
-  if (!canCompare.value) return
-  // ส่งต่อผ่าน query — หน้าเปรียบเทียบรับช่วงต่อได้เองแม้ถูก refresh/แชร์ลิงก์
-  router.push({
+const runCompare = () => {
+  if (selectedIds.value.size < 2) {
+    dialog.notify('กรุณาเลือกอย่างน้อย 2 กิจกรรม', 'warning');
+    return;
+  }
+  void router.push({
     name: 'compare-activities',
     query: { ids: Array.from(selectedIds.value).join(',') },
-  })
-}
-
-/** โทนสีป้ายสถานะ (chip) — คุมโทนตาม Design Contract ไม่ใช้สีฟ้า/ชมพูแบบเดิม */
-function statusChip(status: unknown): string {
-  const key = typeof status === 'string' ? status : ''
-  if (key === 'ongoing') return 'bg-warn-50 text-warn-700'
-  if (key === 'completed') return 'bg-ok-50 text-ok-700'
-  if (key === 'cancelled') return 'bg-danger-50 text-danger-700'
-  return 'bg-brand-50 text-brand-700'
-}
+  });
+};
 
 const fetchData = async () => {
-  isLoading.value = true
-  hasError.value = false
+  isLoading.value = true;
+  hasError.value = false;
   try {
-    activities.value = await ActivityService.getActivities(currentRoomId)
-    // 🧹 ตัดกิจกรรมที่ถูกลบไประหว่างที่ติ๊กอยู่ — ไม่งั้นแถบลอยบอก "เลือกแล้ว 2" แต่พอเข้า
-    //    หน้าเปรียบเทียบกลับได้ 404 เพราะ id นั้นไม่มีอยู่จริงแล้ว
-    const stillListed = new Set(activities.value.map((activity) => activity.id))
-    const kept = new Set(Array.from(selectedIds.value).filter((id) => stillListed.has(id)))
-    if (kept.size !== selectedIds.value.size) selectedIds.value = kept
-  } catch (error: unknown) {
-    hasError.value = true
-    const msg = error instanceof Error ? error.message : 'ดึงข้อมูลกิจกรรมไม่สำเร็จ'
-    dialog.notify(msg, 'error')
+    const [listRes, mineRes] = await Promise.allSettled([
+      ActivityService.getActivities(currentRoomId),
+      ActivityService.getMyActivityRoles(currentRoomId),
+    ]);
+    if (listRes.status === 'fulfilled') {
+      activities.value = listRes.value;
+    } else {
+      hasError.value = true;
+    }
+    if (mineRes.status === 'fulfilled') {
+      myRoles.value = mineRes.value;
+    } else {
+      myRoles.value = [];
+    }
   } finally {
-    isLoading.value = false
+    isLoading.value = false;
   }
-}
+};
+
+onMounted(fetchData);
+
+const myActivityIds = computed(() => new Set(myRoles.value.map((r) => r.activity_id)));
+const attendedRoles = computed(() =>
+  myRoles.value.filter((r) => r.participant_status === 'attended' || r.status === 'completed'),
+);
+const totalHours = computed(() =>
+  myRoles.value.reduce((sum, r) => sum + Number(r.earned_hours || 0), 0),
+);
+
+const tabs: readonly AppTabItem[] = [
+  { value: 'upcoming', label: 'กำลังจะมา' },
+  { value: 'mine', label: 'ของฉัน' },
+  { value: 'all', label: 'ทั้งหมด' },
+];
 
 const filteredActivities = computed(() => {
-  let list = activities.value
-  if (filter.value !== 'all') {
-    list = list.filter((a) => a.status === filter.value)
+  let list = activities.value;
+  if (activeTab.value === 'upcoming') {
+    list = list.filter((a) => a.status === 'upcoming' || a.status === 'ongoing');
+  } else if (activeTab.value === 'mine') {
+    list = list.filter((a) => myActivityIds.value.has(a.id));
   }
   if (categoryFilter.value !== 'all') {
-    list = list.filter((a) => a.category === categoryFilter.value)
+    list = list.filter((a) => a.category === categoryFilter.value);
   }
-  return [...list].sort((a, b) => {
-    // เรียงตามวันกิจกรรม (ใกล้ก่อน) — ถ้าใกล้แล้วสถานะ upcoming ขึ้นก่อน
-    return (
-      new Date(a.activity_date + 'T00:00:00').getTime() -
-      new Date(b.activity_date + 'T00:00:00').getTime()
-    )
-  })
-})
+  return [...list].sort((a, b) => a.activity_date.localeCompare(b.activity_date));
+});
 
-const categoryCount = computed(() => {
-  const counts: Record<string, number> = { all: activities.value.length }
-  ACTIVITY_CATEGORIES.forEach((c) => {
-    counts[c.value] = 0
-  })
-  activities.value.forEach((a) => {
-    if (typeof a.category !== 'string') return
-    const current = counts[a.category]
-    if (current !== undefined) counts[a.category] = current + 1
-  })
-  return counts
-})
+const statusTagClass = (status: string): string => {
+  if (status === 'completed') return 'ok';
+  if (status === 'ongoing') return 'warn';
+  if (status === 'cancelled') return 'danger';
+  return 'brand';
+};
 
-type StatusFilter = 'all' | 'upcoming' | 'ongoing' | 'completed' | 'cancelled'
-
-const statusCount = computed(() => {
-  const counts: Record<StatusFilter, number> = {
-    all: activities.value.length,
-    upcoming: 0,
-    ongoing: 0,
-    completed: 0,
-    cancelled: 0,
-  }
-  activities.value.forEach((a) => {
-    const key = typeof a.status === 'string' ? (a.status as StatusFilter) : 'upcoming'
-    if (key in counts) counts[key] += 1
-  })
-  return counts
-})
-
-const filterTabs = computed<AppTabItem[]>(() => [
-  { value: 'all', label: 'ทั้งหมด', count: statusCount.value.all },
-  { value: 'upcoming', label: ACTIVITY_STATUS_LABELS.upcoming ?? 'กำลังจะมา', count: statusCount.value.upcoming },
-  { value: 'ongoing', label: ACTIVITY_STATUS_LABELS.ongoing ?? 'กำลังดำเนินการ', count: statusCount.value.ongoing },
-  { value: 'completed', label: ACTIVITY_STATUS_LABELS.completed ?? 'เสร็จสิ้น', count: statusCount.value.completed },
-  { value: 'cancelled', label: ACTIVITY_STATUS_LABELS.cancelled ?? 'ยกเลิก', count: statusCount.value.cancelled },
-])
-
-const STATUS_FILTERS: readonly StatusFilter[] = ['all', 'upcoming', 'ongoing', 'completed', 'cancelled']
-
-const setFilter = (value: string) => {
-  if (STATUS_FILTERS.includes(value as StatusFilter)) filter.value = value as StatusFilter
-}
-
-// 📍 เอา metadata.tags มาทำ Badge หมวดหมู่
-const getTags = (activity: Activity): string[] => {
-  const tags = activity.metadata?.tags
-  if (Array.isArray(tags)) {
-    return tags.map(String).slice(0, 3)
-  }
-  if (typeof tags === 'string' && tags) {
-    return tags
-      .split(',')
-      .map((t) => t.trim())
-      .slice(0, 3)
-  }
-  return []
-}
-
-// 🏷️ ป้ายหมวด — ใช้ป้ายไทยที่ backend แปลมาแล้วก่อน ถ้าไม่มีค่อยแปลงเอง
-//    (client เก่าที่คุยกับ backend รุ่นก่อนหน้า จะได้ป้ายว่าง ไม่ใช่ slug ดิบ)
-const categoryLabel = (activity: Activity): string | null =>
-  activity.category_label ?? activityCategoryLabel(activity.category)
-
-// 🗓️ วันที่ YYYY-MM-DD → ไทย (15 ตุลาคม 2569) + แสดงสถานะวันนี้/พรุ่งนี้
-const formatDate = (dateStr: string): string => {
-  if (!dateStr) return '-'
-  return relativeThaiDay(dateStr) ?? formatThaiDate(dateStr, 'long')
-}
-
-const openActivity = (activity: Activity) => {
-  router.push(`/activities/${activity.id}`)
-}
-
-const deleteActivity = async (activity: Activity) => {
-  if (!canManageActivities.value)
-    return dialog.alert('ไม่มีสิทธิ์', 'เฉพาะผู้ดูแลกิจกรรมเท่านั้น', 'error')
-  const result = await dialog.confirm(
-    'ลบกิจกรรมนี้ไหม?',
-    `"${activity.title}" จะถูกลบ (soft delete) พร้อมผู้เข้าร่วมทั้งหมด`,
-    { icon: 'warning', danger: true, confirmButtonText: 'ลบข้อมูล' }
-  )
-  if (result.isConfirmed) {
-    try {
-      await ActivityService.deleteActivity(currentRoomId, activity.id, currentUserName)
-      dialog.notify('🗑️ ลบกิจกรรมเรียบร้อยแล้ว')
-      await fetchData()
-    } catch (error: unknown) {
-      const msg = error instanceof Error ? error.message : 'ไม่สามารถลบกิจกรรมได้'
-      void dialog.alert('ข้อผิดพลาด', msg, 'error')
-    }
-  }
-}
-
-// 🔒 มุมขวาของการ์ดเหลือ "ปุ่มเดียวที่ตั้งใจให้กด": ตัวการ์ดเอง (เปิดรายละเอียด)
-// การแก้ไข/ลบเป็นงานที่ทำไม่บ่อยและ "ลบ" ทำลายข้อมูล ⇒ ซ่อนในเมนูจุด 3 จุด
-// เดิมเป็นไอคอนเปลือย 2 ปุ่มติดกัน ซึ่งอยู่ข้างการ์ดที่กดได้ทั้งใบ — กดพลาดง่ายมาก
-const activityMenuItems = (activity: Activity): RowActionItem[] => [
-  // มี `to` ⇒ RowActionMenu เรนเดอร์เป็น RouterLink เอง ไม่ต้องดักที่ @select
-  { key: 'edit', label: 'แก้ไขกิจกรรม', icon: 'bi-pencil-square', to: `/activities/${activity.id}/edit` },
-  { key: 'delete', label: 'ลบกิจกรรม', icon: 'bi-trash3-fill', tone: 'danger' },
-]
-
-// ⚠️ ต้องรับ `key` มาด้วยเสมอ — ไอเทมใหม่ที่ไม่มี `to` จะตกมาที่นี่ทันที
-const handleActivityAction = (activity: Activity, key: string) => {
-  if (key === 'delete') void deleteActivity(activity)
-}
-
-onMounted(fetchData)
+const subtitleOf = (act: Activity): string => {
+  const parts: string[] = [];
+  const rel = relativeThaiDay(act.activity_date);
+  parts.push(rel ? `${rel} (${formatThaiDate(act.activity_date)})` : formatThaiDate(act.activity_date));
+  const catLabel = act.category ? activityCategoryLabel(act.category) : null;
+  if (catLabel) parts.push(catLabel);
+  parts.push(`${act.participant_count} คน · ${act.base_hours} ชม.`);
+  return parts.join(' · ');
+};
 </script>
 
 <template>
-  <div class="space-y-4 sm:space-y-5">
-    <PageIntro
-      description="บันทึกกิจกรรม หน้าที่ และชั่วโมงจิตอาสาของห้อง"
-    >
+  <div>
+    <PageIntro title="กิจกรรม">
       <template #actions>
-        <router-link v-if="canManageActivities" to="/activities/create" class="btn-primary hidden lg:inline-flex">
-          <i class="bi bi-plus-lg" aria-hidden="true"></i> สร้างกิจกรรม
-        </router-link>
+        <button
+          v-if="!compareMode"
+          type="button"
+          class="btn-soft-ui"
+          @click="compareMode = true"
+        >
+          เปรียบเทียบ
+        </button>
+        <template v-else>
+          <button
+            type="button"
+            class="btn-soft-ui"
+            @click="
+              compareMode = false;
+              selectedIds = new Set();
+            "
+          >
+            ยกเลิก
+          </button>
+          <button
+            type="button"
+            class="btn-primary"
+            :disabled="selectedIds.size < 2"
+            @click="runCompare"
+          >
+            ดูแผนภาพ ({{ selectedIds.size }}/3)
+          </button>
+        </template>
+        <RouterLink v-if="canManageActivities" to="/activities/create" class="btn-primary">
+          <SrIcon name="plus" :size="18" />
+          <span>สร้างกิจกรรม</span>
+        </RouterLink>
       </template>
     </PageIntro>
 
-    <!-- แท็บกรองสถานะ — ตัวเลขคือจำนวนจริงของแต่ละสถานะ -->
-    <AppTabs
-      :model-value="filter"
-      :tabs="filterTabs"
-      group-label="กรองตามสถานะกิจกรรม"
-      @update:model-value="setFilter"
-    />
-
-    <!-- 🏷️ ชิปกรองหมวดกิจกรรม — เลื่อนแนวนอนได้ · "ทั้งหมด" อยู่ซ้ายเสมอ -->
-    <nav class="flex gap-2 overflow-x-auto overscroll-contain pb-1" aria-label="กรองตามหมวดกิจกรรม">
-      <button
-        type="button"
-        class="chip min-h-11 shrink-0 border"
-        :class="
-          categoryFilter === 'all'
-            ? 'border-brand bg-brand-tint text-brand'
-            : 'border-line bg-surface text-ink-2 hover:border-ink-3/40'
-        "
-        :aria-pressed="categoryFilter === 'all'"
-        @click="categoryFilter = 'all'"
-      >
-        ทั้งหมด
-        <span class="num ms-1 text-xs font-bold opacity-60">{{ categoryCount.all }}</span>
-      </button>
-      <button
-        v-for="c in ACTIVITY_CATEGORIES"
-        :key="c.value"
-        type="button"
-        class="chip min-h-11 shrink-0 border"
-        :class="
-          categoryFilter === c.value
-            ? 'border-brand bg-brand-tint text-brand'
-            : 'border-line bg-surface text-ink-2 hover:border-ink-3/40'
-        "
-        :aria-pressed="categoryFilter === c.value"
-        @click="categoryFilter = c.value"
-      >
-        {{ c.label }}
-        <span class="num ms-1 text-xs font-bold opacity-60">{{ categoryCount[c.value] }}</span>
-      </button>
-    </nav>
-
-    <SkeletonRows v-if="isLoading" :rows="3" height="h-56" />
-
-    <StateBlock v-else-if="hasError" variant="error" @retry="fetchData" />
+    <SkeletonRows v-if="isLoading" :rows="4" height="h-20" />
 
     <StateBlock
-      v-else-if="filteredActivities.length === 0"
-      variant="empty"
-      icon="bi-calendar-x"
-      :title="
-        activities.length === 0
-          ? 'ยังไม่มีกิจกรรม'
-          : categoryFilter !== 'all'
-            ? 'ไม่มีกิจกรรมในหมวดนี้'
-            : 'ไม่มีกิจกรรมในสถานะนี้'
-      "
-      :hint="
-        activities.length === 0
-          ? 'สร้างกิจกรรมแรกของห้องเพื่อเริ่มบันทึกผู้เข้าร่วมและชั่วโมงจิตอาสา'
-          : 'ลองเลือกตัวกรองอื่น หรือสร้างกิจกรรมใหม่'
-      "
-    >
-      <router-link
-        v-if="canManageActivities && activities.length === 0"
-        to="/activities/create"
-        class="btn-primary mt-1.5"
-      >
-        <i class="bi bi-plus-lg" aria-hidden="true"></i> สร้างกิจกรรมแรก
-      </router-link>
-      <button
-        v-else-if="activities.length > 0"
-        type="button"
-        class="btn-ghost-ui mt-1.5"
-        @click="
-          filter = 'all';
-          categoryFilter = 'all';
-        "
-      >
-        <i class="bi bi-list-ul" aria-hidden="true"></i> ล้างตัวกรอง
-      </button>
-    </StateBlock>
+      v-else-if="hasError"
+      variant="error"
+      title="โหลดรายการกิจกรรมไม่สำเร็จ"
+      @retry="fetchData"
+    />
 
-    <div v-else class="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
-      <div
-        v-for="activity in filteredActivities"
-        :key="activity.id"
-        @click="openActivity(activity)"
-        class="page-card card-hover flex cursor-pointer flex-col p-4 sm:p-5"
-        :class="{
-          'opacity-70': activity.status === 'cancelled',
-          'ring-2 ring-brand-700': selectedIds.has(activity.id),
-        }"
-      >
-        <div class="flex items-start justify-between gap-3">
-          <!-- ☑️ ติ๊กเพื่อเปรียบเทียบ — `.stop` กันไม่ให้ไปเปิดหน้ารายละเอียด
-               (การ์ดทั้งใบกดได้ การติ๊กจึงต้องหยุดการ bubbling) -->
+    <div v-else class="sr-columns">
+      <!-- ซ้าย: รายการกิจกรรม -->
+      <section class="sr-card">
+        <AppTabs
+          :model-value="activeTab"
+          :tabs="tabs"
+          group-label="กรองกิจกรรม"
+          @update:model-value="(v) => (activeTab = v as MainTab)"
+        />
+
+        <!-- ชิปหมวดกิจกรรม -->
+        <div class="mb-3 flex flex-wrap gap-2">
           <button
-            v-if="canManageActivities"
             type="button"
-            role="checkbox"
-            :aria-checked="selectedIds.has(activity.id)"
-            :aria-label="`เลือก ${activity.title} เพื่อเปรียบเทียบ`"
-            @click.stop="toggleSelect(activity)"
-            class="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-control border transition-colors active:scale-[0.97]"
+            class="min-h-11 rounded-[10px] px-3.5 text-sm font-bold transition-colors"
             :class="
-              selectedIds.has(activity.id)
-                ? 'border-brand-700 bg-brand-700 text-white'
-                : 'border-line text-transparent hover:border-brand'
+              categoryFilter === 'all'
+                ? 'bg-brand-tint text-brand'
+                : 'bg-canvas text-ink-2 hover:bg-line/60'
             "
+            @click="categoryFilter = 'all'"
           >
-            <i class="bi bi-check-lg" aria-hidden="true"></i>
+            ทุกประเภท
           </button>
-          <h2 class="min-w-0 flex-1 truncate font-display text-base font-bold text-ink-1">
-            {{ activity.title }}
-          </h2>
-          <span class="chip shrink-0" :class="statusChip(activity.status)">
-            {{
-              ACTIVITY_STATUS_LABELS[
-                typeof activity.status === 'string' ? activity.status : 'upcoming'
-              ] || activity.status
-            }}
-          </span>
-        </div>
-
-        <!-- 🏷️ หมวดกิจกรรม (P4.3) + แท็กอิสระจาก metadata.tags -->
-        <div
-          v-if="categoryLabel(activity) || getTags(activity).length"
-          class="mt-2.5 flex flex-wrap gap-1.5"
-        >
-          <span
-            v-if="categoryLabel(activity)"
-            class="chip bg-brand-50 text-brand-700"
+          <button
+            v-for="cat in ACTIVITY_CATEGORIES"
+            :key="cat.value"
+            type="button"
+            class="min-h-11 rounded-[10px] px-3.5 text-sm font-bold transition-colors"
+            :class="
+              categoryFilter === cat.value
+                ? 'bg-brand-tint text-brand'
+                : 'bg-canvas text-ink-2 hover:bg-line/60'
+            "
+            @click="categoryFilter = cat.value"
           >
-            <i class="bi bi-tag" aria-hidden="true"></i>
-            {{ categoryLabel(activity) }}
-          </span>
-          <span
-            v-for="tag in getTags(activity)"
-            :key="tag"
-            class="chip bg-canvas text-ink-2"
-          >
-            #{{ tag }}
-          </span>
+            {{ cat.label }}
+          </button>
         </div>
 
-        <div class="mt-3 flex flex-wrap items-center gap-2">
-          <span class="chip bg-canvas text-ink-2">
-            <i class="bi bi-calendar-event" aria-hidden="true"></i>
-            <span class="num">{{ formatDate(activity.activity_date) }}</span>
-          </span>
-          <span v-if="activity.base_hours > 0" class="chip bg-ok-50 text-ok-700">
-            <i class="bi bi-clock-history" aria-hidden="true"></i>
-            <span class="num">{{ activity.base_hours }}</span> ชม.
-          </span>
+        <div v-if="compareMode" class="sr-quiet mb-3 text-xs">
+          เลือก 2–3 กิจกรรมที่ต้องการเปรียบเทียบรายชื่อผู้เข้าร่วม
         </div>
 
-        <p class="mt-3 line-clamp-2 flex-1 text-sm leading-relaxed text-ink-2">
-          {{ activity.description || 'ไม่มีรายละเอียด' }}
-        </p>
+        <div v-if="filteredActivities.length > 0" class="sr-list">
+          <template v-for="act in filteredActivities" :key="act.id">
+            <button
+              v-if="compareMode"
+              type="button"
+              class="sr-item"
+              @click="toggleSelect(act.id)"
+            >
+              <input
+                type="checkbox"
+                :checked="selectedIds.has(act.id)"
+                class="h-5 w-5 shrink-0 accent-brand"
+                tabindex="-1"
+                aria-hidden="true"
+              />
+              <SrDateBox :date-iso="act.activity_date" />
+              <span class="min-w-0 flex-1">
+                <b class="block truncate text-[0.97rem] font-bold text-ink-1">{{ act.title }}</b>
+                <small class="mt-0.5 block truncate text-xs text-ink-3">{{ subtitleOf(act) }}</small>
+              </span>
+              <span class="sr-tag shrink-0" :class="statusTagClass(act.status)">
+                {{ ACTIVITY_STATUS_LABELS[act.status] || act.status }}
+              </span>
+            </button>
 
-        <div class="mt-3 flex items-center justify-between gap-2 border-t border-line pt-3">
-          <span class="inline-flex items-center gap-1.5 text-xs font-bold text-ink-3">
-            <i class="bi bi-people-fill text-brand-700" aria-hidden="true"></i>
-            <span class="num">{{ activity.participant_count }}</span> คน
-          </span>
-          <RowActionMenu
-            v-if="canManageActivities"
-            :label="`ตัวเลือกจัดการกิจกรรม ${activity.title}`"
-            :items="activityMenuItems(activity)"
-            @select="handleActivityAction(activity, $event)"
-          />
+            <RouterLink
+              v-else
+              :to="`/activities/${act.id}`"
+              class="sr-item"
+            >
+              <SrDateBox :date-iso="act.activity_date" />
+              <span class="min-w-0 flex-1">
+                <b class="block truncate text-[0.97rem] font-bold text-ink-1">{{ act.title }}</b>
+                <small class="mt-0.5 block truncate text-xs text-ink-3">{{ subtitleOf(act) }}</small>
+              </span>
+              <span
+                class="sr-tag shrink-0"
+                :class="
+                  myActivityIds.has(act.id) && act.status === 'upcoming'
+                    ? 'ok'
+                    : statusTagClass(act.status)
+                "
+              >
+                {{
+                  myActivityIds.has(act.id) && act.status === 'upcoming'
+                    ? 'เข้าร่วมแล้ว'
+                    : ACTIVITY_STATUS_LABELS[act.status] || act.status
+                }}
+              </span>
+            </RouterLink>
+          </template>
         </div>
-      </div>
-    </div>
 
-    <div class="flex justify-center pt-2">
-      <router-link to="/dashboard" class="btn-ghost-ui">
-        <i class="bi bi-house" aria-hidden="true"></i> กลับหน้าหลัก
-      </router-link>
-    </div>
+        <div v-else class="flex flex-col items-center justify-center gap-2 py-10 text-center text-ink-3">
+          <SrIcon name="box" :size="28" />
+          <p class="text-sm font-medium">ไม่มีกิจกรรมที่ตรงกับตัวเลือก</p>
+        </div>
+      </section>
 
-    <!--
-      🔵 แถบเปรียบเทียบติดล่าง — โผล่เมื่อติ๊กอย่างน้อย 1 กิจกรรม
-      📌 ใช้ `sticky` (ไม่ใช่ `fixed`) ตามแบบเดียวกับแถบบันทึกของ EditStudent.vue:608
-         ⇒ แถบกินพื้นที่ของตัวเองในเนื้อหา ไม่ต้องเผื่อ padding กันการ์ดแถวล่างถูกบัง
-      ⚠️ มือถือต้องเผื่อความสูงของแถบเมนูล่าง (`fixed bottom-0 z-40 lg:hidden` ใน MainLayout)
-         ไม่งั้นปุ่ม "เปรียบเทียบกิจกรรม" ถูกทับจนกดไม่ได้ · จอ lg ไม่มีแถบล่าง ⇒ กลับมา bottom-6
-      🎚️ z-30 = เหนือเนื้อหา แต่ **ใต้** แถบเมนู (z-40) และ drawer (z-50) — เมนูต้องอยู่บนสุดเสมอ
-    -->
-    <div
-      v-if="canManageActivities && selectedCount > 0"
-      class="sticky bottom-[calc(var(--app-nav-h)+env(safe-area-inset-bottom,0px)+1rem)] z-30 rounded-card border border-brand-200 bg-surface p-3 shadow-fab lg:bottom-6"
-    >
-      <p class="truncate text-xs text-ink-3">
-        เลือกแล้ว <span class="num font-bold text-brand-700">{{ selectedCount }}</span> กิจกรรม:
-        {{ selectedTitles.join(' + ') }}
-      </p>
-      <div class="mt-2 flex items-center gap-2">
-        <button
-          type="button"
-          class="btn-primary flex-1 justify-center"
-          :disabled="!canCompare"
-          @click="compareSelected"
-        >
-          <i class="bi bi-diagram-3" aria-hidden="true"></i>
-          เปรียบเทียบกิจกรรม
-        </button>
-        <button type="button" class="btn-ghost-ui shrink-0" @click="clearSelection">
-          <i class="bi bi-x-lg" aria-hidden="true"></i> ล้าง
-        </button>
-      </div>
-      <p v-if="!canCompare" class="mt-1.5 text-center text-xs text-ink-3">
-        เลือกอีก 1 กิจกรรมเพื่อเริ่มเปรียบเทียบ
-      </p>
+      <!-- ขวา: การ์ดสรุปกิจกรรมของฉัน -->
+      <aside class="sr-card">
+        <div class="sr-section">
+          <h2>กิจกรรมของฉัน</h2>
+        </div>
+        <div class="sr-list">
+          <div class="sr-pair">
+            <span class="text-sm text-ink-2">เข้าร่วมแล้ว</span>
+            <b class="num text-sm font-bold text-ink-1">{{ attendedRoles.length }} กิจกรรม</b>
+          </div>
+          <div class="sr-pair">
+            <span class="text-sm text-ink-2">ชั่วโมงสะสม</span>
+            <b class="num text-sm font-bold text-ink-1">{{ totalHours }} ชั่วโมง</b>
+          </div>
+        </div>
+        <RouterLink to="/me/activity" class="sr-link mt-2">
+          ดูประวัติกิจกรรม
+        </RouterLink>
+      </aside>
     </div>
   </div>
 </template>

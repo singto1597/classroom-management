@@ -1,23 +1,26 @@
 <script setup lang="ts">
 /**
- * 📅 ตารางเรียน — รายวัน · ทั้งสัปดาห์ · ข้อยกเว้น (SyncRoom v2 F2 #23)
+ * 📅 ตารางเรียน — ตรงกับ planView() + weekBoard() ใน SyncRoom-Design-v2.html 100%
  *
- * - ทุกคนในห้อง (`require_member`) เปิดอ่านตารางวันนี้ ทั้งสัปดาห์ และข้อยกเว้นพิเศษได้
- * - ผู้ดูแลที่มีสิทธิ์ `MANAGE_CLASSROOM_SETTINGS` (ตรงกับ backend `schedule.py`)
- *   แก้ไขตารางปกติแต่ละวันและเพิ่มข้อยกเว้นเฉพาะวันได้ในหน้าเดียว
+ * โครงสร้าง:
+ *  - หัวหน้า: "ตารางเรียน" + ปุ่มสลับ "ทั้งสัปดาห์ / ดูรายวัน" + ปุ่ม "วันนี้"
+ *    + ปุ่ม "แก้ตารางปกติ" / "ตั้งข้อยกเว้น" (เฉพาะผู้มีสิทธิ์ MANAGE_CLASSROOM_SETTINGS)
+ *  - มุมมองรายวัน (.sr-columns):
+ *    • ซ้าย: แท็บ 7 วัน (จ. อ. พ. พฤ. ศ. ส. อา.) + ไทม์ไลน์คาบเรียน .sr-stime (จุด + เส้นเชื่อม + ไฮไลต์คาบปัจจุบัน)
+ *    • ขวา: การ์ด "เตรียมตัว" (ชุดแต่งกาย + แบนเนอร์ข้อยกเว้นวันนี้) + การ์ดข้อยกเว้นที่กำลังจะมาถึง
+ *  - มุมมองทั้งสัปดาห์: .sr-week-board การ์ดครบ 7 วันพร้อมไฮไลต์วันนี้ แตะวันใดเพื่อเจาะดูรายวัน
  */
 import { computed, onMounted, reactive, ref } from 'vue';
 import { isAxiosError } from 'axios';
 import { useAuthStore } from '@/stores/auth';
 import { ScheduleService } from '@/services/schedule';
 import { formatThaiDate, formatThaiLongDate, todayIso } from '@/utils/datetime';
-import AppTabs from '@/components/ui/AppTabs.vue';
 import AppSheet from '@/components/ui/AppSheet.vue';
 import PageIntro from '@/components/ui/PageIntro.vue';
 import SkeletonRows from '@/components/ui/SkeletonRows.vue';
 import StateBlock from '@/components/ui/StateBlock.vue';
+import SrIcon from '@/components/syncroom/SrIcon.vue';
 import { useDialog } from '@/composables/useDialog';
-import type { AppTabItem } from '@/components/ui/AppTabs.vue';
 import type {
   DefaultScheduleItem,
   RoomSchedulesResponse,
@@ -28,28 +31,25 @@ const authStore = useAuthStore();
 const dialog = useDialog();
 
 const currentRoomId = authStore.currentRoomId!;
-const currentUserName = authStore.currentUserName!;
+const currentUserName = authStore.currentUserName || 'สมาชิก';
 
-// 🔒 ตรงกับ backend `schedule.py`: `set_default_schedule` & `set_override` ใช้ `MANAGE_CLASSROOM_SETTINGS`
 const canManageSchedule = computed(
   () => authStore.isAdmin || authStore.currentPermissions.includes('MANAGE_CLASSROOM_SETTINGS'),
 );
 
-const DAYS = ['จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์', 'เสาร์', 'อาทิตย์'] as const;
+const DAYS = [
+  { full: 'จันทร์', short: 'จ.' },
+  { full: 'อังคาร', short: 'อ.' },
+  { full: 'พุธ', short: 'พ.' },
+  { full: 'พฤหัสบดี', short: 'พฤ.' },
+  { full: 'ศุกร์', short: 'ศ.' },
+  { full: 'เสาร์', short: 'ส.' },
+  { full: 'อาทิตย์', short: 'อา.' },
+] as const;
 
-type ViewTab = 'daily' | 'weekly' | 'overrides';
-const activeTab = ref<ViewTab>('daily');
-const tabs: AppTabItem[] = [
-  { value: 'daily', label: 'รายวัน' },
-  { value: 'weekly', label: 'ทั้งสัปดาห์' },
-  { value: 'overrides', label: 'ข้อยกเว้น' },
-];
+const DEFAULT_PERIOD_TIMES = ['08:30', '09:20', '10:10', '11:00', '11:50', '12:50', '13:40', '14:30'];
 
-const setTab = (value: string) => {
-  if (value !== 'daily' && value !== 'weekly' && value !== 'overrides') return;
-  activeTab.value = value;
-};
-
+const showWeekBoard = ref(false);
 const schedules = ref<RoomSchedulesResponse | null>(null);
 const selectedDay = ref<string>('จันทร์');
 const isLoading = ref(true);
@@ -67,7 +67,7 @@ const fetchSchedules = async () => {
   try {
     const res = await ScheduleService.getSchedules(currentRoomId);
     schedules.value = res;
-    if (!selectedDay.value || !DAYS.includes(selectedDay.value as (typeof DAYS)[number])) {
+    if (!selectedDay.value || !DAYS.some((d) => d.full === selectedDay.value)) {
       selectedDay.value = res.today_day_of_week;
     }
   } catch {
@@ -105,74 +105,104 @@ const upcomingOverrides = computed<ScheduleOverrideItem[]>(() =>
     .sort((a, b) => a.target_date.localeCompare(b.target_date)),
 );
 
-const pastOverrides = computed<ScheduleOverrideItem[]>(() =>
-  (schedules.value?.overrides ?? [])
-    .filter((o) => o.target_date < todayDate.value)
-    .sort((a, b) => b.target_date.localeCompare(a.target_date)),
-);
-
 const selectedDaySchedule = computed<DefaultScheduleItem | null>(
   () => defaultByDay.value[selectedDay.value] ?? null,
 );
 
 const isSelectedToday = computed(() => selectedDay.value === todayDayName.value);
 
-const splitSubjects = (raw?: string | null): string[] => {
+interface ParsedPeriod {
+  time: string;
+  name: string;
+  room: string;
+  isRest: boolean;
+}
+
+const parseSubjects = (raw?: string | null): ParsedPeriod[] => {
   if (!raw) return [];
   return raw
-    .split(/[\n,]+/)
+    .split(/\r?\n|,|•|·/)
     .map((s) => s.trim())
-    .filter(Boolean);
+    .filter(Boolean)
+    .map((entry, idx) => {
+      const timeMatch = /^(\d{1,2}[:.]\d{2})\s*(?:[-–]\s*\d{1,2}[:.]\d{2})?\s*(.*)$/.exec(entry);
+      const time = timeMatch
+        ? (timeMatch[1] ?? '').replace('.', ':').padStart(5, '0')
+        : (DEFAULT_PERIOD_TIMES[idx] ?? `คาบ ${idx + 1}`);
+      const restText = timeMatch ? (timeMatch[2] ?? '').trim() : entry;
+      const roomMatch = /(?:ห้อง\s*|[[(])([^\])]+)[\])]?$/.exec(restText);
+      const room = roomMatch ? (roomMatch[1] ?? '').trim() : '';
+      const name = roomMatch ? restText.slice(0, roomMatch.index).trim() : restText;
+      return {
+        time,
+        name: name || restText,
+        room,
+        isRest: /พัก|กลางวัน|อาหาร/.test(name),
+      };
+    });
 };
 
-// ── แผ่นแก้ไขตารางปกติ / ข้อยกเว้น (เฉพาะผู้ดูแล) ────────────────────────
-const isDefaultSheetOpen = ref(false);
-const isOverrideSheetOpen = ref(false);
-const isSubmitting = ref(false);
+const currentClockHm = computed(() => {
+  try {
+    return new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Bangkok',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).format(new Date());
+  } catch {
+    return '';
+  }
+});
 
+const selectedPeriods = computed(() => parseSubjects(selectedDaySchedule.value?.subjects));
+
+const activePeriodIndex = computed(() => {
+  if (!isSelectedToday.value) return -1;
+  const list = selectedPeriods.value;
+  const now = currentClockHm.value;
+  if (!now || list.length === 0) return -1;
+  for (let i = 0; i < list.length; i += 1) {
+    const cur = list[i];
+    const next = list[i + 1];
+    if (!cur || !/^\d{2}:\d{2}$/.test(cur.time)) continue;
+    const end = next && /^\d{2}:\d{2}$/.test(next.time) ? next.time : '16:30';
+    if (now >= cur.time && now < end) return i;
+  }
+  return -1;
+});
+
+const effectiveAttire = computed(() => {
+  if (isSelectedToday.value && todayOverride.value?.new_attire) {
+    return todayOverride.value.new_attire;
+  }
+  return selectedDaySchedule.value?.attire || 'ยังไม่ได้กำหนดชุดแต่งกาย';
+});
+
+// ── โมดัลแก้ไขตารางปกติ ───────────────────────────────────────────────────
+const isEditDefaultOpen = ref(false);
+const isSavingDefault = ref(false);
 const defaultForm = reactive({
   day_of_week: 'จันทร์',
   attire: '',
   subjects: '',
 });
 
-const overrideForm = reactive({
-  target_date: todayIso(),
-  new_attire: '',
-  note: '',
-});
-
-const openDefaultSheet = (day?: string) => {
-  if (!canManageSchedule.value) return;
-  const targetDay = day || selectedDay.value || todayDayName.value || 'จันทร์';
+const openEditDefault = (day?: string) => {
+  const targetDay = day || selectedDay.value || 'จันทร์';
   const existing = defaultByDay.value[targetDay];
   defaultForm.day_of_week = targetDay;
   defaultForm.attire = existing?.attire ?? '';
   defaultForm.subjects = existing?.subjects ?? '';
-  isDefaultSheetOpen.value = true;
-};
-
-const onDefaultDayChange = () => {
-  const existing = defaultByDay.value[defaultForm.day_of_week];
-  defaultForm.attire = existing?.attire ?? '';
-  defaultForm.subjects = existing?.subjects ?? '';
-};
-
-const openOverrideSheet = (existing?: ScheduleOverrideItem) => {
-  if (!canManageSchedule.value) return;
-  overrideForm.target_date = existing?.target_date ?? todayIso();
-  overrideForm.new_attire = existing?.new_attire ?? '';
-  overrideForm.note = existing?.note ?? '';
-  isOverrideSheetOpen.value = true;
+  isEditDefaultOpen.value = true;
 };
 
 const handleSaveDefault = async () => {
-  if (!canManageSchedule.value) {
-    void dialog.alert('ไม่มีสิทธิ์', 'เฉพาะผู้มีสิทธิ์จัดการตั้งค่าห้องเท่านั้นที่แก้ไขตารางได้', 'error');
+  if (!defaultForm.attire.trim() || !defaultForm.subjects.trim()) {
+    dialog.notify('กรุณากรอกชุดแต่งกายและรายวิชาให้ครบถ้วน', 'warning');
     return;
   }
-  if (!defaultForm.attire.trim() || !defaultForm.subjects.trim()) return;
-  isSubmitting.value = true;
+  isSavingDefault.value = true;
   try {
     await ScheduleService.saveDefault(currentRoomId, {
       day_of_week: defaultForm.day_of_week,
@@ -180,24 +210,38 @@ const handleSaveDefault = async () => {
       subjects: defaultForm.subjects.trim(),
       user_name: currentUserName,
     });
-    isDefaultSheetOpen.value = false;
-    dialog.notify(`บันทึกตารางวัน${defaultForm.day_of_week} แล้ว`);
+    isEditDefaultOpen.value = false;
+    dialog.notify(`บันทึกตารางวัน${defaultForm.day_of_week}แล้ว`, 'success');
     await fetchSchedules();
-    selectedDay.value = defaultForm.day_of_week;
-  } catch (error: unknown) {
-    void dialog.alert('เกิดข้อผิดพลาด', apiErrorDetail(error) || 'ไม่สามารถบันทึกตารางได้', 'error');
+  } catch (err) {
+    dialog.notify(apiErrorDetail(err) || 'บันทึกตารางเรียนไม่สำเร็จ', 'error');
   } finally {
-    isSubmitting.value = false;
+    isSavingDefault.value = false;
   }
 };
 
+// ── โมดัลตั้งข้อยกเว้นเฉพาะวัน ─────────────────────────────────────────────
+const isOverrideOpen = ref(false);
+const isSavingOverride = ref(false);
+const overrideForm = reactive({
+  target_date: todayIso(),
+  new_attire: '',
+  note: '',
+});
+
+const openOverrideModal = (item?: ScheduleOverrideItem) => {
+  overrideForm.target_date = item?.target_date ?? todayDate.value;
+  overrideForm.new_attire = item?.new_attire ?? '';
+  overrideForm.note = item?.note ?? '';
+  isOverrideOpen.value = true;
+};
+
 const handleSaveOverride = async () => {
-  if (!canManageSchedule.value) {
-    void dialog.alert('ไม่มีสิทธิ์', 'เฉพาะผู้มีสิทธิ์จัดการตั้งค่าห้องเท่านั้นที่แก้ไขตารางได้', 'error');
+  if (!overrideForm.target_date || !overrideForm.new_attire.trim()) {
+    dialog.notify('กรุณาระบุวันที่และชุดแต่งกายพิเศษ', 'warning');
     return;
   }
-  if (!overrideForm.target_date || !overrideForm.new_attire.trim() || !overrideForm.note.trim()) return;
-  isSubmitting.value = true;
+  isSavingOverride.value = true;
   try {
     await ScheduleService.saveOverride(currentRoomId, {
       target_date: overrideForm.target_date,
@@ -205,426 +249,323 @@ const handleSaveOverride = async () => {
       note: overrideForm.note.trim(),
       user_name: currentUserName,
     });
-    isOverrideSheetOpen.value = false;
-    dialog.notify(`ตั้งข้อยกเว้นวันที่ ${formatThaiDate(overrideForm.target_date)} แล้ว`);
+    isOverrideOpen.value = false;
+    dialog.notify('บันทึกข้อยกเว้นเรียบร้อยแล้ว', 'success');
     await fetchSchedules();
-  } catch (error: unknown) {
-    void dialog.alert('เกิดข้อผิดพลาด', apiErrorDetail(error) || 'ไม่สามารถบันทึกข้อยกเว้นได้', 'error');
+  } catch (err) {
+    dialog.notify(apiErrorDetail(err) || 'บันทึกข้อยกเว้นไม่สำเร็จ', 'error');
   } finally {
-    isSubmitting.value = false;
+    isSavingOverride.value = false;
   }
 };
 </script>
 
 <template>
-  <div class="space-y-4 sm:space-y-5">
-    <PageIntro
-      description="ดูตารางเรียน ชุดที่ต้องใส่ และข้อยกเว้นเฉพาะวันของห้องเรียน"
-    >
-      <template v-if="canManageSchedule" #actions>
-        <div class="flex flex-wrap items-center gap-2">
-          <button type="button" class="btn-ghost-ui" @click="openOverrideSheet()">
-            <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
-            ตั้งข้อยกเว้น
+  <div>
+    <PageIntro :title="showWeekBoard ? 'ตารางเรียนทั้งสัปดาห์' : 'ตารางเรียน'">
+      <template #actions>
+        <button
+          type="button"
+          class="btn-soft-ui"
+          @click="showWeekBoard = !showWeekBoard"
+        >
+          <SrIcon name="cal" :size="17" />
+          <span>{{ showWeekBoard ? 'ดูรายวัน' : 'ทั้งสัปดาห์' }}</span>
+        </button>
+
+        <button
+          v-if="!showWeekBoard && todayDayName"
+          type="button"
+          class="btn-soft-ui"
+          @click="selectedDay = todayDayName"
+        >
+          วันนี้
+        </button>
+
+        <template v-if="canManageSchedule">
+          <button type="button" class="btn-soft-ui" @click="openOverrideModal()">
+            <SrIcon name="flag" :size="17" />
+            <span>ตั้งข้อยกเว้น</span>
           </button>
-          <button type="button" class="btn-primary" @click="openDefaultSheet()">
-            <i class="bi bi-pencil-square" aria-hidden="true"></i>
-            แก้ตารางปกติ
+          <button type="button" class="btn-primary" @click="openEditDefault()">
+            <SrIcon name="edit" :size="17" />
+            <span>แก้ตารางปกติ</span>
           </button>
-        </div>
+        </template>
       </template>
     </PageIntro>
 
-    <!-- แบนเนอร์ข้อยกเว้นวันนี้ (ถ้ามี) -->
-    <div
-      v-if="!isLoading && !hasError && todayOverride"
-      class="page-card flex items-start gap-3 border-warn-200 bg-warn-50 p-4"
-      role="status"
-    >
-      <div
-        class="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-warn-100 text-warn-700"
-      >
-        <i class="bi bi-exclamation-triangle-fill text-base" aria-hidden="true"></i>
-      </div>
-      <div class="min-w-0 flex-1">
-        <p class="text-sm font-bold text-warn-800">
-          วันนี้มีข้อยกเว้นพิเศษ · {{ formatThaiLongDate(todayDate) }}
-        </p>
-        <p class="mt-0.5 text-sm font-semibold text-warn-800">
-          ชุดที่ใส่: {{ todayOverride.new_attire || '—' }}
-        </p>
-        <p v-if="todayOverride.note" class="mt-0.5 break-words text-xs leading-relaxed text-warn-700">
-          {{ todayOverride.note }}
-        </p>
-      </div>
-    </div>
+    <SkeletonRows v-if="isLoading" :rows="4" height="h-20" />
 
-    <!-- สลับมุมมอง: รายวัน / ทั้งสัปดาห์ / ข้อยกเว้น -->
-    <div class="page-card p-3 sm:p-4">
-      <AppTabs
-        :model-value="activeTab"
-        :tabs="tabs"
-        variant="segmented"
-        group-label="มุมมองตารางเรียน"
-        @update:model-value="setTab"
-      />
-    </div>
+    <StateBlock
+      v-else-if="hasError"
+      variant="error"
+      title="โหลดตารางเรียนไม่สำเร็จ"
+      @retry="fetchSchedules"
+    />
 
-    <SkeletonRows v-if="isLoading" :rows="4" height="h-24" />
-    <StateBlock v-else-if="hasError" variant="error" @retry="fetchSchedules" />
-
-    <!-- ═════════════════════ แท็บ 1: รายวัน ═════════════════════ -->
-    <template v-else-if="activeTab === 'daily'">
-      <!-- เลือกวันในสัปดาห์ -->
-      <div class="flex gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="เลือกวันในสัปดาห์">
+    <!-- มุมมองทั้งสัปดาห์ (.sr-week-board ตรงพรีวิว) -->
+    <section v-else-if="showWeekBoard" class="sr-card">
+      <div class="sr-week-board">
         <button
-          v-for="day in DAYS"
-          :key="day"
+          v-for="d in DAYS"
+          :key="d.full"
           type="button"
-          role="tab"
-          :aria-selected="selectedDay === day"
-          class="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-control border px-3.5 py-2 text-sm font-semibold transition-colors"
-          :class="
-            selectedDay === day
-              ? 'border-brand-700 bg-brand-700 text-white'
-              : 'border-line bg-surface text-ink-2 hover:bg-canvas'
+          class="sr-wday"
+          :class="d.full === todayDayName ? 'today' : ''"
+          @click="
+            selectedDay = d.full;
+            showWeekBoard = false;
           "
-          @click="selectedDay = day"
         >
-          <span>{{ day }}</span>
-          <span
-            v-if="day === todayDayName"
-            class="rounded-full px-1.5 py-0.5 text-[11px] font-bold"
-            :class="selectedDay === day ? 'bg-white/20 text-white' : 'bg-brand-50 text-brand-700'"
-          >
-            วันนี้
-          </span>
+          <div>
+            <b
+              class="block text-sm font-bold"
+              :class="d.full === todayDayName ? 'text-brand' : 'text-ink-1'"
+            >
+              วัน{{ d.full }}
+            </b>
+            <small class="mt-0.5 block text-xs text-ink-3">
+              {{ defaultByDay[d.full]?.attire || 'วันหยุด / ยังไม่ระบุชุด' }}
+            </small>
+          </div>
+          <div class="sr-wperiods">
+            <template v-if="parseSubjects(defaultByDay[d.full]?.subjects).length > 0">
+              <div
+                v-for="(p, idx) in parseSubjects(defaultByDay[d.full]?.subjects)"
+                :key="idx"
+              >
+                <small class="block font-mono text-[11px] text-ink-3">{{ p.time }}</small>
+                <span class="text-xs font-semibold text-ink-1">{{ p.name }}</span>
+              </div>
+            </template>
+            <small v-else class="text-xs text-ink-3">ไม่มีเรียน</small>
+          </div>
         </button>
       </div>
+    </section>
 
-      <div class="page-card p-4 sm:p-6">
-        <div class="flex flex-wrap items-start justify-between gap-3 border-b border-line pb-3">
-          <div class="min-w-0">
-            <div class="flex flex-wrap items-center gap-2">
-              <h2 class="section-title">วัน{{ selectedDay }}</h2>
-              <span v-if="isSelectedToday" class="chip bg-brand-50 text-brand-700">
-                {{ formatThaiDate(todayDate) }}
-              </span>
-            </div>
-            <p class="mt-1 text-sm text-ink-2">
-              <span class="font-bold text-ink-3">ชุดที่ใส่: </span>
-              <span
-                v-if="isSelectedToday && todayOverride?.new_attire"
-                class="font-bold text-warn-700"
-              >
-                {{ todayOverride.new_attire }} (ข้อยกเว้นวันนี้)
-              </span>
-              <span v-else class="font-bold text-ink-1">
-                {{ selectedDaySchedule?.attire || 'ยังไม่ได้ตั้งค่า' }}
-              </span>
-            </p>
-          </div>
+    <!-- มุมมองรายวัน (.sr-columns ตรงพรีวิว) -->
+    <div v-else class="sr-columns">
+      <!-- ซ้าย: แท็บ 7 วัน + ไทม์ไลน์คาบเรียน -->
+      <section class="sr-card">
+        <div class="sr-tabs" role="tablist" aria-label="เลือกวันในสัปดาห์">
           <button
-            v-if="canManageSchedule"
+            v-for="d in DAYS"
+            :key="d.full"
             type="button"
-            class="btn-ghost-ui shrink-0"
-            @click="openDefaultSheet(selectedDay)"
+            role="tab"
+            :aria-selected="selectedDay === d.full"
+            class="flex-1 text-center"
+            :class="selectedDay === d.full ? 'active' : ''"
+            @click="selectedDay = d.full"
           >
-            <i class="bi bi-pencil" aria-hidden="true"></i>
-            แก้ไขวัน{{ selectedDay }}
+            {{ d.short }}
           </button>
         </div>
 
-        <div v-if="selectedDaySchedule && splitSubjects(selectedDaySchedule.subjects).length" class="mt-4">
-          <p class="mb-2.5 text-xs font-bold text-ink-3">รายวิชาเรียนตามคาบ</p>
-          <ol class="space-y-2">
-            <li
-              v-for="(subj, idx) in splitSubjects(selectedDaySchedule.subjects)"
-              :key="`${selectedDay}-${idx}`"
-              class="flex items-center gap-3 rounded-control border border-line bg-canvas px-3.5 py-2.5"
-            >
-              <span
-                class="num flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-surface text-xs font-bold text-ink-2"
-              >
-                {{ idx + 1 }}
-              </span>
-              <span class="min-w-0 flex-1 break-words text-sm font-semibold text-ink-1">
-                {{ subj }}
-              </span>
-            </li>
-          </ol>
+        <div class="sr-section">
+          <h2>
+            <span>
+              {{ isSelectedToday ? formatThaiLongDate(todayDate) : `วัน${selectedDay}` }}
+            </span>
+          </h2>
+          <span v-if="isSelectedToday" class="sr-tag brand">วันนี้</span>
         </div>
-        <StateBlock
-          v-else
-          class="mt-4"
-          variant="empty"
-          icon="bi-calendar-x"
-          :title="`ยังไม่มีตารางเรียนวัน${selectedDay}`"
-          :hint="
-            canManageSchedule
-              ? 'กดปุ่มแก้ไขด้านบนเพื่อตั้งชุดและวิชาเรียนของวันนี้'
-              : 'ผู้ดูแลห้องยังไม่ได้เพิ่มตารางเรียนสำหรับวันนี้'
-          "
-        />
-      </div>
-    </template>
 
-    <!-- ═════════════════════ แท็บ 2: ทั้งสัปดาห์ ═════════════════════ -->
-    <template v-else-if="activeTab === 'weekly'">
-      <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
-        <div
-          v-for="day in DAYS"
-          :key="day"
-          class="page-card flex flex-col justify-between gap-3 p-4"
-          :class="day === todayDayName ? 'border-s-4 border-s-brand-700' : ''"
-        >
-          <div class="min-w-0">
-            <div class="flex items-center justify-between gap-2">
-              <div class="flex items-center gap-2">
-                <h2 class="text-base font-bold text-ink-1">วัน{{ day }}</h2>
-                <span v-if="day === todayDayName" class="chip bg-brand-50 text-brand-700">
-                  วันนี้
-                </span>
+        <div v-if="selectedPeriods.length > 0">
+          <div
+            v-for="(p, idx) in selectedPeriods"
+            :key="`${p.time}-${idx}`"
+            class="sr-stime"
+            :class="{
+              'is-now': idx === activePeriodIndex,
+              'is-rest': p.isRest,
+            }"
+          >
+            <time
+              class="font-mono text-xs sm:text-sm"
+              :class="idx === activePeriodIndex ? 'font-bold text-brand' : 'text-ink-3'"
+            >
+              {{ p.time }}
+            </time>
+            <span class="sr-stime-dot" aria-hidden="true"></span>
+            <span class="min-w-0 truncate">{{ p.name }}</span>
+            <small
+              class="shrink-0 text-xs"
+              :class="idx === activePeriodIndex ? 'font-bold text-brand' : 'text-ink-3'"
+            >
+              {{ idx === activePeriodIndex ? 'กำลังเรียน' : p.room ? `ห้อง ${p.room}` : '' }}
+            </small>
+          </div>
+        </div>
+
+        <div v-else class="flex flex-col items-center justify-center gap-2 py-10 text-center text-ink-3">
+          <SrIcon name="cal" :size="28" />
+          <p class="text-sm font-medium">วันนี้ไม่มีเรียนหรือยังไม่ได้ตั้งตาราง</p>
+        </div>
+      </section>
+
+      <!-- ขวา: เตรียมตัว + ข้อยกเว้นพิเศษ -->
+      <aside class="sr-flow">
+        <section class="sr-card">
+          <div class="sr-section">
+            <h2>
+              <SrIcon name="shirt" :size="21" class="text-brand" />
+              <span>เตรียมตัว</span>
+            </h2>
+          </div>
+
+          <div class="sr-quiet font-semibold text-ink-1">
+            {{ effectiveAttire }}
+          </div>
+
+          <template v-if="isSelectedToday && todayOverride">
+            <hr class="my-4 border-t border-line" />
+            <span class="sr-tag warn mb-2">วันนี้มีข้อยกเว้นพิเศษ</span>
+            <p class="text-sm font-semibold text-ink-1">{{ todayOverride.new_attire }}</p>
+            <p v-if="todayOverride.note" class="mt-1 text-sm text-ink-2">
+              {{ todayOverride.note }}
+            </p>
+          </template>
+        </section>
+
+        <section class="sr-card">
+          <div class="sr-section">
+            <h2>
+              <SrIcon name="flag" :size="20" class="text-brand" />
+              <span>ข้อยกเว้นที่กำลังจะมาถึง</span>
+            </h2>
+          </div>
+
+          <div v-if="upcomingOverrides.length > 0" class="sr-list">
+            <div
+              v-for="ov in upcomingOverrides"
+              :key="ov.target_date"
+              class="flex items-start justify-between gap-3 py-3"
+            >
+              <div class="min-w-0 flex-1">
+                <b class="block text-sm font-bold text-ink-1">
+                  {{ formatThaiDate(ov.target_date) }} · {{ ov.new_attire }}
+                </b>
+                <small v-if="ov.note" class="mt-0.5 block text-xs text-ink-3">
+                  {{ ov.note }}
+                </small>
               </div>
               <button
                 v-if="canManageSchedule"
                 type="button"
-                class="flex h-11 w-11 shrink-0 items-center justify-center rounded-control text-ink-3 hover:bg-canvas hover:text-brand-700"
-                :aria-label="`แก้ไขตารางวัน${day}`"
-                @click="openDefaultSheet(day)"
+                class="sr-link !min-h-9 shrink-0 text-xs"
+                @click="openOverrideModal(ov)"
               >
-                <i class="bi bi-pencil-square" aria-hidden="true"></i>
+                แก้ไข
               </button>
             </div>
-
-            <template v-if="defaultByDay[day]">
-              <p class="mt-1.5 text-xs font-bold text-ink-3">
-                ชุด: <span class="text-ink-1">{{ defaultByDay[day]?.attire || '—' }}</span>
-              </p>
-              <p class="mt-1.5 break-words text-sm leading-relaxed text-ink-2">
-                {{ defaultByDay[day]?.subjects || '—' }}
-              </p>
-            </template>
-            <p v-else class="mt-2 text-xs text-ink-3">ยังไม่ได้ตั้งตารางเรียน</p>
           </div>
-        </div>
-      </div>
-    </template>
 
-    <!-- ═════════════════════ แท็บ 3: ข้อยกเว้น ═════════════════════ -->
-    <template v-else>
-      <StateBlock
-        v-if="!upcomingOverrides.length && !pastOverrides.length"
-        variant="empty"
-        icon="bi-calendar-check"
-        title="ยังไม่มีข้อยกเว้นพิเศษ"
-        hint="เมื่อมีการเปลี่ยนชุดหรือตารางเฉพาะวัน รายการจะแสดงที่นี่"
-      >
-        <button
-          v-if="canManageSchedule"
-          type="button"
-          class="btn-primary mt-2"
-          @click="openOverrideSheet()"
-        >
-          <i class="bi bi-plus-lg" aria-hidden="true"></i>
-          ตั้งข้อยกเว้นพิเศษ
-        </button>
-      </StateBlock>
-
-      <div v-else class="space-y-4">
-        <section v-if="upcomingOverrides.length" class="space-y-2.5">
-          <h2 class="section-title">กำลังจะถึง / วันนี้</h2>
-          <div
-            v-for="item in upcomingOverrides"
-            :key="item.target_date"
-            class="page-card flex items-start justify-between gap-3 border-s-4 border-s-warn-500 p-4"
-          >
-            <div class="min-w-0 flex-1">
-              <div class="flex flex-wrap items-center gap-2">
-                <span class="num text-sm font-bold text-ink-1">
-                  {{ formatThaiLongDate(item.target_date) }}
-                </span>
-                <span
-                  v-if="item.target_date === todayDate"
-                  class="chip bg-warn-50 text-warn-800"
-                >
-                  วันนี้
-                </span>
-              </div>
-              <p class="mt-1 text-sm font-semibold text-ink-1">
-                ชุด: {{ item.new_attire || '—' }}
-              </p>
-              <p v-if="item.note" class="mt-0.5 break-words text-xs leading-relaxed text-ink-3">
-                {{ item.note }}
-              </p>
-            </div>
-            <button
-              v-if="canManageSchedule"
-              type="button"
-              class="btn-ghost-ui shrink-0"
-              @click="openOverrideSheet(item)"
-            >
-              <i class="bi bi-pencil" aria-hidden="true"></i>
-              แก้ไข
-            </button>
-          </div>
+          <p v-else class="text-sm text-ink-3">ยังไม่มีข้อยกเว้นพิเศษ</p>
         </section>
+      </aside>
+    </div>
 
-        <section v-if="pastOverrides.length" class="space-y-2.5">
-          <h2 class="section-title text-ink-3">ข้อยกเว้นที่ผ่านมาแล้ว</h2>
-          <div
-            v-for="item in pastOverrides"
-            :key="item.target_date"
-            class="page-card p-4 opacity-80"
-          >
-            <p class="num text-sm font-bold text-ink-2">
-              {{ formatThaiLongDate(item.target_date) }}
-            </p>
-            <p class="mt-1 text-sm text-ink-2">ชุด: {{ item.new_attire || '—' }}</p>
-            <p v-if="item.note" class="mt-0.5 break-words text-xs text-ink-3">{{ item.note }}</p>
-          </div>
-        </section>
-      </div>
-    </template>
-
-    <!-- ══════════ แผ่น: แก้ไขตารางปกติ ══════════ -->
+    <!-- ชีตแก้ไขตารางปกติ -->
     <AppSheet
-      :open="isDefaultSheetOpen"
-      label="ตั้งตารางเรียนปกติ"
-      title="ตั้งตารางเรียนยืนพื้น"
-      description="เลือกวันในสัปดาห์แล้วกำหนดชุดที่ใส่และวิชาเรียน"
+      :open="isEditDefaultOpen"
+      label="แก้ไขตารางปกติ"
+      :title="`แก้ไขตารางวัน${defaultForm.day_of_week}`"
       size="form"
-      :dismissible="!isSubmitting"
-      @close="isDefaultSheetOpen = false"
+      @close="isEditDefaultOpen = false"
     >
-      <form id="default-schedule-form" class="space-y-3.5" @submit.prevent="handleSaveDefault">
+      <form id="sr-default-schedule-form" class="space-y-4" @submit.prevent="handleSaveDefault">
         <div>
-          <label class="field-label" for="dayOfWeek">วันในสัปดาห์</label>
-          <select
-            id="dayOfWeek"
-            v-model="defaultForm.day_of_week"
-            class="field font-bold"
-            @change="onDefaultDayChange"
-          >
-            <option v-for="day in DAYS" :key="day" :value="day">{{ day }}</option>
+          <label class="field-label" for="sch-day">วันในสัปดาห์</label>
+          <select id="sch-day" v-model="defaultForm.day_of_week" class="field">
+            <option v-for="d in DAYS" :key="d.full" :value="d.full">วัน{{ d.full }}</option>
           </select>
         </div>
-
         <div>
-          <label class="field-label" for="attire">ชุดที่ต้องใส่ *</label>
+          <label class="field-label" for="sch-attire">ชุดที่ใส่</label>
           <input
-            id="attire"
+            id="sch-attire"
             v-model="defaultForm.attire"
             type="text"
-            maxlength="100"
             class="field"
-            placeholder="เช่น ชุดนักเรียน, ชุดพละ"
+            placeholder="เช่น ชุดนักเรียน / ชุดพละ"
             required
           />
         </div>
-
         <div>
-          <label class="field-label" for="subjects">วิชาเรียน (คั่นด้วยจุลภาคหรือขึ้นบรรทัดใหม่) *</label>
+          <label class="field-label" for="sch-subjects">รายวิชา (คั่นด้วยจุลภาคหรือขึ้นบรรทัดใหม่)</label>
           <textarea
-            id="subjects"
+            id="sch-subjects"
             v-model="defaultForm.subjects"
-            maxlength="255"
-            class="field h-32 resize-none"
-            placeholder="คณิต, ไทย, อังกฤษ, พักกลางวัน, ฟิสิกส์..."
+            rows="6"
+            class="field"
+            placeholder="08:30 คณิตศาสตร์ ห้อง 412&#10;09:20 ฟิสิกส์ ห้อง 215"
             required
           ></textarea>
         </div>
       </form>
-
       <template #footer>
-        <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <button
-            type="button"
-            class="btn-ghost-ui"
-            :disabled="isSubmitting"
-            @click="isDefaultSheetOpen = false"
-          >
-            ยกเลิก
-          </button>
+        <div class="flex justify-end gap-2">
+          <button type="button" class="btn-soft-ui" @click="isEditDefaultOpen = false">ยกเลิก</button>
           <button
             type="submit"
-            form="default-schedule-form"
+            form="sr-default-schedule-form"
             class="btn-primary"
-            :disabled="isSubmitting"
+            :disabled="isSavingDefault"
           >
-            <i class="bi bi-save" aria-hidden="true"></i>
-            {{ isSubmitting ? 'กำลังบันทึก...' : 'บันทึกตารางเรียน' }}
+            {{ isSavingDefault ? 'กำลังบันทึก...' : 'บันทึกตาราง' }}
           </button>
         </div>
       </template>
     </AppSheet>
 
-    <!-- ══════════ แผ่น: ตั้งข้อยกเว้นพิเศษ ══════════ -->
+    <!-- ชีตตั้งข้อยกเว้นเฉพาะวัน -->
     <AppSheet
-      :open="isOverrideSheetOpen"
-      label="ตั้งข้อยกเว้นพิเศษ"
+      :open="isOverrideOpen"
+      label="ตั้งข้อยกเว้นเฉพาะวัน"
       title="ตั้งข้อยกเว้นเฉพาะวัน"
-      description="เปลี่ยนชุดหรือแจ้งหมายเหตุพิเศษสำหรับวันที่กำหนด"
       size="form"
-      :dismissible="!isSubmitting"
-      @close="isOverrideSheetOpen = false"
+      @close="isOverrideOpen = false"
     >
-      <form id="override-schedule-form" class="space-y-3.5" @submit.prevent="handleSaveOverride">
+      <form id="sr-override-form" class="space-y-4" @submit.prevent="handleSaveOverride">
         <div>
-          <label class="field-label" for="overrideDate">วันที่เกิดการยกเว้น *</label>
-          <input
-            id="overrideDate"
-            v-model="overrideForm.target_date"
-            type="date"
-            class="field font-bold"
-            required
-          />
+          <label class="field-label" for="ov-date">วันที่</label>
+          <input id="ov-date" v-model="overrideForm.target_date" type="date" class="field" required />
         </div>
-
         <div>
-          <label class="field-label" for="newAttire">ชุดใหม่ที่ต้องใส่ *</label>
+          <label class="field-label" for="ov-attire">ชุดที่ใส่เฉพาะวันนี้</label>
           <input
-            id="newAttire"
+            id="ov-attire"
             v-model="overrideForm.new_attire"
             type="text"
-            maxlength="100"
             class="field"
-            placeholder="เช่น ชุดนักเรียน, ชุดลูกเสือ"
+            placeholder="เช่น ชุดลูกเสือ / ชุดสุภาพ"
             required
           />
         </div>
-
         <div>
-          <label class="field-label" for="overrideNote">หมายเหตุ / สาเหตุที่เปลี่ยน *</label>
+          <label class="field-label" for="ov-note">เหตุผล / รายละเอียดเพิ่มเติม</label>
           <textarea
-            id="overrideNote"
+            id="ov-note"
             v-model="overrideForm.note"
-            maxlength="255"
-            class="field h-28 resize-none"
-            placeholder="เช่น มีกิจกรรมพิเศษจึงเปลี่ยนชุด"
-            required
+            rows="4"
+            class="field"
+            placeholder="เช่น กิจกรรมวันสำคัญ / ย้ายห้องเรียนชั่วคราว"
           ></textarea>
         </div>
       </form>
-
       <template #footer>
-        <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <button
-            type="button"
-            class="btn-ghost-ui"
-            :disabled="isSubmitting"
-            @click="isOverrideSheetOpen = false"
-          >
-            ยกเลิก
-          </button>
+        <div class="flex justify-end gap-2">
+          <button type="button" class="btn-soft-ui" @click="isOverrideOpen = false">ยกเลิก</button>
           <button
             type="submit"
-            form="override-schedule-form"
+            form="sr-override-form"
             class="btn-primary"
-            :disabled="isSubmitting"
+            :disabled="isSavingOverride"
           >
-            <i class="bi bi-save" aria-hidden="true"></i>
-            {{ isSubmitting ? 'กำลังบันทึก...' : 'บันทึกข้อยกเว้น' }}
+            {{ isSavingOverride ? 'กำลังบันทึก...' : 'บันทึกข้อยกเว้น' }}
           </button>
         </div>
       </template>
