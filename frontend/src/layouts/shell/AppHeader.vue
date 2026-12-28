@@ -20,6 +20,7 @@ defineProps<{
   roomId: number | null;
   roomName: string;
   userName: string;
+  userPrefix?: string | null;
   userSeed: string | number;
   activeDropdown: ShellMenu | null;
   unreadCount: number;
@@ -122,7 +123,7 @@ watch(
           aria-label="บัญชีของฉัน"
           @click="emit('openProfile')"
         >
-          <SrAvatar :seed="userSeed" :size="36" />
+          <SrAvatar :seed="userSeed" :prefix="userPrefix" :name="userName" :size="36" />
           <b class="sr-desk-only max-w-[9rem] truncate text-sm font-bold text-ink-1">
             {{ userName }}
           </b>

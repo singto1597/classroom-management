@@ -294,7 +294,7 @@ onMounted(() => {
             >
               <div class="flex items-start justify-between gap-3">
                 <div class="min-w-0">
-                  <p class="truncate text-sm font-bold text-ink-1">{{ bill.title }}</p>
+                  <p class="break-words text-sm font-bold text-ink-1">{{ bill.title }}</p>
                   <p class="mt-0.5 flex flex-wrap items-center gap-1.5 text-caption text-ink-3">
                     <span>{{ fundTypeLabel(bill.fund_type) }}</span>
                     <span v-if="bill.collection_kind === 'fine'" class="chip bg-warn-50 text-warn-700">

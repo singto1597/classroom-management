@@ -21,9 +21,9 @@ import {
   type UserProfileResponse,
 } from '@/services/auth';
 import { OAUTH_LINK_RETURN_KEY } from '@/constants/storageKeys';
-import { avatarInitial } from '@/utils/avatar';
 import { formatThaiDate } from '@/utils/datetime';
 import { displayName } from '@/utils/name';
+import SrAvatar from '@/components/syncroom/SrAvatar.vue';
 import AppSheet from '@/components/ui/AppSheet.vue';
 import PageIntro from '@/components/ui/PageIntro.vue';
 import SkeletonRows from '@/components/ui/SkeletonRows.vue';
@@ -57,13 +57,6 @@ const clean = (value: string | number | null | undefined): string => {
   const text = String(value).trim();
   return text && text !== 'null' ? text : '—';
 };
-
-const avatarChar = computed(() =>
-  avatarInitial(
-    profile.value?.nickname || profile.value?.first_name || profile.value?.first_name_en,
-    'ส',
-  ),
-);
 
 const fullName = computed(() => {
   const p = profile.value;
@@ -161,14 +154,15 @@ const confirmLogout = () => {
       <!-- ── ตัวตนของบัญชี ─────────────────────────────────────────── -->
       <section class="page-card p-5">
         <div class="flex items-center gap-4">
-          <div
-            class="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-brand-tint text-xl font-bold text-brand"
-          >
-            {{ avatarChar }}
-          </div>
+          <SrAvatar
+            :seed="authStore.userId ?? fullName"
+            :prefix="profile?.prefix ?? authStore.prefix"
+            :name="fullName"
+            :size="56"
+          />
           <div class="min-w-0 flex-1">
-            <p class="truncate text-title-m font-bold text-ink-1">{{ fullName }}</p>
-            <p class="mt-0.5 truncate text-caption text-ink-3">
+            <p class="break-words text-title-m font-bold text-ink-1">{{ fullName }}</p>
+            <p class="mt-0.5 break-words text-caption text-ink-3">
               {{ clean(profile?.email) }}
             </p>
           </div>

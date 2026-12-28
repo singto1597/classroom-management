@@ -361,28 +361,28 @@ const hasNoStats = computed(() => stats.value !== null && !stats.value.has_profi
         </div>
 
         <div
-          class="grid grid-cols-2 gap-2 transition-opacity sm:grid-cols-4"
+          class="grid grid-cols-2 gap-3 transition-opacity lg:grid-cols-4"
           :class="statsRefreshing ? 'opacity-60' : ''"
         >
-          <div class="rounded-card border border-line bg-surface p-3">
+          <div class="rounded-card border border-line bg-surface p-4">
             <p class="text-xs font-bold text-ink-3">กิจกรรมที่เข้าร่วม</p>
-            <p class="mt-1 text-xl font-black text-ink">{{ stats.activities_joined }}</p>
+            <p class="num mt-1 break-words text-xl font-black text-ink">{{ stats.activities_joined }}</p>
             <p class="text-xs font-bold text-ink-3">กิจกรรม</p>
           </div>
-          <div class="rounded-card border border-line bg-surface p-3">
+          <div class="rounded-card border border-line bg-surface p-4">
             <p class="text-xs font-bold text-ink-3">ชั่วโมงกิจกรรม</p>
-            <p class="mt-1 text-xl font-black text-ink">{{ stats.activity_hours }}</p>
+            <p class="num mt-1 break-words text-xl font-black text-ink">{{ stats.activity_hours }}</p>
             <p class="text-xs font-bold text-ink-3">ชั่วโมง</p>
           </div>
-          <div class="rounded-card border border-line bg-surface p-3">
+          <div class="rounded-card border border-line bg-surface p-4">
             <p class="text-xs font-bold text-ink-3">จ่ายแล้ว</p>
-            <p class="mt-1 text-xl font-black text-ok-700">{{ formatMoney(stats.paid_total) }}</p>
+            <p class="num mt-1 break-words text-xl font-black text-ok-700">{{ formatMoney(stats.paid_total) }}</p>
             <p class="text-xs font-bold text-ink-3">จากใบเสร็จที่ยังใช้งาน</p>
           </div>
-          <div class="rounded-card border border-line bg-surface p-3">
+          <div class="rounded-card border border-line bg-surface p-4">
             <p class="text-xs font-bold text-ink-3">ค้างชำระ</p>
             <p
-              class="mt-1 text-xl font-black"
+              class="num mt-1 break-words text-xl font-black"
               :class="stats.outstanding > 0 ? 'text-danger-700' : 'text-ink'"
             >
               {{ formatMoney(stats.outstanding) }}

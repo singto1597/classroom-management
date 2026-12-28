@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue';
-import { useRouter } from 'vue-router';
+import { ref, onMounted, computed, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { FinanceService } from '@/services/finance';
 import type { Account, Category } from '@/types/finance';
 import { useAuthStore } from '@/stores/auth';
@@ -19,6 +19,7 @@ import { uploadFinanceFilesWithProgress } from '@/utils/financeAttachmentUpload'
 import type { FinanceAttachmentKind } from '@/types/finance';
 
 const authStore = useAuthStore();
+const route = useRoute();
 const router = useRouter();
 const dialog = useDialog();
 
@@ -27,7 +28,16 @@ const currentUserName = authStore.currentUserName!;
 
 const accounts = ref<Account[]>([]);
 const categories = ref<Category[]>([]);
-const activeTab = ref<'expense' | 'income' | 'transfer'>('expense');
+const parseQueryTab = (raw: unknown): 'expense' | 'income' | 'transfer' =>
+  raw === 'income' || raw === 'transfer' || raw === 'expense' ? raw : 'expense';
+const activeTab = ref<'expense' | 'income' | 'transfer'>(parseQueryTab(route.query.tab));
+watch(
+  () => route.query.tab,
+  (val) => {
+    const next = parseQueryTab(val);
+    if (next !== activeTab.value) switchTab(next);
+  },
+);
 const isLoading = ref(true);
 const isSubmitting = ref(false);
 

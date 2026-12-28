@@ -1,7 +1,11 @@
 <script setup lang="ts">
 /**
  * 🧑‍🎓 SrAvatar — รูปโปรไฟล์วงกลมแบบพรีวิว SyncRoom-Design-v2.html
- * หากไม่มีรูปจริง จะวาดการ์ตูนนักเรียน (face SVG) แบบคงที่ตามชื่อ/เลขที่/ID
+ *
+ * กฎเลือกเพศอวาตาร์ตามคำนำหน้าชื่อ:
+ *  - นาย / เด็กชาย / ด.ช.  → อวาตาร์ผู้ชาย (ผมสั้น ไม่มีกิ๊บ)
+ *  - นางสาว / เด็กหญิง / ด.ญ. / น.ส. / นาง → อวาตาร์ผู้หญิง (ผมยาว ติดกิ๊บ)
+ *  - ถ้าไม่ระบุคำนำหน้า → อ้างอิงจาก seed แบบคงที่
  */
 import { computed } from 'vue';
 import { PORTRAIT_PALETTE } from '@/constants/theme';
@@ -9,20 +13,24 @@ import { PORTRAIT_PALETTE } from '@/constants/theme';
 const props = withDefaults(
   defineProps<{
     seed?: string | number | null;
+    prefix?: string | null;
+    name?: string | null;
     src?: string | null;
     alt?: string;
     size?: number;
   }>(),
   {
     seed: 0,
+    prefix: null,
+    name: null,
     src: null,
     alt: '',
     size: 40,
   },
 );
 
-const variant = computed(() => {
-  const raw = props.seed ?? 0;
+const hashIndex = computed(() => {
+  const raw = props.seed ?? props.name ?? 0;
   if (typeof raw === 'number' && Number.isFinite(raw)) {
     return Math.abs(Math.trunc(raw) - 1) % 5;
   }
@@ -34,8 +42,21 @@ const variant = computed(() => {
   return Math.abs(hash) % 5;
 });
 
-const bgColor = computed(() => PORTRAIT_PALETTE.bgs[variant.value] ?? PORTRAIT_PALETTE.bgs[0]);
-const longHair = computed(() => variant.value === 1 || variant.value === 3);
+const detectedGender = computed<'male' | 'female' | null>(() => {
+  const probe = `${props.prefix ?? ''} ${props.name ?? ''}`.trim();
+  if (!probe) return null;
+  // เช็กหญิงก่อน ("นางสาว" มีคำที่แยกชัดจาก "นาย")
+  if (/(?:นางสาว|เด็กหญิง|ด\.ญ\.|น\.ส\.|นาง\s|^นาง$)/.test(probe)) return 'female';
+  if (/(?:นาย|เด็กชาย|ด\.ช\.)/.test(probe)) return 'male';
+  return null;
+});
+
+const bgColor = computed(() => PORTRAIT_PALETTE.bgs[hashIndex.value] ?? PORTRAIT_PALETTE.bgs[0]);
+const longHair = computed(() => {
+  if (detectedGender.value === 'female') return true;
+  if (detectedGender.value === 'male') return false;
+  return hashIndex.value === 1 || hashIndex.value === 3;
+});
 </script>
 
 <template>

@@ -261,7 +261,7 @@ const handleReject = async (req: PendingStudentRequest) => {
             class="sr-item"
             @click="router.push(`/students/${student.student_no}`)"
           >
-            <SrAvatar :seed="student.student_no" :size="40" />
+            <SrAvatar :seed="student.student_no" :prefix="student.prefix" :size="40" />
             <span class="min-w-0 flex-1">
               <b class="block truncate text-[0.96rem] font-bold text-ink-1">
                 {{ student.student_no }} · {{ displayName(student) }}

@@ -401,7 +401,7 @@ onMounted(() => {
             </button>
           </div>
 
-          <h2 class="mt-3 truncate text-title-m font-bold text-ink" :title="col.title">
+          <h2 class="mt-3 line-clamp-2 break-words text-title-m font-bold text-ink" :title="col.title">
             {{ col.title }}
           </h2>
 

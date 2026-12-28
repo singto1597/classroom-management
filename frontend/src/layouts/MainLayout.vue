@@ -136,6 +136,7 @@ onBeforeUnmount(() => {
       :room-id="shell.authStore.currentRoomId"
       :room-name="shell.authStore.currentRoomName || ''"
       :user-name="shell.displayName.value"
+      :user-prefix="shell.authStore.prefix"
       :user-seed="userSeed"
       :active-dropdown="shell.activeDropdown.value"
       :unread-count="notifications.unreadCount"
@@ -204,7 +205,7 @@ onBeforeUnmount(() => {
     >
       <div class="space-y-4">
         <div class="flex items-center gap-3">
-          <SrAvatar :seed="userSeed" :size="44" />
+          <SrAvatar :seed="userSeed" :prefix="shell.authStore.prefix" :name="shell.displayName.value" :size="44" />
           <div class="min-w-0 flex-1">
             <b class="block truncate text-base font-bold text-ink-1">{{ shell.displayName.value }}</b>
             <small class="block truncate text-xs text-ink-3">

@@ -10,12 +10,12 @@ import PageIntro from '@/components/ui/PageIntro.vue';
 import AppSheet from '@/components/ui/AppSheet.vue';
 import StateBlock from '@/components/ui/StateBlock.vue';
 import SkeletonRows from '@/components/ui/SkeletonRows.vue';
+import SrAvatar from '@/components/syncroom/SrAvatar.vue';
 import { useDialog } from '@/composables/useDialog';
 import type { UserRoom } from '@/types/classroom';
 import type { Invite } from '@/types/student';
 import { STUDENT_STATUS_LABELS, UNKNOWN_STATUS_LABEL } from '@/constants/statusLabels';
 import { unavailableTarget } from '@/router/unavailable';
-import { avatarInitial } from '@/utils/avatar';
 
 const authStore = useAuthStore();
 const dialog = useDialog();
@@ -81,7 +81,6 @@ const confirmLogout = () => {
 const accountName = computed(
   () => authStore.currentUserName || authStore.firstName || authStore.firstNameEn || 'ผู้ใช้งาน',
 );
-const accountAvatar = computed(() => avatarInitial(accountName.value, 'ส'));
 
 const createForm = ref({ room_name: '' });
 const joinForm = ref({ room_code: '', student_no: null as number | null, first_name: '', last_name: '', first_name_en: '', last_name_en: '' });
@@ -352,14 +351,15 @@ const submitCreateRoom = async () => {
     <!-- ── 👤 บัญชีส่วนกลาง — ไม่ผูกกับห้องใดห้องหนึ่ง ──────────────── -->
     <section class="page-card p-4 sm:p-5">
       <div class="flex flex-wrap items-center gap-3">
-        <div
-          class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-tint text-base font-bold text-brand"
-        >
-          {{ accountAvatar }}
-        </div>
+        <SrAvatar
+          :seed="authStore.userId ?? accountName"
+          :prefix="authStore.prefix"
+          :name="accountName"
+          :size="44"
+        />
         <div class="min-w-0 flex-1">
-          <p class="truncate text-sm font-bold text-ink-1">{{ accountName }}</p>
-          <p class="mt-0.5 truncate text-caption text-ink-3">
+          <p class="break-words text-sm font-bold text-ink-1">{{ accountName }}</p>
+          <p class="mt-0.5 break-words text-caption text-ink-3">
             {{ authStore.email || 'บัญชีส่วนกลางใช้ร่วมทุกห้องเรียน' }}
           </p>
         </div>

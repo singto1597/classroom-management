@@ -188,14 +188,14 @@ const hasNote = computed(
   () => Boolean(summary.value?.note?.bring_items || summary.value?.note?.announcement),
 );
 
-const taskDueText = (dueDate: string): { label: string; isUrgent: boolean } => {
+const taskDueText = (dueDate: string): { label: string; tone: 'danger' | 'warn' | 'muted' } => {
   const diff = daysFromThaiToday(dueDate);
   if (diff !== null && diff < 0) {
-    return { label: `เลยกำหนด · ${formatThaiDate(dueDate)}`, isUrgent: true };
+    return { label: `เลยกำหนด ${Math.abs(diff)} วัน`, tone: 'danger' };
   }
   const rel = relativeThaiDay(dueDate);
-  if (rel) return { label: rel, isUrgent: diff === 0 };
-  return { label: formatThaiDate(dueDate), isUrgent: false };
+  if (rel) return { label: rel === 'วันนี้' ? 'ส่งวันนี้' : rel, tone: diff === 0 ? 'warn' : 'muted' };
+  return { label: formatThaiDate(dueDate), tone: 'muted' };
 };
 
 const toggleTaskDone = async (task: HomeTaskItem) => {
@@ -298,12 +298,12 @@ const activityDayLabel = (dateIso: string): string => {
             <div
               v-for="task in summary.tasks.items.slice(0, 4)"
               :key="task.id"
-              class="sr-tline"
+              class="flex items-start gap-2.5 py-3.5 sm:items-center sm:gap-3"
             >
               <button
                 v-if="canManageTasks"
                 type="button"
-                class="sr-check"
+                class="sr-check shrink-0"
                 :class="task.status === 'done' ? 'done' : ''"
                 :disabled="togglingTaskId === task.id"
                 :aria-label="`ทำเสร็จแล้ว ${task.task_name}`"
@@ -313,30 +313,38 @@ const activityDayLabel = (dateIso: string): string => {
                   <SrIcon v-if="task.status === 'done'" name="tick" :size="15" />
                 </span>
               </button>
-              <span v-else class="sr-check pointer-events-none" aria-hidden="true">
+              <span v-else class="sr-check pointer-events-none shrink-0" aria-hidden="true">
                 <span class="sr-check-box"></span>
               </span>
 
               <RouterLink
                 to="/tasks?filter=pending"
-                class="flex min-w-0 flex-1 items-center gap-3 text-left text-ink-1 no-underline hover:text-brand"
+                class="flex min-w-0 flex-1 items-start gap-3 text-left text-ink-1 no-underline hover:text-brand sm:items-center"
               >
-                <SrSubjectArt :subject="task.task_name" />
-                <span class="min-w-0 flex-1">
-                  <b class="block truncate text-[0.97rem] font-bold leading-snug text-ink-1">
-                    {{ task.task_name }}
-                  </b>
-                  <small class="mt-0.5 block text-xs text-ink-3">
-                    กำหนดส่ง {{ formatThaiDate(task.due_date) }}
-                  </small>
-                </span>
-                <span
-                  class="inline-flex shrink-0 items-center gap-1 text-right text-xs font-semibold sm:text-[0.86rem]"
-                  :class="taskDueText(task.due_date).isUrgent ? 'text-danger-600' : 'text-ink-3'"
-                >
-                  <SrIcon name="clock" :size="15" class="hidden sm:inline-block" />
-                  <span>{{ taskDueText(task.due_date).label }}</span>
-                </span>
+                <SrSubjectArt :subject="task.task_name" class="mt-0.5 shrink-0 sm:mt-0" />
+                <div class="flex min-w-0 flex-1 flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                  <div class="min-w-0 flex-1">
+                    <b class="line-clamp-2 block break-words text-[0.96rem] font-bold leading-snug text-ink-1">
+                      {{ task.task_name }}
+                    </b>
+                    <small class="mt-0.5 block text-xs text-ink-3">
+                      กำหนดส่ง {{ formatThaiDate(task.due_date) }}
+                    </small>
+                  </div>
+                  <span
+                    class="sr-tag w-fit shrink-0 self-start sm:self-center"
+                    :class="
+                      taskDueText(task.due_date).tone === 'danger'
+                        ? 'danger'
+                        : taskDueText(task.due_date).tone === 'warn'
+                          ? 'warn'
+                          : ''
+                    "
+                  >
+                    <SrIcon name="clock" :size="14" />
+                    <span>{{ taskDueText(task.due_date).label }}</span>
+                  </span>
+                </div>
               </RouterLink>
             </div>
           </div>
@@ -462,7 +470,7 @@ const activityDayLabel = (dateIso: string): string => {
                 {{ period.time }}
               </time>
               <span class="sr-stime-dot" aria-hidden="true"></span>
-              <span class="min-w-0 truncate">
+              <span class="min-w-0 break-words leading-snug">
                 {{ period.name }}
               </span>
               <small

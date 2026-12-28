@@ -162,14 +162,14 @@ const displayedTasks = computed(() => {
   return list;
 });
 
-const deadlineMeta = (task: Task): { text: string; tone: 'ok' | 'danger' | 'muted' } => {
+const deadlineMeta = (task: Task): { text: string; tone: 'ok' | 'danger' | 'warn' | 'muted' } => {
   if (task.status === 'done') return { text: 'เสร็จแล้ว', tone: 'ok' };
   const diff = daysFromThaiToday(task.due_date);
   if (diff !== null && diff < 0) {
-    return { text: `เลยกำหนด · ${formatThaiDate(task.due_date)}`, tone: 'danger' };
+    return { text: `เลยกำหนด ${Math.abs(diff)} วัน`, tone: 'danger' };
   }
   const rel = relativeThaiDay(task.due_date);
-  if (rel) return { text: rel, tone: diff === 0 ? 'danger' : 'muted' };
+  if (rel) return { text: rel === 'วันนี้' ? 'ส่งวันนี้' : rel, tone: diff === 0 ? 'warn' : 'muted' };
   return { text: formatThaiDate(task.due_date), tone: 'muted' };
 };
 
@@ -335,11 +335,15 @@ const saveNote = async () => {
         <!-- แท็บงาน (ต้องทำ / เสร็จแล้ว / ทั้งหมด) -->
         <template v-else>
           <div v-if="displayedTasks.length > 0" class="sr-list">
-            <div v-for="task in displayedTasks" :key="task.id" class="sr-tline">
+            <div
+              v-for="task in displayedTasks"
+              :key="task.id"
+              class="flex items-start gap-2.5 py-3.5 sm:items-center sm:gap-3"
+            >
               <button
                 v-if="canManageTasks"
                 type="button"
-                class="sr-check"
+                class="sr-check shrink-0"
                 :class="task.status === 'done' ? 'done' : ''"
                 role="checkbox"
                 :aria-checked="task.status === 'done'"
@@ -356,7 +360,7 @@ const saveNote = async () => {
               </button>
               <span
                 v-else
-                class="sr-check pointer-events-none"
+                class="sr-check pointer-events-none shrink-0"
                 :class="task.status === 'done' ? 'done' : ''"
                 aria-hidden="true"
               >
@@ -367,38 +371,42 @@ const saveNote = async () => {
 
               <button
                 type="button"
-                class="flex min-w-0 flex-1 items-center gap-3 text-left"
+                class="flex min-w-0 flex-1 items-start gap-3 text-left sm:items-center"
                 @click="selectedTask = task"
               >
-                <SrSubjectArt :subject="task.task_name" />
-                <span class="min-w-0 flex-1">
-                  <b
-                    class="block truncate text-[0.97rem] font-bold"
-                    :class="task.status === 'done' ? 'text-ink-3 line-through' : 'text-ink-1'"
+                <SrSubjectArt :subject="task.task_name" class="mt-0.5 shrink-0 sm:mt-0" />
+                <div class="flex min-w-0 flex-1 flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                  <div class="min-w-0 flex-1">
+                    <b
+                      class="line-clamp-2 block break-words text-[0.96rem] font-bold leading-snug"
+                      :class="task.status === 'done' ? 'text-ink-3 line-through' : 'text-ink-1'"
+                    >
+                      {{ task.task_name }}
+                    </b>
+                    <small
+                      v-if="task.task_detail"
+                      class="mt-0.5 line-clamp-1 block break-words text-xs text-ink-3"
+                    >
+                      {{ task.task_detail }}
+                    </small>
+                  </div>
+
+                  <span
+                    class="sr-tag w-fit shrink-0 self-start sm:self-center"
+                    :class="
+                      deadlineMeta(task).tone === 'ok'
+                        ? 'ok'
+                        : deadlineMeta(task).tone === 'danger'
+                          ? 'danger'
+                          : deadlineMeta(task).tone === 'warn'
+                            ? 'warn'
+                            : ''
+                    "
                   >
-                    {{ task.task_name }}
-                  </b>
-                  <small v-if="task.task_detail" class="mt-0.5 block truncate text-xs text-ink-3">
-                    {{ task.task_detail }}
-                  </small>
-                </span>
-                <span
-                  class="inline-flex shrink-0 items-center gap-1 text-right text-xs font-semibold sm:text-[0.86rem]"
-                  :class="
-                    deadlineMeta(task).tone === 'ok'
-                      ? 'text-ok-700'
-                      : deadlineMeta(task).tone === 'danger'
-                        ? 'text-danger-600'
-                        : 'text-ink-3'
-                  "
-                >
-                  <SrIcon
-                    :name="task.status === 'done' ? 'tick' : 'clock'"
-                    :size="15"
-                    class="hidden sm:inline-block"
-                  />
-                  <span>{{ deadlineMeta(task).text }}</span>
-                </span>
+                    <SrIcon :name="task.status === 'done' ? 'tick' : 'clock'" :size="14" />
+                    <span>{{ deadlineMeta(task).text }}</span>
+                  </span>
+                </div>
               </button>
             </div>
           </div>

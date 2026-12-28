@@ -39,7 +39,7 @@ const subtitle = computed(() => {
     class="sr-item !gap-3 !py-3.5"
     @click="emit('select', item)"
   >
-    <SrAvatar :seed="item.student_no ?? item.student_id" :size="40" />
+    <SrAvatar :seed="item.student_no ?? item.student_id" :name="item.name" :size="40" />
 
     <span class="min-w-0 flex-1">
       <b class="block break-words text-[0.96rem] font-bold leading-snug text-ink-1">

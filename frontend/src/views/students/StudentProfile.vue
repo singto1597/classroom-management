@@ -6,7 +6,7 @@ import { useAuthStore } from '@/stores/auth'
 import StudentService from '@/services/student'
 import type { Student } from '@/types/student'
 import { displayName } from '@/utils/name'
-import { avatarInitial } from '@/utils/avatar'
+import SrAvatar from '@/components/syncroom/SrAvatar.vue'
 import PageIntro from '@/components/ui/PageIntro.vue'
 import StateBlock from '@/components/ui/StateBlock.vue'
 import SkeletonRows from '@/components/ui/SkeletonRows.vue'
@@ -205,15 +205,14 @@ onMounted(() => {
 
         <div class="p-4 sm:p-5">
           <div class="flex items-start gap-3.5">
-            <div
-              class="flex h-14 w-14 shrink-0 items-center justify-center rounded-card bg-brand-50 font-display text-xl font-bold text-brand-700 sm:h-16 sm:w-16 sm:text-2xl"
-              aria-hidden="true"
-            >
-              {{ avatarInitial(displayName(student)) }}
-            </div>
+            <SrAvatar
+              :seed="student.student_no"
+              :prefix="student.prefix"
+              :size="60"
+            />
 
             <div class="min-w-0 flex-1">
-              <h2 class="font-display text-xl font-bold leading-tight text-ink-1 sm:text-2xl">
+              <h2 class="font-display break-words text-xl font-bold leading-tight text-ink-1 sm:text-2xl">
                 {{ displayName(student) }}
               </h2>
 
@@ -285,19 +284,19 @@ onMounted(() => {
                 <span v-if="student.phone_number === '🔒 ไม่มีสิทธิ์เข้าถึง'" class="text-xs font-bold text-ink-3">
                   <i class="bi bi-lock-fill" aria-hidden="true"></i> ปิดบังข้อมูล
                 </span>
-                <span v-else class="num min-w-0 truncate text-right text-sm font-bold text-ink-1">
+                <span v-else class="num min-w-0 break-words text-right text-sm font-bold text-ink-1">
                   {{ student.phone_number || '-' }}
                 </span>
               </div>
 
               <div class="flex items-start justify-between gap-3 border-b border-line py-2.5">
                 <span class="shrink-0 text-xs font-bold text-ink-3">Line ID</span>
-                <span class="min-w-0 truncate text-right text-sm font-bold text-ink-1">{{ student.line_id || '-' }}</span>
+                <span class="min-w-0 break-words text-right text-sm font-bold text-ink-1">{{ student.line_id || '-' }}</span>
               </div>
 
               <div class="flex items-start justify-between gap-3 py-2.5">
                 <span class="shrink-0 text-xs font-bold text-ink-3">Instagram</span>
-                <span class="min-w-0 truncate text-right text-sm font-bold text-ink-1">{{ student.ig_username || '-' }}</span>
+                <span class="min-w-0 break-words text-right text-sm font-bold text-ink-1">{{ student.ig_username || '-' }}</span>
               </div>
             </div>
           </section>
@@ -317,7 +316,7 @@ onMounted(() => {
                 <span v-if="student.phone_number_parent_relation === '🔒 ไม่มีสิทธิ์เข้าถึง'" class="text-xs font-bold text-ink-3">
                   <i class="bi bi-lock-fill" aria-hidden="true"></i> ปกปิด
                 </span>
-                <span v-else class="min-w-0 truncate text-right text-sm font-bold text-ink-1">
+                <span v-else class="min-w-0 break-words text-right text-sm font-bold text-ink-1">
                   {{ student.phone_number_parent_relation || 'ผู้ปกครอง' }}
                 </span>
               </div>
@@ -330,7 +329,7 @@ onMounted(() => {
                 <a
                   v-else
                   :href="'tel:' + student.phone_number_parent"
-                  class="num min-w-0 truncate text-right font-display text-base font-bold text-brand-700 transition-colors hover:text-brand-800"
+                  class="num min-w-0 break-words text-right font-display text-base font-bold text-brand-700 transition-colors hover:text-brand-800"
                 >
                   {{ student.phone_number_parent || '-' }}
                 </a>

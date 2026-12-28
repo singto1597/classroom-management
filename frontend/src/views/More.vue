@@ -208,7 +208,7 @@ const confirmLogout = () => {
           </div>
 
           <div class="mb-3 flex items-center gap-3">
-            <SrAvatar :seed="userSeed" :size="48" />
+            <SrAvatar :seed="userSeed" :prefix="authStore.prefix" :name="authStore.currentUserName" :size="48" />
             <div class="min-w-0 flex-1">
               <b class="block truncate text-base font-bold text-ink-1">
                 {{ authStore.currentUserName }}

@@ -6,6 +6,8 @@ import { displayName as personDisplayName } from '@/utils/name';
 import PageIntro from '@/components/ui/PageIntro.vue';
 import StateBlock from '@/components/ui/StateBlock.vue';
 import SkeletonRows from '@/components/ui/SkeletonRows.vue';
+import SrAvatar from '@/components/syncroom/SrAvatar.vue';
+import SrIcon from '@/components/syncroom/SrIcon.vue';
 import type { Student } from '@/types/student';
 
 // Types
@@ -109,17 +111,6 @@ const fetchStudents = async () => {
 };
 
 onMounted(fetchStudents);
-
-// 🎨 Academic Ledger ใช้สีเน้นเดียว (brand-700) ทุกตำแหน่งจึงได้โทนเดียวกัน
-// คงลายเซ็นเดิม (theme, type) ไว้เพื่อไม่ให้กระทบจุดเรียกใช้
-const themeClasses = {
-  borderTop: 'border-t-brand-700',
-  borderLeft: 'border-s-brand-700',
-  text: 'text-brand-700',
-  iconBg: 'bg-brand-50 text-brand-700',
-} as const;
-
-const getThemeClasses = (_theme: string, type: keyof typeof themeClasses) => themeClasses[type];
 </script>
 
 <template>
@@ -167,19 +158,14 @@ const getThemeClasses = (_theme: string, type: keyof typeof themeClasses) => the
             :to="getStudentLink(president)"
             class="card-hover flex items-center gap-3 rounded-control border border-line bg-canvas p-3"
           >
-            <div
-              class="flex h-11 w-11 shrink-0 items-center justify-center rounded-control text-xl"
-              :class="getThemeClasses('amber', 'iconBg')"
-            >
-              <i class="bi bi-award-fill" aria-hidden="true"></i>
-            </div>
+            <SrAvatar :seed="president.student_no" :prefix="president.prefix" :size="42" />
             <div class="min-w-0 flex-1">
-              <p class="truncate font-bold text-ink">{{ displayName(president) }}</p>
-              <p class="num mt-0.5 truncate text-xs text-ink-3">
+              <p class="break-words font-bold text-ink">{{ displayName(president) }}</p>
+              <p class="num mt-0.5 text-xs text-ink-3">
                 เลขที่ {{ president.student_no }}
               </p>
             </div>
-            <i class="bi bi-chevron-right shrink-0 text-ink-3" aria-hidden="true"></i>
+            <SrIcon name="chev" :size="18" class="shrink-0 text-ink-3" />
           </RouterLink>
 
           <div
@@ -209,20 +195,15 @@ const getThemeClasses = (_theme: string, type: keyof typeof themeClasses) => the
                 :to="getStudentLink(slot.student)"
                 class="card-hover flex items-center gap-3 rounded-control border border-line bg-canvas p-3"
               >
-                <div
-                  class="flex h-9 w-9 shrink-0 items-center justify-center rounded-control text-base"
-                  :class="getThemeClasses(slot.config.theme, 'iconBg')"
-                >
-                  <i :class="`bi ${slot.config.icon}`" aria-hidden="true"></i>
-                </div>
+                <SrAvatar :seed="slot.student.student_no" :prefix="slot.student.prefix" :size="38" />
                 <div class="min-w-0 flex-1">
-                  <p class="truncate text-xs font-bold text-ink-3">
+                  <p class="text-xs font-bold text-ink-3">
                     {{ slot.config.label }}
                   </p>
-                  <p class="truncate text-sm font-bold text-ink">
+                  <p class="break-words text-sm font-bold text-ink">
                     {{ displayName(slot.student) }}
                   </p>
-                  <p class="num truncate text-xs text-ink-3">
+                  <p class="num text-xs text-ink-3">
                     เลขที่ {{ slot.student.student_no }}
                   </p>
                 </div>
@@ -254,20 +235,15 @@ const getThemeClasses = (_theme: string, type: keyof typeof themeClasses) => the
             :to="getStudentLink(dept.head)"
             class="card-hover flex items-center gap-3 rounded-control border border-line bg-canvas p-3"
           >
-            <div
-              class="flex h-10 w-10 shrink-0 items-center justify-center rounded-control text-lg"
-              :class="getThemeClasses(dept.colorTheme, 'iconBg')"
-            >
-              <i :class="`bi ${dept.icon}`" aria-hidden="true"></i>
-            </div>
+            <SrAvatar :seed="dept.head.student_no" :prefix="dept.head.prefix" :size="40" />
             <div class="min-w-0 flex-1">
-              <p class="truncate text-xs font-bold text-ink-3">
+              <p class="text-xs font-bold text-ink-3">
                 {{ rolesConfig[dept.role]?.label || dept.label }}
               </p>
-              <p class="truncate font-bold text-ink">{{ displayName(dept.head) }}</p>
-              <p class="num truncate text-xs text-ink-3">เลขที่ {{ dept.head.student_no }}</p>
+              <p class="break-words font-bold text-ink">{{ displayName(dept.head) }}</p>
+              <p class="num text-xs text-ink-3">เลขที่ {{ dept.head.student_no }}</p>
             </div>
-            <i class="bi bi-chevron-right shrink-0 text-ink-3" aria-hidden="true"></i>
+            <SrIcon name="chev" :size="18" class="shrink-0 text-ink-3" />
           </RouterLink>
 
           <div
@@ -322,17 +298,12 @@ const getThemeClasses = (_theme: string, type: keyof typeof themeClasses) => the
             :to="getStudentLink(treasurer)"
             class="card-hover flex items-center gap-3 rounded-control border border-line bg-canvas p-3"
           >
-            <div
-              class="flex h-10 w-10 shrink-0 items-center justify-center rounded-control text-lg"
-              :class="getThemeClasses('amber', 'iconBg')"
-            >
-              <i class="bi bi-safe2-fill" aria-hidden="true"></i>
-            </div>
+            <SrAvatar :seed="treasurer.student_no" :prefix="treasurer.prefix" :size="40" />
             <div class="min-w-0 flex-1">
-              <p class="truncate font-bold text-ink">{{ displayName(treasurer) }}</p>
-              <p class="num truncate text-xs text-ink-3">เลขที่ {{ treasurer.student_no }}</p>
+              <p class="break-words font-bold text-ink">{{ displayName(treasurer) }}</p>
+              <p class="num text-xs text-ink-3">เลขที่ {{ treasurer.student_no }}</p>
             </div>
-            <i class="bi bi-chevron-right shrink-0 text-ink-3" aria-hidden="true"></i>
+            <SrIcon name="chev" :size="18" class="shrink-0 text-ink-3" />
           </RouterLink>
 
           <div
