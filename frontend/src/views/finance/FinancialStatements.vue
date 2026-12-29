@@ -20,6 +20,7 @@ import StateBlock from '@/components/ui/StateBlock.vue';
 import SkeletonRows from '@/components/ui/SkeletonRows.vue';
 import AppTabs from '@/components/ui/AppTabs.vue';
 import type { AppTabItem } from '@/components/ui/AppTabs.vue';
+import SrIcon from '@/components/syncroom/SrIcon.vue';
 import PeriodPicker from '@/components/finance/PeriodPicker.vue';
 import StatementTable from '@/components/finance/StatementTable.vue';
 import { useDialog } from '@/composables/useDialog';
@@ -358,12 +359,13 @@ const exportExcel = async () => {
 <template>
   <div class="space-y-4 sm:space-y-5">
     <PageIntro
-      description="งบทดลอง งบกำไรขาดทุน และงบดุล ของห้องนี้"
+      title="งบการเงิน"
+      description="งบทดลอง งบกำไรขาดทุน และงบดุล คำนวณจากสมุดบัญชีคู่จริงของห้องนี้"
     >
       <template #actions>
         <button type="button" class="btn-ghost-ui" :disabled="isExporting" @click="exportExcel">
-          <i class="bi bi-file-earmark-excel" aria-hidden="true"></i>
-          ส่งออก Excel
+          <SrIcon name="download" :size="17" />
+          <span>{{ isExporting ? 'กำลังสร้างไฟล์...' : 'ส่งออก Excel' }}</span>
         </button>
       </template>
     </PageIntro>
@@ -381,13 +383,14 @@ const exportExcel = async () => {
     <!-- ⚠️ note = ตัวเลขครอบช่วงแคบกว่าที่ผู้ใช้เลือก → ต้องเด่นพอที่จะไม่ถูกอ่านข้าม -->
     <div
       v-if="activeNote"
-      class="flex items-start gap-2.5 rounded-card border border-warn-200 bg-warn-50 p-3.5 sm:p-4"
+      class="sr-soft-warning flex items-start gap-2.5"
       role="status"
+      data-test="statement-clamp-note"
     >
-      <i class="bi bi-exclamation-triangle-fill mt-0.5 shrink-0 text-warn-600" aria-hidden="true"></i>
+      <SrIcon name="alert" :size="18" class="mt-0.5 shrink-0" />
       <div class="min-w-0">
-        <p class="text-sm font-bold text-warn-800">ช่วงเวลาถูกปรับโดยระบบ</p>
-        <p class="mt-0.5 text-sm leading-relaxed text-warn-700">{{ activeNote }}</p>
+        <p class="text-sm font-bold">ช่วงเวลาถูกปรับโดยระบบ</p>
+        <p class="mt-0.5 text-sm leading-relaxed">{{ activeNote }}</p>
       </div>
     </div>
 
@@ -402,8 +405,8 @@ const exportExcel = async () => {
       title="ยังไม่มีข้อมูลในช่วงเวลานี้"
       :hint="
         activeTab === 'income-statement'
-          ? 'ลองขยายช่วงวันที่ให้กว้างขึ้น — งบนี้เริ่มนับตั้งแต่ 1 ก.ย. 2026 เป็นต้นมา'
-          : 'ลองเลื่อนวันที่ให้อยู่หลัง 1 ก.ย. 2026 ซึ่งเป็นวันที่ระบบเริ่มเก็บบัญชีคู่'
+          ? 'ลองขยายช่วงวันที่ให้กว้างขึ้น — งบนี้เริ่มนับตั้งแต่ 1 ก.ย. 2569 เป็นต้นมา'
+          : 'ลองเลื่อนวันที่ให้อยู่หลัง 1 ก.ย. 2569 ซึ่งเป็นวันที่ระบบเริ่มเก็บบัญชีคู่'
       "
     />
 
@@ -411,119 +414,106 @@ const exportExcel = async () => {
       <!-- KPI ของงบที่กำลังดูอยู่ -->
       <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <template v-if="activeTab === 'trial-balance' && trialBalance">
-          <div class="page-card p-3.5 sm:p-5">
-            <p class="text-caption font-bold text-ink-3">รวมเดบิต</p>
-            <p class="num mt-2 break-words text-lg font-bold text-ink sm:text-2xl">
+          <div class="sr-card !p-3.5 sm:!p-4">
+            <p class="text-xs font-bold text-ink-3">รวมเดบิต</p>
+            <p class="font-display num mt-1.5 break-words text-lg font-bold text-ink-1 sm:text-2xl">
               {{ formatMoney(trialBalance.total_debit) }}
             </p>
           </div>
-          <div class="page-card p-3.5 sm:p-5">
-            <p class="text-caption font-bold text-ink-3">รวมเครดิต</p>
-            <p class="num mt-2 break-words text-lg font-bold text-ink sm:text-2xl">
+          <div class="sr-card !p-3.5 sm:!p-4">
+            <p class="text-xs font-bold text-ink-3">รวมเครดิต</p>
+            <p class="font-display num mt-1.5 break-words text-lg font-bold text-ink-1 sm:text-2xl">
               {{ formatMoney(trialBalance.total_credit) }}
             </p>
           </div>
-          <div class="page-card p-3.5 sm:p-5">
-            <p class="text-caption font-bold text-ink-3">จำนวนบัญชี</p>
-            <p class="num mt-2 text-lg font-bold text-ink sm:text-2xl">
+          <div class="sr-card !p-3.5 sm:!p-4">
+            <p class="text-xs font-bold text-ink-3">จำนวนบัญชี</p>
+            <p class="font-display num mt-1.5 text-lg font-bold text-ink-1 sm:text-2xl">
               {{ trialBalance.ledgers.length }}
             </p>
           </div>
-          <div class="page-card p-3.5 sm:p-5">
-            <p class="text-caption font-bold text-ink-3">สถานะ</p>
+          <div class="sr-card !p-3.5 sm:!p-4">
+            <p class="text-xs font-bold text-ink-3">สมดุลบัญชีคู่</p>
             <p class="mt-2">
               <span
-                class="chip"
-                :class="
-                  trialBalance.is_balanced
-                    ? 'bg-ok-50 text-ok-700'
-                    : 'bg-danger-50 text-danger-700'
-                "
+                class="sr-tag"
+                :class="trialBalance.is_balanced ? 'ok' : 'danger'"
+                data-test="statement-balance-badge"
               >
-                <i
-                  class="bi"
-                  :class="trialBalance.is_balanced ? 'bi-check-circle-fill' : 'bi-x-circle-fill'"
-                  aria-hidden="true"
-                />
-                {{ trialBalance.is_balanced ? 'สมดุล' : 'ไม่สมดุล' }}
+                <SrIcon :name="trialBalance.is_balanced ? 'tick' : 'x'" :size="14" />
+                <span>{{ trialBalance.is_balanced ? 'สมดุล' : 'ไม่สมดุล' }}</span>
               </span>
+            </p>
+            <p class="num mt-1.5 text-xs text-ink-3">
+              ผลต่าง {{ formatMoney(trialBalance.total_debit - trialBalance.total_credit) }}
             </p>
           </div>
         </template>
 
         <template v-else-if="activeTab === 'income-statement' && incomeStatement">
-          <div class="page-card p-3.5 sm:p-5">
-            <p class="text-caption font-bold text-ink-3">รายได้รวม</p>
-            <p class="num mt-2 break-words text-lg font-bold text-ok-600 sm:text-2xl">
+          <div class="sr-card !p-3.5 sm:!p-4">
+            <p class="text-xs font-bold text-ink-3">รายได้รวม</p>
+            <p class="font-display num mt-1.5 break-words text-lg font-bold text-ok-700 sm:text-2xl">
               {{ formatMoney(incomeStatement.total_revenue) }}
             </p>
           </div>
-          <div class="page-card p-3.5 sm:p-5">
-            <p class="text-caption font-bold text-ink-3">ค่าใช้จ่ายรวม</p>
-            <p class="num mt-2 break-words text-lg font-bold text-danger-600 sm:text-2xl">
+          <div class="sr-card !p-3.5 sm:!p-4">
+            <p class="text-xs font-bold text-ink-3">ค่าใช้จ่ายรวม</p>
+            <p class="font-display num mt-1.5 break-words text-lg font-bold text-danger-600 sm:text-2xl">
               {{ formatMoney(incomeStatement.total_expense) }}
             </p>
           </div>
-          <div class="page-card p-3.5 border-s-4 border-s-brand-700 sm:p-5 lg:col-span-2">
-            <p class="text-caption font-bold text-ink-3">
-              กำไร (ขาดทุน) สุทธิ
-            </p>
+          <div class="sr-card border-s-4 border-s-brand !p-3.5 sm:!p-4 lg:col-span-2">
+            <p class="text-xs font-bold text-ink-3">กำไร (ขาดทุน) สุทธิ</p>
             <p
-              class="num mt-2 break-words text-lg font-bold sm:text-2xl"
-              :class="incomeStatement.net_income < 0 ? 'text-danger-600' : 'text-ink'"
+              class="font-display num mt-1.5 break-words text-lg font-bold sm:text-2xl"
+              :class="incomeStatement.net_income < 0 ? 'text-danger-600' : 'text-brand'"
             >
               {{ formatMoney(incomeStatement.net_income) }}
             </p>
-            <p class="mt-1 text-xs font-bold text-ink-3">{{ periodCaption }}</p>
+            <p class="mt-1 text-xs font-semibold text-ink-3">{{ periodCaption }}</p>
           </div>
         </template>
 
         <template v-else-if="balanceSheet">
-          <div class="page-card p-3.5 sm:p-5">
-            <p class="text-caption font-bold text-ink-3">สินทรัพย์รวม</p>
-            <p class="num mt-2 break-words text-lg font-bold text-ink sm:text-2xl">
+          <div class="sr-card !p-3.5 sm:!p-4">
+            <p class="text-xs font-bold text-ink-3">สินทรัพย์รวม</p>
+            <p class="font-display num mt-1.5 break-words text-lg font-bold text-ink-1 sm:text-2xl">
               {{ formatMoney(balanceSheet.assets_total) }}
             </p>
           </div>
-          <div class="page-card p-3.5 sm:p-5">
-            <p class="text-caption font-bold text-ink-3">หนี้สินรวม</p>
-            <p class="num mt-2 break-words text-lg font-bold text-ink sm:text-2xl">
+          <div class="sr-card !p-3.5 sm:!p-4">
+            <p class="text-xs font-bold text-ink-3">หนี้สินรวม</p>
+            <p class="font-display num mt-1.5 break-words text-lg font-bold text-ink-1 sm:text-2xl">
               {{ formatMoney(balanceSheet.liability_total) }}
             </p>
           </div>
-          <div class="page-card p-3.5 sm:p-5">
-            <p class="text-caption font-bold text-ink-3">
-              ส่วนของเจ้าของ
-            </p>
-            <p class="num mt-2 break-words text-lg font-bold text-ink sm:text-2xl">
+          <div class="sr-card !p-3.5 sm:!p-4">
+            <p class="text-xs font-bold text-ink-3">ส่วนของเจ้าของ</p>
+            <p class="font-display num mt-1.5 break-words text-lg font-bold text-brand sm:text-2xl">
               {{ formatMoney(balanceSheet.total_equity_side) }}
             </p>
           </div>
-          <div class="page-card p-3.5 sm:p-5">
-            <p class="text-caption font-bold text-ink-3">สถานะ</p>
+          <div class="sr-card !p-3.5 sm:!p-4">
+            <p class="text-xs font-bold text-ink-3">สมการงบดุล</p>
             <p class="mt-2">
               <span
-                class="chip"
-                :class="
-                  balanceSheet.is_balanced ? 'bg-ok-50 text-ok-700' : 'bg-danger-50 text-danger-700'
-                "
+                class="sr-tag"
+                :class="balanceSheet.is_balanced ? 'ok' : 'danger'"
+                data-test="statement-balance-badge"
               >
-                <i
-                  class="bi"
-                  :class="balanceSheet.is_balanced ? 'bi-check-circle-fill' : 'bi-x-circle-fill'"
-                  aria-hidden="true"
-                />
-                {{ balanceSheet.is_balanced ? 'สมดุล' : 'ไม่สมดุล' }}
+                <SrIcon :name="balanceSheet.is_balanced ? 'tick' : 'x'" :size="14" />
+                <span>{{ balanceSheet.is_balanced ? 'สมดุล' : 'ไม่สมดุล' }}</span>
               </span>
             </p>
-            <p class="num mt-1.5 text-xs font-bold text-ink-3">
+            <p class="num mt-1.5 text-xs text-ink-3">
               กำไรของงวด {{ formatMoney(balanceSheet.period_net_income) }}
             </p>
           </div>
         </template>
       </div>
 
-      <div class="page-card overflow-hidden">
+      <div class="sr-card overflow-hidden !p-0">
         <div class="flex flex-col gap-1.5 border-b border-line p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
           <h2 class="section-title min-w-0 truncate">
             {{ activeTabConfig.label }}

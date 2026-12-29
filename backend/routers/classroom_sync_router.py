@@ -9,6 +9,7 @@ from models.classroom_sync_schemas import (
     BirthdayNotifyResponse,
     DefaultScheduleRequest, OverrideScheduleRequest, RoomSchedulesResponse,
     TaskCreateRequest, TaskEditRequest, TaskResponse, TaskActionResponse,
+    TaskPersonalStatusRequest, TaskPersonalStatusResponse,
     DailyNoteRequest, DailyNoteDeletedResponse, DailySummaryResponse, TaskStatus, ActionWithUserRequest, RoomDataResponse,
     AuditLogResponse
 )
@@ -100,9 +101,9 @@ async def get_room_data(
 async def set_channel(
     req: ChannelSetRequest, 
     request: Request,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user)
 ):
     try:
         client_source, actor = get_audit_context(request, user_ctx)
@@ -120,9 +121,9 @@ async def set_channel(
 async def apply_auto_channels(
     req: AutoChannelsRequest,
     request: Request,
+    api_key: str = Depends(verify_api_key),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    api_key: str = Depends(verify_api_key),
 ):
     """🤖 system RPC ของบอท: บันทึกช่องที่บอทสร้างเอง (`announcement`/`birthday`/`info`)
 
@@ -148,9 +149,9 @@ async def apply_auto_channels(
 async def set_channel_mute(
     req: ChannelMuteRequest,
     request: Request,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     """🔇 เปิด/ปิดการส่งข้อความของบอทใน **ช่องเดียว** (ไม่กระทบช่องอื่นของห้อง)
 
@@ -176,9 +177,9 @@ async def set_channel_mute(
 async def set_notify_time(
     req: TimeSetRequest, 
     request: Request,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user)
 ):
     try:
         client_source, actor = get_audit_context(request, user_ctx)
@@ -205,9 +206,9 @@ async def get_schedules(
 async def set_default_schedule(
     req: DefaultScheduleRequest, 
     request: Request,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user)
 ):
     try:
         client_source, actor = get_audit_context(request, user_ctx)
@@ -223,9 +224,9 @@ async def set_default_schedule(
 async def set_override(
     req: OverrideScheduleRequest, 
     request: Request,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user)
 ):
     try:
         client_source, actor = get_audit_context(request, user_ctx)
@@ -241,51 +242,60 @@ async def set_override(
 async def add_task(
     req: TaskCreateRequest, 
     request: Request,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user)
 ):
-    client_source, actor = get_audit_context(request, user_ctx)
-    await ClassroomService.add_task(
-        pool, req.task_name, req.task_detail, req.due_date, req.user_name, room_id=room_id,
-        client_source=client_source, actor_identifier=actor, user_id=user_ctx.get("user_id")
-    )
-    return SuccessResponse()
+    try:
+        client_source, actor = get_audit_context(request, user_ctx)
+        await ClassroomService.add_task(
+            pool, req.task_name, req.task_detail, req.due_date, req.user_name, room_id=room_id,
+            client_source=client_source, actor_identifier=actor, user_id=user_ctx.get("user_id")
+        )
+        return SuccessResponse()
+    except ForbiddenError as e:
+        raise HTTPException(status_code=403, detail=str(e))
 
 @router.get("/{target_id}/tasks", response_model=List[TaskResponse])
 async def get_tasks(
     request: Request,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     status: TaskStatus = Query(TaskStatus.PENDING), 
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user)
 ):
-    client_source, actor = get_audit_context(request, user_ctx)
-    return await ClassroomService.get_tasks(
-        pool, client_source=client_source, actor_identifier=actor,
-        status=status.value, room_id=room_id, user_id=user_ctx.get("user_id")
-    )
+    try:
+        client_source, actor = get_audit_context(request, user_ctx)
+        return await ClassroomService.get_tasks(
+            pool, client_source=client_source, actor_identifier=actor,
+            status=status.value, room_id=room_id, user_id=user_ctx.get("user_id")
+        )
+    except ForbiddenError as e:
+        raise HTTPException(status_code=403, detail=str(e))
 
 @router.get("/{target_id}/tasks/deleted", response_model=List[TaskResponse])
 async def get_deleted_tasks(
     request: Request,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user)
 ):
-    client_source, actor = get_audit_context(request, user_ctx)
-    return await ClassroomService.get_deleted_tasks(
-        pool, room_id=room_id,
-        client_source=client_source, actor_identifier=actor, user_id=user_ctx.get("user_id")
-    )
+    try:
+        client_source, actor = get_audit_context(request, user_ctx)
+        return await ClassroomService.get_deleted_tasks(
+            pool, room_id=room_id,
+            client_source=client_source, actor_identifier=actor, user_id=user_ctx.get("user_id")
+        )
+    except ForbiddenError as e:
+        raise HTTPException(status_code=403, detail=str(e))
 
 @router.get("/{target_id}/tasks/{task_id}", response_model=TaskResponse)
 async def get_task_by_id(
     task_id: int, 
     request: Request,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user)
 ):
     try:
         client_source, actor = get_audit_context(request, user_ctx)
@@ -295,15 +305,17 @@ async def get_task_by_id(
         )
     except TaskNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e))
+    except ForbiddenError as e:
+        raise HTTPException(status_code=403, detail=str(e))
 
 @router.put("/{target_id}/tasks/{task_id}", response_model=SuccessResponse)
 async def edit_task(
     task_id: int, 
     req: TaskEditRequest, 
     request: Request,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user)
 ):
     try:
         client_source, actor = get_audit_context(request, user_ctx)
@@ -314,15 +326,17 @@ async def edit_task(
         return SuccessResponse()
     except TaskNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e))
+    except ForbiddenError as e:
+        raise HTTPException(status_code=403, detail=str(e))
 
 @router.delete("/{target_id}/tasks/{task_id}", response_model=TaskActionResponse)
 async def delete_task(
     task_id: int, 
     req: ActionWithUserRequest, 
     request: Request,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user)
 ):
     try:
         client_source, actor = get_audit_context(request, user_ctx)
@@ -341,9 +355,9 @@ async def mark_task_done(
     task_id: int, 
     req: ActionWithUserRequest, 
     request: Request,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user)
 ):
     try:
         client_source, actor = get_audit_context(request, user_ctx)
@@ -354,15 +368,59 @@ async def mark_task_done(
         return TaskActionResponse(task_name=task_name)
     except TaskNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e))
+    except ForbiddenError as e:
+        raise HTTPException(status_code=403, detail=str(e))
+
+@router.patch("/{target_id}/tasks/{task_id}/pending", response_model=TaskActionResponse)
+async def mark_task_pending(
+    task_id: int,
+    req: ActionWithUserRequest,
+    request: Request,
+    user_ctx: dict = Depends(get_current_user),
+    room_id: int = Depends(resolve_target_to_room_id),
+    pool: asyncpg.Pool = Depends(get_db_pool),
+):
+    try:
+        client_source, actor = get_audit_context(request, user_ctx)
+        task_name = await ClassroomService.mark_task_pending(
+            pool, task_id, req.user_name, room_id=room_id,
+            client_source=client_source, actor_identifier=actor, user_id=user_ctx.get("user_id")
+        )
+        return TaskActionResponse(task_name=task_name)
+    except TaskNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except ForbiddenError as e:
+        raise HTTPException(status_code=403, detail=str(e))
+
+@router.put("/{target_id}/tasks/{task_id}/my-status", response_model=TaskPersonalStatusResponse)
+async def set_personal_task_status(
+    task_id: int,
+    req: TaskPersonalStatusRequest,
+    request: Request,
+    user_ctx: dict = Depends(get_current_user),
+    room_id: int = Depends(resolve_target_to_room_id),
+    pool: asyncpg.Pool = Depends(get_db_pool),
+):
+    try:
+        client_source, actor = get_audit_context(request, user_ctx)
+        res = await ClassroomService.set_personal_task_status(
+            pool, task_id=task_id, completed=req.completed, room_id=room_id,
+            user_id=user_ctx["user_id"], client_source=client_source, actor_identifier=actor
+        )
+        return TaskPersonalStatusResponse(**res)
+    except TaskNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except ForbiddenError as e:
+        raise HTTPException(status_code=403, detail=str(e))
 
 @router.patch("/{target_id}/tasks/{task_id}/restore", response_model=TaskActionResponse)
 async def restore_task(
     task_id: int, 
     req: ActionWithUserRequest, 
     request: Request,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user)
 ):
     try:
         client_source, actor = get_audit_context(request, user_ctx)
@@ -373,14 +431,16 @@ async def restore_task(
         return TaskActionResponse(task_name=task_name)
     except TaskNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e))
+    except ForbiddenError as e:
+        raise HTTPException(status_code=403, detail=str(e))
 
 @router.post("/{target_id}/notes", response_model=SuccessResponse)
 async def add_daily_note(
     req: DailyNoteRequest, 
     request: Request,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user)
 ):
     try:
         client_source, actor = get_audit_context(request, user_ctx)
@@ -397,9 +457,9 @@ async def delete_daily_note(
     target_date: date, 
     req: ActionWithUserRequest, 
     request: Request,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user)
 ):
     try:
         client_source, actor = get_audit_context(request, user_ctx)

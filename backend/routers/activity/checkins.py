@@ -33,9 +33,9 @@ router = APIRouter()
 async def list_checkin_sheets(
     activity_id: int,
     request: Request,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     """GET /api/classroom/{room_id}/activities/{activity_id}/checkins → รายการแผ่นเช็คชื่อ + checked/total"""
     client_source, actor = get_audit_context(request, user_ctx)
@@ -59,9 +59,9 @@ async def create_checkin_sheet(
     activity_id: int,
     req: CheckinSheetCreateRequest,
     request: Request,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     """POST /activities/{activity_id}/checkins — body: {title, event_date?, user_name}"""
     try:
@@ -91,9 +91,9 @@ async def get_checkin_sheet(
     activity_id: int,
     sheet_id: int,
     request: Request,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     client_source, actor = get_audit_context(request, user_ctx)
     try:
@@ -118,9 +118,9 @@ async def update_checkin_sheet(
     sheet_id: int,
     req: CheckinSheetUpdateRequest,
     request: Request,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     try:
         client_source, actor = get_audit_context(request, user_ctx)
@@ -152,9 +152,9 @@ async def delete_checkin_sheet(
     sheet_id: int,
     req: ActionWithUserRequest,
     request: Request,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     try:
         client_source, actor = get_audit_context(request, user_ctx)
@@ -182,9 +182,9 @@ async def upsert_checkin_record(
     participant_id: int,
     req: CheckinRecordUpsertRequest,
     request: Request,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     """PUT /activities/{activity_id}/checkins/{sheet_id}/records/{participant_id} — body: {is_present, user_name}"""
     try:
@@ -216,9 +216,9 @@ async def batch_update_checkin_records(
     sheet_id: int,
     req: CheckinRecordsBatchRequest,
     request: Request,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     """POST /activities/{activity_id}/checkins/{sheet_id}/records — body: {records: [{participant_id, is_present}], user_name}"""
     try:

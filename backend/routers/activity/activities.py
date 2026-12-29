@@ -45,9 +45,9 @@ router = APIRouter()
 async def create_activity(
     req: ActivityCreateRequest,
     request: Request,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     """
     สร้างกิจกรรมใหม่ พร้อมรายชื่อผู้เข้าร่วม (หลายคน) ภายใน transaction เดียว
@@ -86,12 +86,12 @@ async def create_activity(
 @router.get("/{target_id}/activities", response_model=List[ActivityResponse], summary="รายการกิจกรรมทั้งหมด")
 async def list_activities(
     request: Request,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     status: Optional[str] = None,
     include_participants: bool = False,
     category: Optional[str] = None,
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     """
     ดึงรายการกิจกรรมของห้อง (เรียงตามวัน activity_date)
@@ -123,9 +123,9 @@ async def list_activities(
 @router.get("/{target_id}/activities/me/roles", response_model=List[dict], summary="กิจกรรม + หน้าที่ของฉัน")
 async def get_my_activity_roles(
     request: Request,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     """
     คืนกิจกรรมทั้งหมดที่ user นี้เข้าร่วม พร้อม role_detail + metadata (เบอร์รถบัส ฯลฯ)
@@ -151,9 +151,9 @@ async def get_my_activity_roles(
 async def get_activity(
     activity_id: int,
     request: Request,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     client_source, actor = get_audit_context(request, user_ctx)
     try:
@@ -176,9 +176,9 @@ async def update_activity(
     activity_id: int,
     req: ActivityUpdateRequest,
     request: Request,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     """
     PATCH กิจกรรม — ส่งแค่ฟิลด์ที่อยากแก้ (exclude_unset=True)
@@ -213,9 +213,9 @@ async def delete_activity(
     activity_id: int,
     req: ActionWithUserRequest,
     request: Request,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     try:
         client_source, actor = get_audit_context(request, user_ctx)

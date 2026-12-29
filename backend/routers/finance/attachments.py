@@ -73,9 +73,9 @@ async def upload_finance_attachments(
     owner_id: int,
     files: List[UploadFile] = File(...),
     kind: Optional[str] = Form(None),
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     try:
         client_source, actor = get_audit_context(request, user_ctx)
@@ -105,9 +105,9 @@ async def list_finance_attachments(
     owner_type: OwnerType,
     owner_id: int,
     include_related: bool = Query(False),
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     try:
         return await attachment_service.list_attachments(
@@ -129,9 +129,9 @@ async def list_finance_attachments(
 async def delete_finance_attachment(
     request: Request,
     attachment_id: str,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     try:
         client_source, actor = get_audit_context(request, user_ctx)

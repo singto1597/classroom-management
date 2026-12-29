@@ -531,6 +531,14 @@ class CollectionsMixin:
                 target_room_id = await cls.resolve_room_id(conn, server_id, room_id)
                 # 🛡️ สมาชิกห้องดูได้ (transparency) แต่ต้องเป็นสมาชิกห้องนี้เท่านั้น (กันข้ามห้อง)
                 await require_member(conn, target_room_id, user_id)
+                col_row = await conn.fetchrow(
+                    """SELECT id, title, amount, due_date, status
+                       FROM fee_collections
+                       WHERE id = $1 AND room_id = $2 AND deleted_at IS NULL""",
+                    collection_id, target_room_id,
+                )
+                if not col_row:
+                    raise RoomNotFoundError("ไม่พบรายการเก็บเงินนี้")
                 sql = """
                     SELECT
                         SP.id as payment_id, SP.student_id, SP.status, SP.paid_amount, SP.paid_at, SP.slip_image_url,
@@ -546,12 +554,16 @@ class CollectionsMixin:
                     JOIN students S ON SP.student_id = S.id
                     LEFT JOIN v_student_profiles U ON U.student_id = S.id
                     JOIN fee_collections FC ON SP.collection_id = FC.id
-                    WHERE SP.collection_id = $1 AND S.room_id = $2
+                    WHERE SP.collection_id = $1 AND S.room_id = $2 AND SP.deleted_at IS NULL
                     ORDER BY S.student_no ASC
                 """
                 rows = await conn.fetch(sql, collection_id, target_room_id)
                 total = len(rows)
-                paid_count = sum(1 for r in rows if r['status'] == 'paid')
+                paid_count = sum(
+                    1 for r in rows
+                    if r['status'] in ('paid', 'waived')
+                    or (float(r['total_amount']) - float(r['paid_amount'] or 0) - float(r['written_off_amount'] or 0)) <= 0.005
+                )
                 # [TIMEZONE] `paid_at` เป็น TIMESTAMP (naive) ที่เก็บเวลา UTC (เขียนด้วย NOW())
                 # ต้องเติม tzinfo ก่อนส่งออก API ไม่งั้น JS จะตีเป็นเวลาเบราว์เซอร์ ⇒ เพี้ยน 7 ชม.
                 # (ดู helpers._as_utc) — เป็นคู่เดียวกับ created_at ของฝั่ง legacy
@@ -560,7 +572,15 @@ class CollectionsMixin:
                     d = dict(r)
                     d["paid_at"] = _as_utc(d.get("paid_at"))
                     students.append(d)
-                result = {"collection_id": collection_id, "summary": {"total": total, "paid": paid_count, "pending": total - paid_count}, "students": students}
+                result = {
+                    "collection_id": collection_id,
+                    "title": col_row["title"],
+                    "amount": round(float(col_row["amount"]), 2),
+                    "due_date": col_row["due_date"],
+                    "status": col_row["status"],
+                    "summary": {"total": total, "paid": paid_count, "pending": total - paid_count},
+                    "students": students,
+                }
 
                 exec_time = int((time.time() - start_time) * 1000)
                 await service_logger.log(
@@ -685,6 +705,9 @@ class CollectionsMixin:
                 rows = await conn.fetch(f"""
                     SELECT SP.id as payment_id, FC.id as collection_id, FC.title,
                            (FC.amount - COALESCE(SP.paid_amount, 0) - COALESCE(SP.written_off_amount, 0)) AS amount,
+                           FC.amount AS original_amount,
+                           COALESCE(SP.paid_amount, 0) AS paid_amount,
+                           COALESCE(SP.written_off_amount, 0) AS written_off_amount,
                            FC.due_date, FC.status AS collection_status,
                            FC.collection_kind AS collection_kind,
                            F.id AS fine_id
@@ -702,6 +725,9 @@ class CollectionsMixin:
                 for r in rows:
                     row_dict = dict(r)
                     row_dict['amount'] = round(float(row_dict['amount']), 2)
+                    row_dict['original_amount'] = round(float(row_dict['original_amount']), 2)
+                    row_dict['paid_amount'] = round(float(row_dict['paid_amount']), 2)
+                    row_dict['written_off_amount'] = round(float(row_dict['written_off_amount']), 2)
                     formatted_debts.append(row_dict)
                     total_pending += row_dict['amount']
                 total_pending = round(total_pending, 2)
@@ -884,11 +910,20 @@ class CollectionsMixin:
                 await require_member(conn, target_room_id, user_id)
                 # 🚫 โปรเจกต์ซ่อนของค่าปรับ (`collection_kind='fine'`) ต้องไม่โผล่ในหน้าแคมเปญ
                 rows = await conn.fetch(
-                    """SELECT id, title, amount, due_date, status, collection_kind,
-                              late_fee_mode, late_fee_amount, late_fee_grace_days
-                       FROM fee_collections
-                       WHERE room_id = $1 AND collection_kind = $2 AND deleted_at IS NULL
-                       ORDER BY id DESC""",
+                    """SELECT FC.id, FC.title, FC.amount, FC.due_date, FC.status, FC.collection_kind,
+                              FC.late_fee_mode, FC.late_fee_amount, FC.late_fee_grace_days,
+                              COUNT(SP.id)::int AS total_students,
+                              COUNT(SP.id) FILTER (
+                                  WHERE SP.status IN ('paid', 'waived')
+                                     OR (FC.amount - COALESCE(SP.paid_amount, 0) - COALESCE(SP.written_off_amount, 0)) <= 0.005
+                              )::int AS paid_students,
+                              COALESCE(BOOL_OR(COALESCE(SP.paid_amount, 0) > 0), FALSE) AS has_payments
+                       FROM fee_collections FC
+                       LEFT JOIN student_payments SP
+                              ON SP.collection_id = FC.id AND SP.deleted_at IS NULL
+                       WHERE FC.room_id = $1 AND FC.collection_kind = $2 AND FC.deleted_at IS NULL
+                       GROUP BY FC.id
+                       ORDER BY FC.id DESC""",
                     target_room_id, COLLECTION_KIND_PROJECT,
                 )
                 result = [dict(row) for row in rows]

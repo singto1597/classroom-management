@@ -8,6 +8,7 @@
  */
 import { computed } from 'vue';
 import SrIcon from '@/components/syncroom/SrIcon.vue';
+import { formatMoney } from '@/utils/money';
 import type {
   Account,
   Budget,
@@ -221,7 +222,7 @@ const onAttachmentInput = (event: Event) => {
 
     <!-- ตัวเลือกเพิ่มเติมแบบพับเก็บ (เปิดเฉพาะเมื่อต้องการแยกกระเป๋า/ผูกงบ/ใบกระดาษ) -->
     <details :open="hasCustomAdvanced || undefined" class="mt-3 border-t border-line/80 pt-2.5">
-      <summary class="cursor-pointer select-none text-xs font-semibold text-ink-3 hover:text-brand">
+      <summary class="flex min-h-11 cursor-pointer select-none items-center text-xs font-semibold text-ink-3 hover:text-brand">
         ตัวเลือกเพิ่มเติม (กระเป๋าแยก · ผูกงบประมาณ · ใบกระดาษ · แหล่งเงิน)
       </summary>
 
@@ -239,7 +240,7 @@ const onAttachmentInput = (event: Event) => {
           >
             <option value="" disabled>— เลือกกระเป๋า —</option>
             <option v-for="acc in accounts" :key="acc.id" :value="acc.id">
-              {{ acc.account_name }}
+              {{ acc.account_name }} (คงเหลือ {{ formatMoney(acc.balance) }})
             </option>
           </select>
           <p

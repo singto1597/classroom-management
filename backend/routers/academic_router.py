@@ -62,9 +62,9 @@ def _http_error(exc: Exception) -> HTTPException:
     summary="ปีการศึกษาและเทอมทั้งหมดของห้อง (สมาชิกอ่านได้)",
 )
 async def list_periods(
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     try:
         data = await academic_service.list_periods(
@@ -83,9 +83,9 @@ async def list_periods(
 async def create_year(
     payload: AcademicYearCreate,
     request: Request,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     client_source, actor = get_audit_context(request, user_ctx)
     try:
@@ -115,9 +115,9 @@ async def update_year(
     year_id: int,
     payload: AcademicYearUpdate,
     request: Request,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     client_source, actor = get_audit_context(request, user_ctx)
     data = payload.model_dump(exclude_unset=True)
@@ -146,9 +146,9 @@ async def update_year(
 async def delete_year(
     year_id: int,
     request: Request,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     client_source, actor = get_audit_context(request, user_ctx)
     try:
@@ -174,9 +174,9 @@ async def create_term(
     year_id: int,
     payload: AcademicTermCreate,
     request: Request,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     client_source, actor = get_audit_context(request, user_ctx)
     try:
@@ -206,9 +206,9 @@ async def update_term(
     term_id: int,
     payload: AcademicTermUpdate,
     request: Request,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     client_source, actor = get_audit_context(request, user_ctx)
     data = payload.model_dump(exclude_unset=True)
@@ -237,9 +237,9 @@ async def update_term(
 async def delete_term(
     term_id: int,
     request: Request,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     client_source, actor = get_audit_context(request, user_ctx)
     try:
@@ -264,9 +264,9 @@ async def delete_term(
 async def set_current_period(
     payload: SetCurrentPeriodRequest,
     request: Request,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     client_source, actor = get_audit_context(request, user_ctx)
     try:

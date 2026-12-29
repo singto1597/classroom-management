@@ -1,12 +1,9 @@
 <script setup lang="ts">
 /**
  * 🗂️ Dropdown สลับห้องเรียน — Teleport ไป body เพื่อไม่ให้ z-index แพ้ stacking
- * context ของ layout
- *
- * เหลือเมนูเดียวโดยเจตนา: งานบัญชี/โปรไฟล์ย้ายไปหน้า "เพิ่มเติม" และ `/account`
- * ⇒ header ไม่ต้องถือสถานะเมนูโปรไฟล์อีก
+ * context ของ layout · รองรับปิดด้วย Esc และคืนโฟกัสจุดเปิดผ่าน shell
  */
-import { computed } from 'vue';
+import { computed, onBeforeUnmount, watch } from 'vue';
 import type { UserRoom } from '@/types/classroom';
 import type { ShellMenu } from './useAppShell';
 
@@ -26,6 +23,29 @@ const emit = defineEmits<{
   selectRoom: [room: UserRoom];
   changeRoom: [];
 }>();
+
+const onKeydown = (event: KeyboardEvent) => {
+  if (event.key === 'Escape') {
+    event.stopPropagation();
+    emit('close');
+  }
+};
+
+watch(
+  () => props.which,
+  (which) => {
+    if (which) {
+      window.addEventListener('keydown', onKeydown);
+    } else {
+      window.removeEventListener('keydown', onKeydown);
+    }
+  },
+  { immediate: true },
+);
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKeydown);
+});
 </script>
 
 <template>
@@ -35,7 +55,7 @@ const emit = defineEmits<{
     <Transition name="dropdown-anim">
       <div
         v-if="which === 'roomSwitcher'"
-        class="fixed z-[80] w-60 max-w-[calc(100vw-2rem)] overflow-hidden rounded-card border border-line bg-surface py-1.5 shadow-lg"
+        class="fixed z-[80] w-60 max-w-[calc(100vw_-_2rem)] overflow-hidden rounded-card border border-line bg-surface py-1.5 shadow-lg"
         :style="position"
         role="menu"
         aria-label="สลับห้องเรียน"
@@ -50,7 +70,7 @@ const emit = defineEmits<{
             :key="room.room_id"
             type="button"
             role="menuitem"
-            class="flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-canvas"
+            class="flex min-h-11 w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-canvas"
             @click.stop="emit('selectRoom', room)"
           >
             <i
@@ -74,7 +94,7 @@ const emit = defineEmits<{
         <button
           type="button"
           role="menuitem"
-          class="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm font-semibold text-ink-2 transition-colors hover:bg-canvas hover:text-brand"
+          class="flex min-h-11 w-full items-center gap-3 px-4 py-2.5 text-left text-sm font-semibold text-ink-2 transition-colors hover:bg-canvas hover:text-brand"
           @click.stop="emit('changeRoom')"
         >
           <i class="bi bi-grid-3x3-gap text-base" aria-hidden="true"></i>

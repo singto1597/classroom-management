@@ -44,12 +44,12 @@ from .thai_date import format_buddhist_date
 MIN_COMPARE_ACTIVITIES = 2
 MAX_COMPARE_ACTIVITIES = 3
 
-# สี/สไตล์ใช้ค่าเดียวกับ export เดี่ยว (export.py) เพื่อให้สองไฟล์หน้าตาเดียวกัน
-HEADER_FILL_HEX = "8B5CF6"   # ม่วง (ธีมกิจกรรม)
-TOTAL_FILL_HEX = "EDE9FE"    # ม่วงอ่อน (แถวรวม)
-ZEBRA_FILL_HEX = "F5F3FF"
+# สี/สไตล์ใช้ค่าเดียวกับ export เดี่ยว (export.py) ตามธีม SyncRoom v3
+HEADER_FILL_HEX = "BA203B"   # SyncRoom v3 brand
+TOTAL_FILL_HEX = "FCECEF"    # SyncRoom v3 brand-tint
+ZEBRA_FILL_HEX = "FDF6F7"
 BORDER_HEX = "E2E8F0"
-MEMBERSHIP_COLOR_HEX = "7C3AED"
+MEMBERSHIP_COLOR_HEX = "981831"
 
 
 def display_nickname(member: dict) -> str:

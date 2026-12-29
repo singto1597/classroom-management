@@ -1,24 +1,16 @@
 <script setup lang="ts">
 /**
- * 📊 [FIN-V2 / P5.5] MonthlyReportWizard — สร้าง/ปิดงบรายเดือน (RPT)
+ * 📊 [FIN-V2 / SyncRoom v3] MonthlyReportWizard — สร้าง/ปิดงบรายเดือน (RPT)
  *
  * ใช้ component เดียวสองโหมด:
- *   - `finance-monthly-report-new` (`/finance/monthly-reports/new`) — ฟอร์มสร้างฉบับร่าง
- *   - `finance-monthly-report` (`/finance/monthly-reports/:id(\d+)`) — วิซาร์ด 3 การ์ด
+ *   - `/finance/monthly-reports/new` — ฟอร์มสร้างฉบับร่าง (เปิดงวดเดิมทันทีหากมีใบใช้งานอยู่แล้ว)
+ *   - `/finance/monthly-reports/:id(\d+)` — วิซาร์ด 3 การ์ด (สรุปบัญชี · นับเงินสดจริง · ยืนยันปิดงบ)
  *
- * ═══════════════════════════════════════════════════════════════════════════
- * กฎที่ห้ามละเมิด
- * ═══════════════════════════════════════════════════════════════════════════
- * 1. 🚫 **ห้ามคำนวณยอดรายรับ/รายจ่าย/เงินสดปิดใน FE** — อ่านจาก `snapshot` ของ backend
- *    ที่ตรึงไว้ตอนออกฉบับร่างเท่านั้น (ยอดหลังออกใบแล้วอาจต่างจากวันนี้)
- * 2. 🔢 `counted_cash` ส่งเป็น **string ทศนิยม 2 ตำแหน่ง** เท่านั้น — ห้ามส่ง number
- *    (floating point ทำให้ backend เห็นผลต่าง 1e-12 แล้วตอบ 400 ทั้งที่กรอกถูก)
- * 3. ✅ ปุ่มปิดงบเปิดเฉพาะ `canFinalize(variance)` — เกณฑ์เดียวกับ backend (|v| < 0.005)
- *    แสดงข้อความบอกเหตุผลเมื่อกดไม่ได้ อย่าปล่อยให้กดแล้วเจอ 400 เปล่า ๆ
- * 4. ↔️ สร้างเสร็จใช้ `router.replace` — กด back ต้องไม่กลับไปฟอร์มสร้างซ้ำ
- *
- * 🗓️ ปีเป็น **พ.ศ.** ตามที่ backend เก็บ (`year_be`) — ไม่แปลงเป็น ค.ศ. บนจอ
- * 📌 เดือนปริยาย = **เดือนก่อน** (ปิดงบเมื่อสิ้นเดือน) และปีถอยเมื่อเดือนก่อนคือธ.ค.
+ * กฎที่ห้ามละเมิด:
+ * 1. ห้ามคำนวณยอดรายรับ/รายจ่าย/เงินสดปิดใน FE — อ่านจาก snapshot ของ backend เท่านั้น
+ * 2. counted_cash ส่งเป็น string ทศนิยม 2 ตำแหน่งเท่านั้น
+ * 3. ปุ่มปิดงบเปิดเฉพาะ canFinalize(variance) (|v| < 0.005)
+ * 4. สร้างเสร็จใช้ router.replace
  */
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -27,12 +19,14 @@ import PageIntro from '@/components/ui/PageIntro.vue';
 import StateBlock from '@/components/ui/StateBlock.vue';
 import SkeletonRows from '@/components/ui/SkeletonRows.vue';
 import AppButton from '@/components/ui/AppButton.vue';
+import SrIcon from '@/components/syncroom/SrIcon.vue';
 import CashCountPanel from '@/components/finance/CashCountPanel.vue';
 
 import { FinanceService } from '@/services/finance';
 import { apiStatus } from '@/services/api';
 import { useAuthStore } from '@/stores/auth';
 import { useDialog } from '@/composables/useDialog';
+import { createLatestGuard } from '@/utils/latest';
 import { downloadBlob } from '@/utils/download';
 import { formatMoney } from '@/utils/money';
 import { formatThaiDateTime, THAI_MONTHS } from '@/utils/datetime';
@@ -48,9 +42,6 @@ const dialog = useDialog();
 const currentRoomId = authStore.currentRoomId!;
 const canManageFinance = computed(() => authStore.canManageFinance);
 
-// ══════════════════════════════════════════════════════════════════════════
-// โหมด: อ่าน `:id` (ตัวเลขเท่านั้น) — route ใหม่ไม่มี param นี้
-// ══════════════════════════════════════════════════════════════════════════
 const reportId = computed<number | null>(() => {
   const raw = route.params.id;
   if (typeof raw !== 'string' || !/^\d+$/.test(raw)) return null;
@@ -60,7 +51,7 @@ const reportId = computed<number | null>(() => {
 const isNewMode = computed(() => reportId.value === null);
 
 // ══════════════════════════════════════════════════════════════════════════
-// โหมด new — ฟอร์มสร้างฉบับร่าง
+// โหมด new — ฟอร์มสร้างฉบับร่าง + ตรวจงวดเดิมที่มีอยู่แล้ว
 // ══════════════════════════════════════════════════════════════════════════
 const nowYm = todayThaiYearMonth();
 const queryYear = Number(route.query.year);
@@ -84,7 +75,48 @@ const formMonth = ref<number>(defaultMonth);
 const formNote = ref('');
 const isCreating = ref(false);
 
+const existingReportsForYear = ref<MonthlyReportResponse[]>([]);
+const existingGuard = createLatestGuard();
+
 const MONTH_OPTIONS = THAI_MONTHS.map((label, index) => ({ value: index + 1, label }));
+
+const loadExistingForYear = async () => {
+  if (!isNewMode.value || !canManageFinance.value) return;
+  if (!Number.isInteger(formYearBe.value) || formYearBe.value < 2500 || formYearBe.value > 2700) {
+    existingReportsForYear.value = [];
+    return;
+  }
+  const token = existingGuard.begin();
+  try {
+    const res = await FinanceService.getMonthlyReports(currentRoomId, {
+      year: formYearBe.value,
+    });
+    if (!existingGuard.isCurrent(token)) return;
+    existingReportsForYear.value = res.items;
+  } catch {
+    if (!existingGuard.isCurrent(token)) return;
+    existingReportsForYear.value = [];
+  }
+};
+
+/** หากงวดที่เลือกมีรายงาน active (draft หรือ final) อยู่แล้ว ให้เปิดใบเดิมแทนการสร้างซ้ำ */
+const existingActiveForSelection = computed<MonthlyReportResponse | null>(
+  () =>
+    existingReportsForYear.value.find(
+      (r) =>
+        r.year_be === formYearBe.value &&
+        r.month === formMonth.value &&
+        (r.status === 'draft' || r.status === 'final'),
+    ) ?? null,
+);
+
+const selectedPeriodLabel = computed(
+  () => `${THAI_MONTHS[formMonth.value - 1] ?? formMonth.value} ${formYearBe.value}`,
+);
+
+const openExistingReport = (existing: MonthlyReportResponse) => {
+  void router.push({ name: 'finance-monthly-report', params: { id: existing.id } });
+};
 
 // ══════════════════════════════════════════════════════════════════════════
 // โหมด id — วิซาร์ด 3 การ์ด
@@ -96,6 +128,8 @@ const isNotFound = ref(false);
 const isDownloadingPdf = ref(false);
 const isFinalizing = ref(false);
 const isVoiding = ref(false);
+
+const detailGuard = createLatestGuard();
 
 /** ยอดนับได้ (string ที่ normalize แล้ว) — seed จาก backend เมื่อปิดงบไปแล้ว */
 const counted = ref<string>('');
@@ -136,21 +170,25 @@ const load = async () => {
     detail.value = null;
     hasError.value = false;
     isNotFound.value = false;
+    void loadExistingForYear();
     return;
   }
+  const token = detailGuard.begin();
   isLoading.value = true;
   hasError.value = false;
   isNotFound.value = false;
   try {
     const res = await FinanceService.getMonthlyReport(currentRoomId, reportId.value);
+    if (!detailGuard.isCurrent(token)) return;
     detail.value = res;
     seedCounted(res);
   } catch (error: unknown) {
+    if (!detailGuard.isCurrent(token)) return;
     detail.value = null;
     if (apiStatus(error) === 404) isNotFound.value = true;
     else hasError.value = true;
   } finally {
-    isLoading.value = false;
+    if (detailGuard.isCurrent(token)) isLoading.value = false;
   }
 };
 
@@ -158,11 +196,23 @@ watch(reportId, () => {
   void load();
 });
 
+watch(formYearBe, () => {
+  if (isNewMode.value) void loadExistingForYear();
+});
+
 onMounted(() => {
   void load();
 });
 
 const createReport = async () => {
+  if (!canManageFinance.value) {
+    void dialog.alert('ไม่มีสิทธิ์', 'ต้องมีสิทธิ์จัดการการเงิน (MANAGE_FINANCE) จึงจะสร้างรายงานปิดงบได้', 'error');
+    return;
+  }
+  if (existingActiveForSelection.value) {
+    openExistingReport(existingActiveForSelection.value);
+    return;
+  }
   if (isCreating.value) return;
   if (!Number.isInteger(formYearBe.value) || formYearBe.value < 2500 || formYearBe.value > 2700) {
     void dialog.alert('ปีไม่ถูกต้อง', 'กรุณาระบุปี พ.ศ. 4 หลัก (เช่น 2569)', 'error');
@@ -184,9 +234,15 @@ const createReport = async () => {
     dialog.notify(`สร้างฉบับร่าง ${res.report.report_no} แล้ว — ตรวจยอดและนับเงินสดต่อได้เลย`);
     detail.value = res;
     seedCounted(res);
-    // ↔️ replace: ปุ่ม back ต้องไม่พากลับไปฟอร์มสร้างซ้ำ
     await router.replace({ name: 'finance-monthly-report', params: { id: res.report.id } });
   } catch (error: unknown) {
+    if (apiStatus(error) === 409) {
+      await loadExistingForYear();
+      if (existingActiveForSelection.value) {
+        openExistingReport(existingActiveForSelection.value);
+        return;
+      }
+    }
     void dialog.alert(
       'สร้างรายงานปิดงบไม่สำเร็จ',
       error instanceof Error ? error.message : 'กรุณาลองใหม่อีกครั้ง',
@@ -197,8 +253,7 @@ const createReport = async () => {
   }
 };
 
-// ── ส่งค่าให้ backend ────────────────────────────────────────────────────────
-/** เติมทศนิยมให้ครบ 2 ตำแหน่งเป็น string — ห้ามแปลงเป็น number (ดูหัวไฟล์ ข้อ 2) */
+/** เติมทศนิยมให้ครบ 2 ตำแหน่งเป็น string — ห้ามแปลงเป็น number */
 const toTwoDecimals = (raw: string): string => {
   const normalized = normalizeCashInput(raw);
   const [whole = '0', frac = ''] = normalized.split('.');
@@ -232,7 +287,6 @@ const finalizeReport = async () => {
     seedCounted(res);
     dialog.notify(`ปิดงบ ${res.report.report_no} แล้ว`);
   } catch (error: unknown) {
-    // 400 มักเป็นยอดต่าง — แสดงข้อความ backend ตรง ๆ (เขาเป็นเจ้าของสูตร)
     void dialog.alert(
       'ปิดงบไม่สำเร็จ',
       error instanceof Error ? error.message : 'กรุณาตรวจยอดนับได้อีกครั้ง',
@@ -286,7 +340,6 @@ const downloadPdf = async () => {
   isDownloadingPdf.value = true;
   try {
     const blob = await FinanceService.downloadMonthlyReportPdf(currentRoomId, report.value.id);
-    // 🏷️ เลขเอกสารมีขีดกลางอยู่แล้ว — ล้างเฉพาะอักขระต้องห้ามของ filesystem
     const safeName = report.value.report_no.replace(/[\\/:*?"<>|\s]/g, '-');
     downloadBlob(blob, `${safeName}.pdf`);
   } catch (error: unknown) {
@@ -315,10 +368,30 @@ const startNewVersion = () => {
     <template v-if="isNewMode">
       <PageIntro
         title="สร้างรายงานปิดงบ"
-        description="ระบบจะสรุปยอดรายรับ-รายจ่ายของเดือนเป็นฉบับร่างก่อน แล้วค่อยตรวจนับเงินสดเพื่อปิดงบ"
-      />
+        description="หากงวดนั้นมีรายงานอยู่แล้ว ระบบจะพาเปิดฉบับเดิม ไม่สร้างซ้ำ"
+      >
+        <template #actions>
+          <RouterLink to="/finance/monthly-reports" class="btn-ghost-ui">
+            <SrIcon name="arrow-left" :size="16" />
+            <span>กลับรายการ</span>
+          </RouterLink>
+        </template>
+      </PageIntro>
 
-      <div class="page-card max-w-xl space-y-4 p-4 sm:p-5">
+      <StateBlock
+        v-if="!canManageFinance"
+        variant="error"
+        icon="bi-shield-lock"
+        title="ไม่มีสิทธิ์สร้างรายงานปิดงบ"
+        hint="ต้องมีสิทธิ์จัดการการเงิน (MANAGE_FINANCE) — ติดต่อผู้ดูแลห้องหากจำเป็น"
+      >
+        <RouterLink to="/finance/monthly-reports" class="btn-ghost-ui mt-1.5">
+          <SrIcon name="arrow-left" :size="16" />
+          <span>กลับหน้ารายงานปิดงบ</span>
+        </RouterLink>
+      </StateBlock>
+
+      <div v-else class="sr-card max-w-xl space-y-4 !p-4 sm:!p-5">
         <div class="grid gap-3 sm:grid-cols-2">
           <div>
             <label class="field-label" for="rpt-new-year">ปี (พ.ศ.)</label>
@@ -348,6 +421,33 @@ const startNewVersion = () => {
           </div>
         </div>
 
+        <!-- งวดนี้มีรายงานที่ยังใช้งานอยู่แล้ว → แนะนำเปิดใบเดิมโดยตรง -->
+        <div
+          v-if="existingActiveForSelection"
+          class="sr-soft-warning flex flex-wrap items-center justify-between gap-3"
+          role="status"
+          data-test="existing-period-banner"
+        >
+          <div class="min-w-0 flex-1 text-sm">
+            <p class="font-bold">
+              งวด {{ selectedPeriodLabel }} มีรายงาน {{ existingActiveForSelection.report_no }} อยู่แล้ว
+            </p>
+            <p class="mt-0.5 text-xs">
+              สถานะ: {{ existingActiveForSelection.status === 'final' ? 'ปิดงบแล้ว' : 'ฉบับร่าง' }}
+              — เปิดดูหรือดำเนินการต่อจากฉบับเดิมได้ทันที
+            </p>
+          </div>
+          <button
+            type="button"
+            class="btn-primary shrink-0 text-xs"
+            data-test="open-existing-report"
+            @click="openExistingReport(existingActiveForSelection)"
+          >
+            <span>เปิด {{ existingActiveForSelection.report_no }}</span>
+            <SrIcon name="right" :size="15" />
+          </button>
+        </div>
+
         <div>
           <label class="field-label" for="rpt-new-note">หมายเหตุ (ไม่บังคับ)</label>
           <textarea
@@ -355,16 +455,16 @@ const startNewVersion = () => {
             v-model="formNote"
             class="field min-h-20"
             maxlength="255"
-            :disabled="isCreating"
+            :disabled="isCreating || Boolean(existingActiveForSelection)"
             placeholder="เช่น ปิดงบต้นเดือนหลังเก็บเงินรอบสุดท้าย"
           ></textarea>
         </div>
 
         <div class="flex gap-2 rounded-control border border-line bg-canvas px-3 py-2.5">
-          <i class="bi bi-info-circle mt-0.5 text-ink-3" aria-hidden="true"></i>
+          <SrIcon name="info" :size="16" class="mt-0.5 shrink-0 text-ink-3" />
           <p class="text-caption leading-relaxed text-ink-2">
-            สร้างแล้วระบบจะดึงยอดจากบัญชี ณ วันสิ้นเดือนที่เลือกไว้เป็น snapshot
-            — ยอดจะไม่เปลี่ยนตามการแก้ไขเอกสารภายหลัง และยังไม่ถือว่าปิดงบจนกว่าจะยืนยันยอดนับ
+            สร้างแล้วระบบจะดึงยอดยกมาจากงวดก่อนที่ปิดแล้ว (หรือสมุดบัญชีคู่หากยังไม่เคยปิดงบ)
+            เป็น snapshot ของงวด {{ selectedPeriodLabel }} และยังไม่ถือว่าปิดงบจนกว่าจะยืนยันยอดนับจริง
           </p>
         </div>
 
@@ -372,8 +472,17 @@ const startNewVersion = () => {
           <RouterLink to="/finance/monthly-reports" class="btn-ghost-ui justify-center">
             ยกเลิก
           </RouterLink>
-          <AppButton variant="primary" :loading="isCreating" @click="createReport">
-            สร้างฉบับร่าง
+          <AppButton
+            variant="primary"
+            :loading="isCreating"
+            data-test="submit-create-report"
+            @click="createReport"
+          >
+            {{
+              existingActiveForSelection
+                ? `เปิดรายงานงวด ${selectedPeriodLabel}`
+                : `สร้างฉบับร่าง (${selectedPeriodLabel})`
+            }}
           </AppButton>
         </div>
       </div>
@@ -382,21 +491,22 @@ const startNewVersion = () => {
     <!-- ═════════════════════════ โหมดรายละเอียด ═════════════════════════ -->
     <template v-else>
       <PageIntro
-        :description="
-          report
-            ? `${report.report_no} · งวด ${periodLabel}`
-            : 'รายงานปิดงบเดือน'
-        "
+        :title="report ? report.report_no : 'รายงานปิดงบ'"
+        :description="report ? `งวด ${periodLabel}` : 'ตรวจยอดบัญชีและยืนยันการนับเงินสดจริง'"
       >
         <template #actions>
+          <RouterLink to="/finance/monthly-reports" class="btn-ghost-ui">
+            <SrIcon name="arrow-left" :size="16" />
+            <span>กลับรายการ</span>
+          </RouterLink>
           <AppButton
             variant="secondary"
             :loading="isDownloadingPdf"
             :disabled="!report"
             @click="downloadPdf"
           >
-            <i v-if="!isDownloadingPdf" class="bi bi-printer" aria-hidden="true"></i>
-            ดาวน์โหลด PDF
+            <SrIcon v-if="!isDownloadingPdf" name="print" :size="16" />
+            <span>ดาวน์โหลด PDF</span>
           </AppButton>
           <AppButton
             v-if="canManageFinance && report && !isVoided"
@@ -418,7 +528,8 @@ const startNewVersion = () => {
         icon="bi-file-earmark-x"
       >
         <RouterLink to="/finance/monthly-reports" class="btn-ghost-ui mt-2">
-          กลับหน้ารายงานปิดงบ
+          <SrIcon name="arrow-left" :size="16" />
+          <span>กลับหน้ารายงานปิดงบ</span>
         </RouterLink>
       </StateBlock>
       <StateBlock
@@ -429,14 +540,14 @@ const startNewVersion = () => {
       />
 
       <template v-else>
-        <!-- แบนเนอร์สถานะ -->
+        <!-- แบนเนอร์สถานะยกเลิก -->
         <div
           v-if="isVoided"
-          class="flex flex-wrap items-start justify-between gap-3 rounded-card border border-danger-200 bg-danger-50 px-3.5 py-3"
+          class="sr-card flex flex-wrap items-start justify-between gap-3 border-danger-200 bg-danger-50 !px-4 !py-3.5"
           role="status"
         >
           <div class="flex min-w-0 gap-2.5">
-            <i class="bi bi-slash-circle mt-0.5 text-danger-600" aria-hidden="true"></i>
+            <SrIcon name="alert" :size="18" class="mt-0.5 shrink-0 text-danger-600" />
             <div class="text-sm leading-relaxed text-danger-700">
               <p class="font-bold">รายงานนี้ถูกยกเลิกแล้ว</p>
               <p v-if="report.void_reason" class="mt-0.5">เหตุผล: {{ report.void_reason }}</p>
@@ -448,45 +559,39 @@ const startNewVersion = () => {
         </div>
 
         <!-- ═══ การ์ด 1: สรุปจากบัญชี ═══ -->
-        <div class="page-card p-4 sm:p-5">
+        <section class="sr-card !p-4 sm:!p-5">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <h2 class="section-title">สรุปจากบัญชี (snapshot)</h2>
+            <h2 class="section-title">1. สรุปจากบัญชี (snapshot)</h2>
             <span
-              class="chip"
-              :class="
-                isVoided
-                  ? 'bg-danger-50 text-danger-700'
-                  : isFinal
-                    ? 'bg-ok-50 text-ok-700'
-                    : 'bg-warn-50 text-warn-700'
-              "
+              class="sr-tag"
+              :class="isVoided ? 'danger' : isFinal ? 'ok' : 'warn'"
             >
               {{ isVoided ? 'ยกเลิกแล้ว' : isFinal ? 'ปิดงบแล้ว' : 'ฉบับร่าง' }}
             </span>
           </div>
 
-          <dl class="mt-4 grid gap-2 sm:grid-cols-4">
+          <dl class="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
             <div class="rounded-control bg-canvas px-3 py-2.5">
-              <dt class="text-caption text-ink-3">รายรับ</dt>
-              <dd class="num mt-0.5 text-lg font-bold text-ok-700">
+              <dt class="text-xs font-bold text-ink-3">รายรับ</dt>
+              <dd class="font-display num mt-0.5 text-lg font-bold text-ok-700">
                 {{ formatMoney(report.total_income) }}
               </dd>
             </div>
             <div class="rounded-control bg-canvas px-3 py-2.5">
-              <dt class="text-caption text-ink-3">รายจ่าย</dt>
-              <dd class="num mt-0.5 text-lg font-bold text-danger-600">
+              <dt class="text-xs font-bold text-ink-3">รายจ่าย</dt>
+              <dd class="font-display num mt-0.5 text-lg font-bold text-danger-600">
                 {{ formatMoney(report.total_expense) }}
               </dd>
             </div>
             <div class="rounded-control bg-canvas px-3 py-2.5">
-              <dt class="text-caption text-ink-3">เงินสดยกมา</dt>
-              <dd class="num mt-0.5 text-lg font-bold text-ink-1">
+              <dt class="text-xs font-bold text-ink-3">เงินสดยกมา</dt>
+              <dd class="font-display num mt-0.5 text-lg font-bold text-ink-1">
                 {{ formatMoney(report.opening_cash) }}
               </dd>
             </div>
             <div class="rounded-control bg-canvas px-3 py-2.5">
-              <dt class="text-caption text-ink-3">เงินสดปิด (ควรเป็น)</dt>
-              <dd class="num mt-0.5 text-lg font-bold text-ink-1">
+              <dt class="text-xs font-bold text-ink-3">เงินสดปิด (ควรเป็น)</dt>
+              <dd class="font-display num mt-0.5 text-lg font-bold text-brand">
                 {{ formatMoney(report.closing_cash) }}
               </dd>
             </div>
@@ -502,7 +607,7 @@ const startNewVersion = () => {
                   class="flex items-baseline justify-between gap-3 text-sm"
                 >
                   <span class="min-w-0 truncate text-ink-2">{{ line.account_name }}</span>
-                  <span class="num shrink-0 font-bold text-ink">{{ formatMoney(line.amount) }}</span>
+                  <span class="num shrink-0 font-bold text-ink-1">{{ formatMoney(line.amount) }}</span>
                 </li>
               </ul>
             </div>
@@ -515,7 +620,7 @@ const startNewVersion = () => {
                   class="flex items-baseline justify-between gap-3 text-sm"
                 >
                   <span class="min-w-0 truncate text-ink-2">{{ line.account_name }}</span>
-                  <span class="num shrink-0 font-bold text-ink">{{ formatMoney(line.amount) }}</span>
+                  <span class="num shrink-0 font-bold text-ink-1">{{ formatMoney(line.amount) }}</span>
                 </li>
               </ul>
             </div>
@@ -524,11 +629,11 @@ const startNewVersion = () => {
           <p v-if="report.snapshot.note" class="mt-3 text-sm text-ink-2">
             หมายเหตุ: {{ report.snapshot.note }}
           </p>
-        </div>
+        </section>
 
         <!-- ═══ การ์ด 2: นับเงินสดจริง ═══ -->
-        <div class="page-card p-4 sm:p-5">
-          <h2 class="section-title">นับเงินสดจริง</h2>
+        <section class="sr-card !p-4 sm:!p-5">
+          <h2 class="section-title">2. นับเงินสดจริง</h2>
           <p class="mt-1 mb-3 text-sm text-ink-3">
             ตรวจนับเงินสดในกล่อง/กระเป๋า แล้วกรอกยอดจริง — ต้องตรงกับยอดจากบัญชีจึงจะปิดงบได้
           </p>
@@ -537,16 +642,16 @@ const startNewVersion = () => {
             :expected="expectedCash"
             :disabled="!isEditable"
           />
-        </div>
+        </section>
 
         <!-- ═══ การ์ด 3: ยืนยันปิดงบ ═══ -->
-        <div class="page-card p-4 sm:p-5">
-          <h2 class="section-title">ยืนยันปิดงบ</h2>
+        <section class="sr-card !p-4 sm:!p-5">
+          <h2 class="section-title">3. ยืนยันปิดงบ</h2>
 
           <template v-if="isFinal">
-            <p class="mt-2 flex items-center gap-2 text-sm text-ok-700">
-              <i class="bi bi-check2-circle" aria-hidden="true"></i>
-              ปิดงบเมื่อ {{ formatThaiDateTime(report.finalized_at) }}
+            <p class="mt-2 flex items-center gap-2 text-sm font-bold text-ok-700">
+              <SrIcon name="tick" :size="17" />
+              <span>ปิดงบเมื่อ {{ formatThaiDateTime(report.finalized_at) }}</span>
             </p>
             <p v-if="report.snapshot.finalize_note" class="mt-2 text-sm text-ink-2">
               หมายเหตุการปิดงบ: {{ report.snapshot.finalize_note }}
@@ -561,7 +666,7 @@ const startNewVersion = () => {
 
           <template v-else>
             <p
-              class="mt-2 text-sm leading-relaxed"
+              class="mt-2 text-sm font-bold leading-relaxed"
               :class="canFinalize(variance) ? 'text-ok-700' : 'text-danger-600'"
             >
               {{ varianceMessage(counted, expectedCash) }}
@@ -587,13 +692,14 @@ const startNewVersion = () => {
                 variant="primary"
                 :loading="isFinalizing"
                 :disabled="!canSubmitFinalize"
+                data-test="finalize-report-btn"
                 @click="finalizeReport"
               >
                 ปิดงบ
               </AppButton>
             </div>
           </template>
-        </div>
+        </section>
       </template>
     </template>
   </div>

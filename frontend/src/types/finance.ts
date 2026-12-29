@@ -57,6 +57,10 @@ export interface Collection {
   /** จำนวนเงิน (fixed) หรือเปอร์เซ็นต์ (percent) */
   late_fee_amount?: number;
   late_fee_grace_days?: number;
+  /** จำนวนนักเรียนทั้งหมดในแคมเปญ / จ่ายครบแล้ว / มีเงินเข้าแล้ว (ล็อกยอดกลาง) */
+  total_students?: number;
+  paid_students?: number;
+  has_payments?: boolean;
 }
 
 export interface StudentPaymentSummary {
@@ -94,6 +98,10 @@ export interface StudentPaymentDetail {
 
 export interface CollectionStatus {
   collection_id: number;
+  title?: string | null;
+  amount?: number | null;
+  due_date?: string | null;
+  status?: string | null;
   summary: StudentPaymentSummary;
   students: StudentPaymentDetail[];
 }
@@ -121,6 +129,10 @@ export interface StudentDebtItem {
   collection_id: number;
   title: string;
   amount: number;
+  /** ยอดเต็มของบิลก่อนหักจ่ายแล้ว/ส่วนลด (optional สำหรับ backward-compat) */
+  original_amount?: number | null;
+  paid_amount?: number;
+  written_off_amount?: number;
   due_date: string | null;
   /**
    * ⚖️ [P5] `'fine'` = บิลค่าปรับ (โปรเจกต์เก็บเงินซ่อน) — **ห้ามลิงก์ไปหน้าโปรเจกต์**

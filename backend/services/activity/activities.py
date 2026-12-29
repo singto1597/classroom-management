@@ -204,6 +204,10 @@ class ActivitiesMixin:
                     include_participants and user_id is not None
                     and await has_any_permission(conn, target_room_id, user_id, MANAGER_PERMISSIONS)
                 )
+                viewer_can_manage_activity = bool(
+                    include_participants and user_id is not None
+                    and await has_any_permission(conn, target_room_id, user_id, ("MANAGE_ACTIVITIES",))
+                )
                 activities = []
                 for row in rows:
                     data = dict(row)
@@ -213,7 +217,10 @@ class ActivitiesMixin:
                     if include_participants:
                         data["_participants"] = await cls._fetch_participants(conn, data["id"])
                         cls._mask_participants_pii(
-                            data["_participants"], user_id, viewer_is_manager=viewer_is_manager
+                            data["_participants"],
+                            user_id,
+                            viewer_is_manager=viewer_is_manager,
+                            viewer_can_manage_activity=viewer_can_manage_activity,
                         )
                     activities.append(cls._build_activity_response(data))
 
@@ -264,7 +271,15 @@ class ActivitiesMixin:
                 viewer_is_manager = user_id is not None and await has_any_permission(
                     conn, target_room_id, user_id, MANAGER_PERMISSIONS
                 )
-                cls._mask_participants_pii(participants, user_id, viewer_is_manager=viewer_is_manager)
+                viewer_can_manage_activity = user_id is not None and await has_any_permission(
+                    conn, target_room_id, user_id, ("MANAGE_ACTIVITIES",)
+                )
+                cls._mask_participants_pii(
+                    participants,
+                    user_id,
+                    viewer_is_manager=viewer_is_manager,
+                    viewer_can_manage_activity=viewer_can_manage_activity,
+                )
 
                 exec_time = int((time.time() - start_time) * 1000)
                 await service_logger.log(
@@ -401,7 +416,10 @@ class ActivitiesMixin:
                         conn, target_room_id, actor_user_id, MANAGER_PERMISSIONS
                     )
                     cls._mask_participants_pii(
-                        participants, actor_user_id, viewer_is_manager=viewer_is_manager
+                        participants,
+                        actor_user_id,
+                        viewer_is_manager=viewer_is_manager,
+                        viewer_can_manage_activity=True,
                     )
                     return cls._build_activity_response(activity, participants)
         except Exception as e:
@@ -501,7 +519,7 @@ class ActivitiesMixin:
 
                 rows = await conn.fetch(
                     """
-                    SELECT s.id AS student_id, s.student_no,
+                    SELECT s.id AS student_id, s.student_no, u.id AS user_id,
                            u.first_name, u.last_name, u.nickname,
                            u.first_name_en, u.last_name_en, u.nickname_en,
                            u.blood_group, u.shirt_size, u.food_allergy, u.congenital_disease,
@@ -518,6 +536,10 @@ class ActivitiesMixin:
                     target_room_id, activity_id,
                 )
                 result = [dict(r) for r in rows]
+                viewer_is_manager = user_id is not None and await has_any_permission(
+                    conn, target_room_id, user_id, MANAGER_PERMISSIONS
+                )
+                cls._mask_participants_pii(result, user_id, viewer_is_manager=viewer_is_manager)
 
                 exec_time = int((time.time() - start_time) * 1000)
                 await service_logger.log(

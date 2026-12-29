@@ -108,6 +108,7 @@ class BaseMixin:
         last_name_en: str = "",
         nickname: str = "",
         nickname_en: str = "",
+        prefix: str = "",
     ) -> tuple[int, bool]:
         """หา user ตาม "กุญแจตัวตน" — ชื่ออังกฤษก่อน (English-primary) ถ้าไม่มีอังกฤษ
         หรือหาไม่เจอ → fallback เป็นชื่อไทยแบบ NFC-normalized (แก้ อำ/อํา match กันไม่เจอ).
@@ -120,6 +121,7 @@ class BaseMixin:
           แต่ `identity_claimed=FALSE` ⇒ caller ส่ง "คำเชิญยืนยันตัวตน" แบบไม่บล็อก (ไม่รอก็ใช้ห้องได้)
         - is_real=False → เจอ ghost ชื่อเท่านั้น หรือสร้าง ghost ใหม่ → สมาชิก active (ไม่มี PII ให้ merge)
         """
+        th_prefix = normalize_nfc(prefix)
         th_first = normalize_nfc(first_name)
         th_last = normalize_nfc(last_name)
         en_first = normalize_nfc(first_name_en)
@@ -159,8 +161,8 @@ class BaseMixin:
                 return hit
 
         new_id = await conn.fetchval(
-            "INSERT INTO users (first_name, last_name, nickname, first_name_en, last_name_en, nickname_en) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
-            th_first or None, th_last or None, th_nickname or None,
+            "INSERT INTO users (prefix, first_name, last_name, nickname, first_name_en, last_name_en, nickname_en) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id",
+            th_prefix or None, th_first or None, th_last or None, th_nickname or None,
             en_first or None, en_last or None, en_nickname or None,
         )
         return (new_id, False)

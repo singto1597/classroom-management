@@ -46,9 +46,9 @@ async def add_participant(
     activity_id: int,
     req: ParticipantAddRequest,
     request: Request,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     try:
         client_source, actor = get_audit_context(request, user_ctx)
@@ -83,9 +83,9 @@ async def batch_update_participants(
     activity_id: int,
     req: BatchParticipantUpdateRequest,
     request: Request,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     """
     PATCH /{target_id}/activities/{activity_id}/participants/batch
@@ -122,9 +122,9 @@ async def update_participant(
     participant_id: int,
     req: ParticipantUpdateRequest,
     request: Request,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     try:
         client_source, actor = get_audit_context(request, user_ctx)
@@ -156,9 +156,9 @@ async def update_participant_status(
     participant_id: int,
     req: ParticipantStatusUpdate,
     request: Request,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     try:
         client_source, actor = get_audit_context(request, user_ctx)
@@ -188,9 +188,9 @@ async def remove_participant(
     participant_id: int,
     req: ActionWithUserRequest,
     request: Request,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     try:
         client_source, actor = get_audit_context(request, user_ctx)
@@ -215,9 +215,9 @@ async def remove_participant(
 async def list_available_students(
     activity_id: int,
     request: Request,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     """GET /activities/{activity_id}/participants/available → students active ในห้องที่ยังไม่เข้า (เป็น member ได้)
     ⚠️ ต้องประกาศก่อน /participants/{participant_id} (literal "available" ชน path param ได้)"""
@@ -242,9 +242,9 @@ async def batch_add_participants(
     activity_id: int,
     req: ParticipantBatchAddRequest,
     request: Request,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     """POST /activities/{activity_id}/participants/batch — body: {items: [{student_no, ...}], user_name}
     ⚠️ ต้องประกาศก่อน /participants/{participant_id} (literal "batch" ชน path param ได้)"""

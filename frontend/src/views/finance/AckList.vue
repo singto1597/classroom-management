@@ -1,18 +1,10 @@
 <script setup lang="ts">
 /**
- * 🧾 [FIN-V2 / P5.5] AckList — ใบรับทราบยอดค้าง (ACK) — `/finance/acknowledgements`
+ * 🧾 [FIN-V2 / SyncRoom v3] AckList — ใบรับทราบยอดค้าง (ACK) — `/finance/acknowledgements`
  *
  * 🔓 อ่านเปิดให้สมาชิก (backend `require_member`) · ปุ่มออกใบเฉพาะ `canManageFinance`
- *    (backend บังคับ `MANAGE_FINANCE` ซ้ำ)
- *
- * ⚠️ ACK = "รับทราบหนี้" ไม่ใช่หลักฐานชำระเงิน — ไม่มียอดรับเงิน/ช่องทางชำระ
- *    และการยกเลิกไม่กระทบยอดบัญชีใด ๆ
- *
- * 🖨️ ใบที่ **ยกเลิกแล้วพิมพ์ได้เสมอ** — เป็นหลักฐานว่าเคยแจ้งใครไว้ เทมเพลตประทับ
- *    "ยกเลิก" ให้เอง · ปุ่มพิมพ์จึงไม่ถูกปิดตามสถานะ
- *
- * 🗓️ ตัวกรองเป็นช่วงวันที่ (`from`/`to`) เท่านั้น — endpoint ไม่มี `as_of`/`month`
- *    ⇒ ใช้ `toRange()` แปลง ปฏิเสธโหมดที่แปลงไม่ได้
+ * ⚠️ ACK = "รับทราบหนี้" ไม่ใช่หลักฐานชำระเงิน — การยกเลิกไม่กระทบยอดบัญชีใด ๆ
+ * 🖨️ ใบที่ยกเลิกแล้วพิมพ์ได้เสมอ (เทมเพลตประทับ "ยกเลิก" ให้เอง)
  */
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
@@ -20,6 +12,7 @@ import { useRouter } from 'vue-router';
 import PageIntro from '@/components/ui/PageIntro.vue';
 import StateBlock from '@/components/ui/StateBlock.vue';
 import SkeletonRows from '@/components/ui/SkeletonRows.vue';
+import SrIcon from '@/components/syncroom/SrIcon.vue';
 import PeriodPicker from '@/components/finance/PeriodPicker.vue';
 import AckIssueModal from '@/components/finance/AckIssueModal.vue';
 
@@ -55,7 +48,6 @@ const isIssuing = ref(false);
 /** เลขที่เอกสารที่กำลังดาวน์โหลด PDF — ใช้โชว์ spinner เฉพาะแถวนั้น */
 const printingNo = ref<string | null>(null);
 
-// 🏁 ตัวกรองเปลี่ยนเร็ว ๆ ได้ ⇒ คำตอบเก่าห้ามทับคำตอบใหม่
 const guard = createLatestGuard();
 
 const scopeLabel = (scope: string | null): string => {
@@ -78,7 +70,6 @@ const load = async () => {
     const res = await FinanceService.getAcknowledgements(currentRoomId, {
       from: range.startDate,
       to: range.endDate,
-      // 🔎 หน้านี้เป็นมุมมองตรวจสอบ — ใบที่ยกเลิกแล้วต้องเห็น (พร้อมป้าย) ไม่ใช่หายไป
       includeVoided: true,
     });
     if (!guard.isCurrent(token)) return;
@@ -136,21 +127,19 @@ const afterIssued = (receiptNo: string) => {
 <template>
   <div class="space-y-4 sm:space-y-5">
     <PageIntro
-      description="แจ้งยอดค้างให้ผู้ปกครองรับทราบ — 1 ใบต่อรอบ (ทั้งห้องหรือรายคน) และไม่มีผลต่อยอดเงิน"
+      title="ใบรับทราบยอดค้าง"
+      description="บันทึกยอดค้าง ณ วันที่แจ้งผู้ปกครอง — ทั้งห้องหรือรายคน และไม่มีผลต่อยอดเงิน"
     >
       <template #actions>
-        <button type="button" class="btn-ghost-ui" :disabled="isLoading" @click="load">
-          <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
-          รีเฟรช
-        </button>
         <button
           v-if="canManageFinance"
           type="button"
           class="btn-primary"
+          data-test="open-issue-ack"
           @click="isIssuing = true"
         >
-          <i class="bi bi-plus-lg" aria-hidden="true"></i>
-          ออกใบรับทราบยอดค้าง
+          <SrIcon name="plus" :size="18" />
+          <span>ออกใบรับทราบยอดค้าง</span>
         </button>
       </template>
     </PageIntro>
@@ -172,16 +161,67 @@ const afterIssued = (receiptNo: string) => {
       icon="bi-receipt"
     >
       <button v-if="canManageFinance" type="button" class="btn-primary mt-2" @click="isIssuing = true">
-        ออกใบรับทราบยอดค้าง
+        <SrIcon name="plus" :size="18" />
+        <span>ออกใบรับทราบยอดค้าง</span>
       </button>
     </StateBlock>
 
     <template v-else>
       <p class="px-1 text-sm text-ink-3">
-        พบ <span class="num font-bold text-ink-2">{{ items.length }}</span> ใบ
+        พบ <span class="num font-bold text-ink-1">{{ items.length }}</span> ใบ
       </p>
 
-      <div class="page-card overflow-hidden">
+      <!-- 📱 มือถือ: การ์ดรายใบ -->
+      <div class="space-y-2.5 lg:hidden">
+        <article
+          v-for="item in items"
+          :key="`m-${item.receipt_no}`"
+          class="sr-card !p-4 transition-colors hover:border-brand-200"
+          @click="openDetail(item)"
+        >
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0 flex-1">
+              <p class="num break-all font-mono text-sm font-bold text-brand">
+                {{ item.receipt_no }}
+              </p>
+              <p class="mt-0.5 text-xs text-ink-3">
+                {{ displayDate(item).date }} · {{ displayDate(item).time }} น.
+              </p>
+            </div>
+            <p class="num shrink-0 text-base font-bold text-ink-1">
+              {{ formatMoney(item.amount) }}
+            </p>
+          </div>
+
+          <div class="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2.5">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="sr-tag" :class="item.status === 'voided' ? 'danger' : 'ok'">
+                {{ item.status === 'voided' ? 'ยกเลิกแล้ว' : 'ใช้งาน' }}
+              </span>
+              <span class="sr-tag">{{ scopeLabel(item.scope) }}</span>
+              <span class="sr-tag num">{{ item.entry_count }} คน</span>
+            </div>
+            <button
+              type="button"
+              class="btn-ghost-ui text-xs"
+              :disabled="printingNo !== null"
+              :aria-label="`พิมพ์ใบรับทราบ ${item.receipt_no}`"
+              @click.stop="printPdf(item)"
+            >
+              <span
+                v-if="printingNo === item.receipt_no"
+                class="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-r-transparent"
+                aria-hidden="true"
+              ></span>
+              <SrIcon v-else name="print" :size="15" />
+              <span>พิมพ์</span>
+            </button>
+          </div>
+        </article>
+      </div>
+
+      <!-- 🖥️ เดสก์ท็อป: ตาราง -->
+      <div class="sr-card hidden overflow-hidden !p-0 lg:block">
         <div class="overflow-x-auto">
           <table class="data-table">
             <thead>
@@ -203,26 +243,19 @@ const afterIssued = (receiptNo: string) => {
                 @click="openDetail(item)"
               >
                 <td class="whitespace-nowrap">
-                  <span class="num font-bold text-ink-1">{{ item.receipt_no }}</span>
+                  <span class="num font-mono text-xs font-bold text-brand">{{ item.receipt_no }}</span>
                 </td>
                 <td class="whitespace-nowrap">
-                  <span class="block">{{ displayDate(item).date }}</span>
+                  <span class="block text-ink-1">{{ displayDate(item).date }}</span>
                   <span class="block text-caption text-ink-3">{{ displayDate(item).time }} น.</span>
                 </td>
                 <td class="whitespace-nowrap text-ink-2">{{ scopeLabel(item.scope) }}</td>
-                <td class="num text-right text-ink-2">{{ item.entry_count }}</td>
-                <td class="num whitespace-nowrap text-right font-bold text-ink">
+                <td class="num text-right text-ink-2">{{ item.entry_count }} คน</td>
+                <td class="num whitespace-nowrap text-right font-bold text-ink-1">
                   {{ formatMoney(item.amount) }}
                 </td>
                 <td>
-                  <span
-                    class="chip"
-                    :class="
-                      item.status === 'voided'
-                        ? 'bg-danger-50 text-danger-700'
-                        : 'bg-ok-50 text-ok-700'
-                    "
-                  >
+                  <span class="sr-tag" :class="item.status === 'voided' ? 'danger' : 'ok'">
                     {{ item.status === 'voided' ? 'ยกเลิกแล้ว' : 'ใช้งาน' }}
                   </span>
                 </td>
@@ -230,7 +263,7 @@ const afterIssued = (receiptNo: string) => {
                   <!-- 🖨️ ใบที่ยกเลิกแล้วก็พิมพ์ได้ (หลักฐานว่าเคยแจ้ง) -->
                   <button
                     type="button"
-                    class="btn-ghost-ui min-h-9 text-sm"
+                    class="btn-ghost-ui text-xs"
                     :disabled="printingNo !== null"
                     :aria-label="`พิมพ์ใบรับทราบ ${item.receipt_no}`"
                     @click.stop="printPdf(item)"
@@ -240,8 +273,8 @@ const afterIssued = (receiptNo: string) => {
                       class="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-r-transparent"
                       aria-hidden="true"
                     ></span>
-                    <i v-else class="bi bi-printer" aria-hidden="true"></i>
-                    พิมพ์
+                    <SrIcon v-else name="print" :size="15" />
+                    <span>พิมพ์</span>
                   </button>
                 </td>
               </tr>

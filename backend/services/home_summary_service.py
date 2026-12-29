@@ -66,7 +66,7 @@ async def build_home_summary(
             await require_member(conn, room_id, user_id)
             today: date = await conn.fetchval(_THAI_TODAY_SQL)
 
-            tasks = await _load_tasks(conn, room_id=room_id, today=today)
+            tasks = await _load_tasks(conn, room_id=room_id, user_id=user_id, today=today)
             note = await _load_note(conn, room_id=room_id, today=today)
             activities = await _load_activities(conn, room_id=room_id, today=today)
             finance = await _load_finance(conn, room_id=room_id, user_id=user_id)
@@ -85,12 +85,12 @@ async def build_home_summary(
 
 
 async def _load_tasks(
-    conn: asyncpg.Connection, *, room_id: int, today: date
+    conn: asyncpg.Connection, *, room_id: int, user_id: int, today: date
 ) -> dict[str, Any]:
     """นับงานที่ยังไม่เสร็จ 3 ก้อน + ตัวอย่างไม่เกิน `TASK_PREVIEW_LIMIT` รายการ
 
     `done` ไม่ถูกนับในก้อนไหนเลย — การ์ดทุกใบพาไปที่ `/tasks?filter=...` ซึ่ง
-    หน้างานกรองด้วย `status` เดียวกัน
+    หน้างานกรองด้วย `status` เดียวกัน พร้อมแนบสถานะ `my_completed` แยกตามผู้ใช้
     """
     counts = await conn.fetchrow(
         """
@@ -107,13 +107,17 @@ async def _load_tasks(
     )
     items = await conn.fetch(
         """
-        SELECT id, task_name, due_date, status
-        FROM tasks
-        WHERE room_id = $1 AND deleted_at IS NULL AND status = 'pending'
-        ORDER BY due_date ASC, id ASC
-        LIMIT $2
+        SELECT t.id, t.task_name, t.due_date, t.status,
+               (utc.task_id IS NOT NULL) AS my_completed
+        FROM tasks t
+        LEFT JOIN user_task_completions utc
+            ON utc.task_id = t.id AND utc.room_id = t.room_id AND utc.user_id = $2
+        WHERE t.room_id = $1 AND t.deleted_at IS NULL AND t.status = 'pending'
+        ORDER BY t.due_date ASC, t.id ASC
+        LIMIT $3
         """,
         room_id,
+        user_id,
         TASK_PREVIEW_LIMIT,
     )
     return {

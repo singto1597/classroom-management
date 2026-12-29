@@ -50,9 +50,6 @@ const greeting = computed(() => {
 });
 
 const todayLabel = computed(() => formatThaiLongDate());
-const canManageTasks = computed(
-  () => authStore.isAdmin || authStore.currentPermissions.includes('MANAGE_CLASSROOM_TASKS'),
-);
 
 const summary = ref<HomeSummary | null>(null);
 const recentAnnouncements = ref<AnnouncementItem[]>([]);
@@ -198,18 +195,30 @@ const taskDueText = (dueDate: string): { label: string; tone: 'danger' | 'warn' 
   return { label: formatThaiDate(dueDate), tone: 'muted' };
 };
 
-const toggleTaskDone = async (task: HomeTaskItem) => {
-  if (!canManageTasks.value || !authStore.currentRoomId) return;
+const isTaskDoneForMe = (task: HomeTaskItem): boolean =>
+  task.status === 'done' || task.my_completed === true;
+
+const toggleMyTaskDone = async (task: HomeTaskItem) => {
+  if (!authStore.currentRoomId || togglingTaskId.value !== null) return;
+  const nextCompleted = !isTaskDoneForMe(task);
   togglingTaskId.value = task.id;
+  const previous = task.my_completed;
+  task.my_completed = nextCompleted;
   try {
-    await TaskService.markDone(
+    const res = await TaskService.setPersonalStatus(
       authStore.currentRoomId,
       task.id,
-      authStore.currentUserName || 'สมาชิก',
+      nextCompleted,
     );
-    dialog.notify('ทำเครื่องหมายเสร็จแล้ว', 'success');
-    await load();
+    task.my_completed = res.my_completed;
+    dialog.notify(
+      res.my_completed
+        ? 'ติ๊กทำเสร็จแล้วสำหรับคุณ (กดซ้ำเพื่อเลิกทำได้)'
+        : 'ยกเลิกการติ๊กเสร็จแล้ว',
+      res.my_completed ? 'success' : 'info',
+    );
   } catch {
+    task.my_completed = previous;
     dialog.notify('อัปเดตสถานะงานไม่สำเร็จ', 'error');
   } finally {
     togglingTaskId.value = null;
@@ -243,7 +252,7 @@ const activityDayLabel = (dateIso: string): string => {
     <RouterLink
       v-if="currentPeriod"
       to="/schedules"
-      class="mb-3.5 flex w-full items-center gap-2.5 rounded-[14px] border border-line bg-surface px-3.5 py-2.5 text-sm text-ink-1 md:hidden"
+      class="mb-3.5 flex min-h-11 w-full items-center gap-2.5 rounded-[14px] border border-line bg-surface px-3.5 py-2.5 text-sm text-ink-1 md:hidden"
     >
       <SrIcon name="clock" :size="18" class="shrink-0 text-brand" />
       <span class="min-w-0 flex-1 truncate">
@@ -296,35 +305,40 @@ const activityDayLabel = (dateIso: string): string => {
 
           <div v-if="summary.tasks.items.length > 0" class="sr-list">
             <div
-              v-for="task in summary.tasks.items.slice(0, 4)"
+              v-for="task in summary.tasks.items.slice(0, 3)"
               :key="task.id"
               class="flex items-start gap-2.5 py-3.5 sm:items-center sm:gap-3"
             >
               <button
-                v-if="canManageTasks"
                 type="button"
                 class="sr-check shrink-0"
-                :class="task.status === 'done' ? 'done' : ''"
+                :class="isTaskDoneForMe(task) ? 'done' : ''"
+                role="checkbox"
+                :aria-checked="isTaskDoneForMe(task)"
                 :disabled="togglingTaskId === task.id"
-                :aria-label="`ทำเสร็จแล้ว ${task.task_name}`"
-                @click="toggleTaskDone(task)"
+                :aria-label="
+                  isTaskDoneForMe(task)
+                    ? `ยกเลิกทำเสร็จ ${task.task_name}`
+                    : `ทำเสร็จแล้ว ${task.task_name}`
+                "
+                @click="toggleMyTaskDone(task)"
               >
                 <span class="sr-check-box">
-                  <SrIcon v-if="task.status === 'done'" name="tick" :size="15" />
+                  <SrIcon v-if="isTaskDoneForMe(task)" name="tick" :size="15" />
                 </span>
               </button>
-              <span v-else class="sr-check pointer-events-none shrink-0" aria-hidden="true">
-                <span class="sr-check-box"></span>
-              </span>
 
               <RouterLink
-                to="/tasks?filter=pending"
+                :to="{ path: '/tasks', query: { filter: 'pending', task: String(task.id) } }"
                 class="flex min-w-0 flex-1 items-start gap-3 text-left text-ink-1 no-underline hover:text-brand sm:items-center"
               >
                 <SrSubjectArt :subject="task.task_name" class="mt-0.5 shrink-0 sm:mt-0" />
                 <div class="flex min-w-0 flex-1 flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
                   <div class="min-w-0 flex-1">
-                    <b class="line-clamp-2 block break-words text-[0.96rem] font-bold leading-snug text-ink-1">
+                    <b
+                      class="line-clamp-2 block break-words text-[0.96rem] font-bold leading-snug"
+                      :class="isTaskDoneForMe(task) ? 'text-ink-3 line-through' : 'text-ink-1'"
+                    >
                       {{ task.task_name }}
                     </b>
                     <small class="mt-0.5 block text-xs text-ink-3">
@@ -334,15 +348,19 @@ const activityDayLabel = (dateIso: string): string => {
                   <span
                     class="sr-tag w-fit shrink-0 self-start sm:self-center"
                     :class="
-                      taskDueText(task.due_date).tone === 'danger'
-                        ? 'danger'
-                        : taskDueText(task.due_date).tone === 'warn'
-                          ? 'warn'
-                          : ''
+                      isTaskDoneForMe(task)
+                        ? 'ok'
+                        : taskDueText(task.due_date).tone === 'danger'
+                          ? 'danger'
+                          : taskDueText(task.due_date).tone === 'warn'
+                            ? 'warn'
+                            : ''
                     "
                   >
-                    <SrIcon name="clock" :size="14" />
-                    <span>{{ taskDueText(task.due_date).label }}</span>
+                    <SrIcon :name="isTaskDoneForMe(task) ? 'tick' : 'clock'" :size="14" />
+                    <span>
+                      {{ isTaskDoneForMe(task) ? 'ทำแล้ว' : taskDueText(task.due_date).label }}
+                    </span>
                   </span>
                 </div>
               </RouterLink>
@@ -540,7 +558,7 @@ const activityDayLabel = (dateIso: string): string => {
           <div v-else class="flex flex-col items-center justify-center gap-2 py-7 text-center text-ink-3">
             <SrIcon name="activity" :size="26" />
             <p class="text-sm font-medium">ยังไม่มีกิจกรรมใกล้ถึง</p>
-            <RouterLink to="/activities" class="sr-link !min-h-9 text-xs">
+            <RouterLink to="/activities" class="sr-link text-xs">
               กิจกรรมทั้งหมด
             </RouterLink>
           </div>

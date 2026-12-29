@@ -1,18 +1,16 @@
 <script setup lang="ts">
 /**
- * 🧩 DynamicFieldManager — สร้าง/ลบฟิลด์เพิ่มเติม (dynamic_fields) ของกิจกรรม
+ * 🧩 DynamicFieldManager — สร้าง/ลบฟิลด์เพิ่มเติม (dynamic_fields) ของกิจกรรม (SyncRoom v3)
  * def อยู่ที่ activities.metadata.dynamic_fields = [{key: 'df_<n>', label, type, options?}]
- * เมื่อเพิ่มฟิลด์ → ฟิลด์นี้จะปรากฏกับผู้เข้าร่วมทุกคน (ใน modal ข้อมูลเพิ่มเติม / batch)
- * Presentational — parent ยิง PATCH activity metadata และ refetch
  */
 import { ref, computed } from 'vue'
 import type { DynamicFieldDef, DynamicFieldType } from '@/types/activity'
+import SrIcon from '@/components/syncroom/SrIcon.vue'
 import { useDialog } from '@/composables/useDialog'
 
 const dialog = useDialog()
 
 const props = defineProps<{
-  /** รายการ def ปัจจุบัน */
   defs: DynamicFieldDef[]
 }>()
 
@@ -30,10 +28,8 @@ const TYPE_LABELS: Record<DynamicFieldType, string> = {
 const newLabel = ref('')
 const newType = ref<DynamicFieldType>('input')
 const newOptionsText = ref('')
-
 const showAddRow = ref(false)
 
-/** คีย์ถัดไป: df_<max+1> — ไม่ชนกับของเดิม */
 const nextKey = computed(() => {
   let max = 0
   for (const d of props.defs) {
@@ -92,7 +88,7 @@ async function removeField(def: DynamicFieldDef) {
   const result = await dialog.confirm(
     'ลบฟิลด์นี้ไหม?',
     `"${def.label}" จะถูกลบออกจากกิจกรรม — ค่าที่กรอกไว้แล้วในผู้เข้าร่วมจะไม่แสดงอีก`,
-    { icon: 'warning', danger: true, confirmButtonText: 'ลบฟิลด์' }
+    { icon: 'warning', danger: true, confirmButtonText: 'ลบฟิลด์' },
   )
   if (!result.isConfirmed) return
   emit(
@@ -104,50 +100,48 @@ async function removeField(def: DynamicFieldDef) {
 
 <template>
   <div class="space-y-3 sm:space-y-4">
-    <!-- รายการฟิลด์ปัจจุบัน -->
     <div v-if="defs.length > 0" class="space-y-2">
       <div
         v-for="def in defs"
         :key="def.key"
-        class="flex items-center gap-2 rounded-control border border-line bg-surface px-3 py-1.5 transition-colors hover:bg-canvas"
+        class="flex items-center gap-2 rounded-control border border-line bg-surface px-3 py-2 transition-colors hover:bg-canvas"
       >
-        <span class="num hidden w-10 shrink-0 text-xs font-bold text-ink-3 sm:block">{{
-          def.key
-        }}</span>
+        <span class="num hidden w-12 shrink-0 rounded bg-canvas px-1.5 py-0.5 text-center text-xs font-bold text-ink-3 sm:block">
+          {{ def.key }}
+        </span>
         <span class="min-w-0 flex-1">
-          <span class="block truncate text-xs font-bold text-ink-1">{{ def.label }}</span>
+          <span class="block truncate text-sm font-bold text-ink-1">{{ def.label }}</span>
           <span class="mt-0.5 block text-xs text-ink-3">{{ TYPE_LABELS[def.type] }}</span>
         </span>
         <button
           type="button"
-          @click="removeField(def)"
           title="ลบฟิลด์"
           aria-label="ลบฟิลด์"
-          class="flex h-11 w-11 shrink-0 items-center justify-center rounded-control text-ink-3 transition-colors hover:bg-danger-50 hover:text-danger-600 sm:h-9 sm:w-9"
+          class="flex h-11 w-11 shrink-0 items-center justify-center rounded-control text-ink-3 transition-colors hover:bg-danger-50 hover:text-danger-600"
+          @click="removeField(def)"
         >
-          <i class="bi bi-x-lg text-base sm:text-sm" aria-hidden="true"></i>
+          <SrIcon name="trash" :size="16" />
         </button>
       </div>
     </div>
     <div
       v-else
-      class="rounded-control border border-line bg-canvas px-4 py-3.5 text-center text-xs text-ink-3"
+      class="rounded-control border border-line bg-canvas px-4 py-4 text-center text-xs text-ink-3"
     >
       ยังไม่มีฟิลด์เพิ่มเติม — กด "เพิ่มฟิลด์" เพื่อเริ่มต้น
     </div>
 
-    <!-- ปุ่มเพิ่มฟิลด์ -->
     <button
       v-if="!showAddRow"
       type="button"
-      class="btn-ghost-ui w-full sm:w-auto"
+      class="btn-soft-ui w-full sm:w-auto"
       @click="showAddRow = true"
     >
-      <i class="bi bi-plus-lg" aria-hidden="true"></i> เพิ่มฟิลด์
+      <SrIcon name="plus" :size="16" />
+      <span>เพิ่มฟิลด์</span>
     </button>
 
-    <!-- แบบฟอร์มเพิ่มฟิลด์ -->
-    <div v-else class="space-y-3 rounded-control border border-line bg-canvas p-3">
+    <div v-else class="space-y-3 rounded-control border border-line bg-canvas p-3.5">
       <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div>
           <label class="field-label" for="dfLabel">หัวข้อฟิลด์ *</label>
@@ -183,7 +177,8 @@ async function removeField(def: DynamicFieldDef) {
       <div class="flex flex-col-reverse gap-2 border-t border-line pt-3 sm:flex-row sm:justify-end">
         <button type="button" class="btn-ghost-ui" @click="showAddRow = false">ยกเลิก</button>
         <button type="button" class="btn-primary" @click="addField">
-          <i class="bi bi-check-lg" aria-hidden="true"></i> เพิ่มฟิลด์
+          <SrIcon name="tick" :size="16" />
+          <span>เพิ่มฟิลด์</span>
         </button>
       </div>
     </div>

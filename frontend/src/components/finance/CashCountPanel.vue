@@ -97,7 +97,7 @@ const varianceTone = computed(() => {
       </div>
       <div class="rounded-control bg-canvas px-3 py-2.5">
         <dt class="text-caption text-ink-3">ผลต่าง</dt>
-        <dd class="num mt-0.5 font-bold" :class="varianceTone">
+        <dd class="num mt-0.5 font-bold" :class="varianceTone" data-test="cash-variance">
           {{ variance === null ? '—' : formatMoney(variance) }}
         </dd>
       </div>

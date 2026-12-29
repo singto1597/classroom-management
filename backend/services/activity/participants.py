@@ -531,6 +531,12 @@ class ParticipantsMixin:
                     if await cls._get_activity_room(conn, activity_id) != target_room_id:
                         raise ActivityNotFoundError(f"ไม่พบกิจกรรม ID: {activity_id}")
 
+                    activity_base_hours = await conn.fetchval(
+                        "SELECT base_hours FROM activities WHERE id = $1 AND room_id = $2 AND deleted_at IS NULL",
+                        activity_id, target_room_id,
+                    )
+                    default_hours = float(activity_base_hours or 0.0)
+
                     seen = set()
                     unique_items: List[dict] = []
                     for item in items:
@@ -541,6 +547,14 @@ class ParticipantsMixin:
                         meta = item.get("metadata") or {}
                         if not isinstance(meta, dict):
                             raise ValidationError(f"metadata ของเลขที่ {no} ต้องเป็น object")
+                        raw_hours = item.get("earned_hours")
+                        if raw_hours is not None:
+                            try:
+                                parsed_hours = float(raw_hours)
+                            except (TypeError, ValueError):
+                                raise ValidationError(f"earned_hours ของเลขที่ {no} ต้องเป็นตัวเลข")
+                            if parsed_hours < 0:
+                                raise ValidationError(f"earned_hours ของเลขที่ {no} ต้องไม่ติดลบ")
                         unique_items.append(item)
 
                     added: List[dict] = []
@@ -548,7 +562,8 @@ class ParticipantsMixin:
                         no = int(item["student_no"])
                         role_type = item.get("role_type", "participant")
                         role_detail = item.get("role_detail")
-                        earned_hours = float(item.get("earned_hours", 0.0) or 0.0)
+                        raw_hours = item.get("earned_hours")
+                        earned_hours = default_hours if raw_hours is None else float(raw_hours)
                         status = item.get("status", "confirmed")
                         meta = item.get("metadata") or {}
 

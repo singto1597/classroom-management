@@ -167,7 +167,7 @@ onBeforeUnmount(() => {
           <RouterLink
             v-if="backNav"
             :to="backNav.to"
-            class="sr-link !min-h-9 mb-1 text-sm"
+            class="sr-link mb-1 text-sm"
           >
             <SrIcon name="prev" :size="16" />
             <span>{{ backNav.label }}</span>
@@ -267,7 +267,7 @@ onBeforeUnmount(() => {
       :position="shell.dropdownStyle.value"
       :rooms="shell.authStore.rooms"
       :current-room-id="shell.authStore.currentRoomId"
-      @close="shell.closeDropdowns"
+      @close="shell.closeDropdowns(true)"
       @select-room="shell.switchRoom"
       @change-room="shell.handleChangeRoom"
     />

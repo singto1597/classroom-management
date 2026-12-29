@@ -35,11 +35,11 @@ test('เปิด path ที่ไม่มีอยู่จริง ⇒ ห
   // เทสต์นี้พิสูจน์ทั้ง route, ข้อความ และชื่อแท็บเบราว์เซอร์ที่มาจาก meta.title
   await page.goto('/this-page-does-not-exist')
 
-  await expect(page.getByRole('heading', { level: 1, name: 'ไม่พบหน้าที่ต้องการ' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'ไม่พบหน้านี้' })).toBeVisible()
   await expect(page).toHaveTitle(/ไม่พบหน้านี้/)
   await expect(page).toHaveURL(/\/this-page-does-not-exist$/)
 
-  await page.getByRole('link', { name: 'กลับหน้าหลัก' }).click()
+  await page.getByRole('link', { name: 'กลับหน้าแรก' }).click()
   await expect(page).toHaveURL(/\/dashboard$/)
 })
 

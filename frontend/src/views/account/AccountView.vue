@@ -1,13 +1,7 @@
 <script setup lang="ts">
 /**
- * 👤 บัญชีส่วนกลาง (`/account`)
- *
- * ย้ายงานจัดการบัญชีออกจาก dropdown บน header เดิม ⇒ หน้าสำหรับ **บัญชีระดับระบบ**
- * ไม่ผูกกับห้องใดห้องหนึ่ง: ข้อมูลส่วนตัวใช้ร่วมทุกห้อง, การเชื่อมต่อ Google/Discord
- * ผูกกับผู้ใช้ ไม่ใช่สมาชิกภาพในห้อง และออกจากระบบได้แม้ยังไม่เลือกห้อง
- *
- * ข้อมูลโปรไฟล์ดึงจาก `getMyProfile()` (global) ไม่ใช่ตัว store เพราะ store เก็บ
- * เฉพาะฟิลด์ที่ใช้บ่อย — birthday/line/ที่อยู่จะหายถ้าพึ่ง store
+ * 👤 บัญชีส่วนกลาง (`/account`) — SyncRoom v3
+ * ข้อมูลส่วนตัวใช้ร่วมทุกห้องเรียน แยกชัดเจนจากโปรไฟล์รายห้อง
  */
 defineOptions({ name: 'AccountView' });
 
@@ -24,6 +18,7 @@ import { OAUTH_LINK_RETURN_KEY } from '@/constants/storageKeys';
 import { formatThaiDate } from '@/utils/datetime';
 import { displayName } from '@/utils/name';
 import SrAvatar from '@/components/syncroom/SrAvatar.vue';
+import SrIcon from '@/components/syncroom/SrIcon.vue';
 import AppSheet from '@/components/ui/AppSheet.vue';
 import PageIntro from '@/components/ui/PageIntro.vue';
 import SkeletonRows from '@/components/ui/SkeletonRows.vue';
@@ -51,7 +46,6 @@ const loadProfile = async () => {
 
 onMounted(() => void loadProfile());
 
-/** ค่าที่ backend เก็บเป็น NULL/null-string ต้องไม่โผล่คำว่า "null" บนหน้าจอ */
 const clean = (value: string | number | null | undefined): string => {
   if (value === null || value === undefined) return '—';
   const text = String(value).trim();
@@ -61,7 +55,6 @@ const clean = (value: string | number | null | undefined): string => {
 const fullName = computed(() => {
   const p = profile.value;
   if (!p) return 'ผู้ใช้งานระบบ';
-  // `displayName()` จัด prefix + ชื่อไทย/อังกฤษ ให้ครบแล้ว — ห้ามต่อ prefix ซ้ำ
   return displayName(p) || 'ผู้ใช้งานระบบ';
 });
 
@@ -99,10 +92,6 @@ const detailRows = computed(() => {
   ];
 });
 
-/**
- * 🔗 เริ่มผูกบัญชี — จำหน้าที่จะกลับมาไว้ใน sessionStorage
- * (callback ฝั่ง OAuth อ่านคีย์นี้แล้วพากลับ `/account` แทน `/dashboard`)
- */
 const startLink = (href: string) => {
   sessionStorage.setItem(OAUTH_LINK_RETURN_KEY, '/account');
   window.location.href = href;
@@ -114,14 +103,12 @@ const connectedAccounts = computed(() => {
     {
       key: 'google',
       label: 'Google',
-      icon: 'bi-google',
       linked: !!p?.google_id,
       href: getGoogleLinkUrl(),
     },
     {
       key: 'discord',
       label: 'Discord',
-      icon: 'bi-discord',
       linked: !!p?.discord_id,
       href: getDiscordLinkUrl(),
     },
@@ -137,8 +124,16 @@ const confirmLogout = () => {
 <template>
   <div class="space-y-4">
     <PageIntro
-      description="ข้อมูลบัญชีใช้ร่วมทุกห้องเรียน — แก้ไขแล้วมีผลกับการยืนยันตัวตนในทุกห้องที่คุณเป็นสมาชิก"
-    />
+      title="บัญชีส่วนกลาง"
+      description="ข้อมูลนี้ใช้ร่วมกันทุกห้องเรียน (ต่างจากโปรไฟล์ในห้องที่เก็บเลขที่ เวร และหน้าที่เฉพาะห้อง)"
+    >
+      <template #actions>
+        <RouterLink to="/account/profile" class="btn-primary">
+          <SrIcon name="edit" :size="17" />
+          <span>แก้ไขข้อมูลส่วนตัว</span>
+        </RouterLink>
+      </template>
+    </PageIntro>
 
     <SkeletonRows v-if="isLoading" :rows="4" height="h-24" />
 
@@ -151,8 +146,8 @@ const confirmLogout = () => {
     />
 
     <template v-else>
-      <!-- ── ตัวตนของบัญชี ─────────────────────────────────────────── -->
-      <section class="page-card p-5">
+      <!-- ตัวตนของบัญชี -->
+      <section class="sr-card space-y-3">
         <div class="flex items-center gap-4">
           <SrAvatar
             :seed="authStore.userId ?? fullName"
@@ -161,27 +156,32 @@ const confirmLogout = () => {
             :size="56"
           />
           <div class="min-w-0 flex-1">
-            <p class="break-words text-title-m font-bold text-ink-1">{{ fullName }}</p>
-            <p class="mt-0.5 break-words text-caption text-ink-3">
+            <p class="font-display break-words text-lg font-bold text-ink-1">{{ fullName }}</p>
+            <p class="mt-0.5 break-words text-xs text-ink-3">
               {{ clean(profile?.email) }}
             </p>
           </div>
         </div>
 
-        <RouterLink to="/account/profile" class="btn-ghost-ui mt-4 w-full">
-          <i class="bi bi-pencil-square" aria-hidden="true"></i>
-          แก้ไขข้อมูลส่วนตัว
-        </RouterLink>
+        <p class="sr-quiet text-xs">
+          การแก้ไขข้อมูลส่วนตัวที่นี่จะมีผลกับทุกห้องเรียนที่คุณเป็นสมาชิก โดยไม่เปลี่ยนแปลงสิทธิ์หรือตำแหน่งในห้อง
+        </p>
       </section>
 
-      <!-- ── ข้อมูลส่วนตัว ────────────────────────────────────────── -->
-      <section class="page-card overflow-hidden">
-        <h2 class="px-5 pb-1 pt-4 text-caption font-bold text-ink-3">ข้อมูลส่วนตัว</h2>
+      <!-- ข้อมูลส่วนตัว -->
+      <section class="sr-card">
+        <div class="sr-section">
+          <h2>
+            <SrIcon name="me" :size="20" class="text-brand" />
+            <span>ข้อมูลส่วนตัว</span>
+          </h2>
+        </div>
+
         <dl class="divide-y divide-line">
           <div
             v-for="row in detailRows"
             :key="row.label"
-            class="flex flex-col gap-0.5 px-5 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-6"
+            class="flex flex-col gap-0.5 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-baseline sm:justify-between sm:gap-6"
           >
             <dt class="shrink-0 text-sm font-medium text-ink-3">{{ row.label }}</dt>
             <dd class="min-w-0 break-words text-sm font-semibold text-ink-1 sm:text-right">
@@ -191,69 +191,71 @@ const confirmLogout = () => {
         </dl>
       </section>
 
-      <!-- ── บัญชีที่เชื่อมต่อ ────────────────────────────────────── -->
-      <section class="page-card overflow-hidden">
-        <div class="px-5 pb-1 pt-4">
-          <h2 class="text-caption font-bold text-ink-3">บัญชีที่เชื่อมต่อ</h2>
-          <p class="mt-1 text-caption leading-relaxed text-ink-3">
-            ผูกผู้ให้บริการเข้าด้วยกันเพื่อให้เข้าสู่ระบบได้ทุกช่องทาง
-          </p>
+      <!-- บัญชีที่เชื่อมต่อ -->
+      <section class="sr-card">
+        <div class="sr-section">
+          <h2>
+            <SrIcon name="link" :size="20" class="text-brand" />
+            <span>บัญชีที่เชื่อมต่อ</span>
+          </h2>
         </div>
+        <p class="mb-3 text-xs leading-relaxed text-ink-3">
+          ผูกผู้ให้บริการเข้าด้วยกันเพื่อให้เข้าสู่ระบบได้ทุกช่องทาง
+        </p>
 
-        <div
-          v-for="account in connectedAccounts"
-          :key="account.key"
-          class="flex items-center gap-3 border-t border-line px-5 py-3.5"
-        >
-          <span
-            class="flex h-10 w-10 shrink-0 items-center justify-center rounded-control bg-canvas text-ink-2"
+        <div class="sr-list">
+          <div
+            v-for="account in connectedAccounts"
+            :key="account.key"
+            class="flex items-center gap-3 py-3.5"
           >
-            <i :class="['bi', account.icon, 'text-lg']" aria-hidden="true"></i>
-          </span>
+            <span class="sr-badge">
+              <SrIcon :name="account.key === 'discord' ? 'chat' : 'mail'" :size="19" />
+            </span>
 
-          <div class="min-w-0 flex-1">
-            <p class="truncate text-sm font-semibold text-ink-1">{{ account.label }}</p>
-            <p
-              class="mt-0.5 text-caption font-medium"
-              :class="account.linked ? 'text-ok-700' : 'text-ink-3'"
+            <div class="min-w-0 flex-1">
+              <p class="truncate text-sm font-bold text-ink-1">{{ account.label }}</p>
+              <p
+                class="mt-0.5 text-xs font-semibold"
+                :class="account.linked ? 'text-ok-700' : 'text-ink-3'"
+              >
+                {{ account.linked ? 'เชื่อมต่อแล้ว' : 'ยังไม่ได้เชื่อมต่อ' }}
+              </p>
+            </div>
+
+            <span v-if="account.linked" class="sr-tag ok">
+              <SrIcon name="tick" :size="14" />
+              <span>เชื่อมต่อแล้ว</span>
+            </span>
+            <button
+              v-else
+              type="button"
+              class="btn-soft-ui shrink-0 px-3 text-xs"
+              @click="startLink(account.href)"
             >
-              {{ account.linked ? 'เชื่อมต่อแล้ว' : 'ยังไม่ได้เชื่อมต่อ' }}
-            </p>
+              ผูกบัญชี
+            </button>
           </div>
-
-          <span
-            v-if="account.linked"
-            class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ok-50 text-ok-700"
-            aria-label="เชื่อมต่อแล้ว"
-          >
-            <i class="bi bi-check-lg text-sm" aria-hidden="true"></i>
-          </span>
-          <button
-            v-else
-            type="button"
-            class="btn-ghost-ui h-9 shrink-0 px-3 text-xs"
-            @click="startLink(account.href)"
-          >
-            ผูกบัญชี
-          </button>
         </div>
       </section>
 
-      <!-- ── เซสชัน ───────────────────────────────────────────────── -->
-      <section class="page-card overflow-hidden">
-        <h2 class="px-5 pb-1 pt-4 text-caption font-bold text-ink-3">เซสชัน</h2>
+      <!-- เซสชัน -->
+      <section class="sr-card !py-2">
         <button
           type="button"
-          class="flex min-h-12 w-full items-center gap-3 border-t border-line px-5 py-3 text-left text-sm font-semibold text-danger-600 transition-colors hover:bg-danger-50"
+          class="sr-item text-danger-600"
           @click="isLogoutOpen = true"
         >
-          <i class="bi bi-box-arrow-right w-5 shrink-0 text-lg" aria-hidden="true"></i>
-          <span class="flex-1">ออกจากระบบ</span>
+          <span class="sr-badge">
+            <SrIcon name="lock" :size="19" class="text-danger-600" />
+          </span>
+          <span class="min-w-0 flex-1 font-bold text-danger-600">ออกจากระบบ</span>
+          <SrIcon name="chev" :size="18" class="shrink-0 text-ink-3" />
         </button>
       </section>
 
-      <p class="pt-1 text-center text-caption text-ink-3">
-        <RouterLink to="/lobby" class="font-semibold text-ink-2 hover:text-brand">
+      <p class="pt-1 text-center text-xs text-ink-3">
+        <RouterLink to="/lobby" class="sr-link">
           กลับไปเลือกห้องเรียน
         </RouterLink>
       </p>
@@ -263,15 +265,18 @@ const confirmLogout = () => {
       :open="isLogoutOpen"
       label="ยืนยันออกจากระบบ"
       title="ออกจากระบบ?"
+      size="dialog"
       @close="isLogoutOpen = false"
     >
       <p class="text-sm leading-relaxed text-ink-2">
         คุณจะต้องเข้าสู่ระบบใหม่เพื่อใช้งาน และห้องที่เปิดอยู่จะถูกปิดในแท็บนี้
       </p>
-      <div class="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <button type="button" class="btn-ghost-ui" @click="isLogoutOpen = false">ยกเลิก</button>
-        <button type="button" class="btn-danger" @click="confirmLogout">ออกจากระบบ</button>
-      </div>
+      <template #footer>
+        <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <button type="button" class="btn-soft-ui" @click="isLogoutOpen = false">ยกเลิก</button>
+          <button type="button" class="btn-danger" @click="confirmLogout">ออกจากระบบ</button>
+        </div>
+      </template>
     </AppSheet>
   </div>
 </template>

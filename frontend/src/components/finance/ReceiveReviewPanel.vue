@@ -9,17 +9,27 @@ import { computed } from 'vue';
 import type { AllocationPreviewResponse } from '@/types/finance';
 import { formatMoney } from '@/utils/money';
 
-const props = defineProps<{
-  payerName: string;
-  receiverName: string;
-  walletName: string | null;
-  outstandingBefore: number;
-  creditBefore: number;
-  amountReceived: number;
-  preview: AllocationPreviewResponse;
-  note?: string;
-  evidenceCount?: number;
-}>();
+const props = withDefaults(
+  defineProps<{
+    payerName: string;
+    receiverName: string;
+    walletName: string | null;
+    outstandingBefore: number;
+    creditBefore: number;
+    amountReceived: number;
+    /** เงินที่ผู้จ่ายยื่นให้จริง (กรณีมีเงินทอนจะมากกว่า amountReceived) */
+    amountTendered?: number | null;
+    /** เงินทอนคืนผู้จ่าย (ไม่เข้ากระเป๋าและไม่เก็บเป็นเครดิต) */
+    changeAmount?: number;
+    preview: AllocationPreviewResponse;
+    note?: string;
+    evidenceCount?: number;
+  }>(),
+  {
+    amountTendered: null,
+    changeAmount: 0,
+  },
+);
 
 const toSatang = (n: number): number => Math.round((Number.isFinite(n) ? n : 0) * 100);
 const fromSatang = (s: number): number => s / 100;
@@ -40,6 +50,12 @@ const creditAfter = computed(() =>
 );
 
 const isCreditOnly = computed(() => toSatang(props.amountReceived) === 0 && toSatang(creditUsed.value) > 0);
+const hasChange = computed(() => toSatang(props.changeAmount) > 0);
+const tenderedAmount = computed(() =>
+  props.amountTendered !== null && props.amountTendered !== undefined
+    ? props.amountTendered
+    : props.amountReceived,
+);
 </script>
 
 <template>
@@ -75,6 +91,15 @@ const isCreditOnly = computed(() => toSatang(props.amountReceived) === 0 && toSa
       </div>
 
       <div
+        v-if="hasChange"
+        class="mt-3 rounded-control border border-line bg-surface px-3 py-2 text-xs text-ink-2"
+      >
+        รับเงินจากผู้จ่าย <strong class="num text-ink-1">{{ formatMoney(tenderedAmount) }}</strong>
+        · ทอนคืน <strong class="num text-brand-700">{{ formatMoney(changeAmount) }}</strong>
+        · นำเข้ากระเป๋าสุทธิ <strong class="num text-ink-1">{{ formatMoney(amountReceived) }}</strong>
+      </div>
+
+      <div
         v-if="creditAdded > 0"
         class="mt-3 rounded-control border border-warn-200 bg-warn-50 px-3 py-2 text-xs text-warn-700"
       >
@@ -103,6 +128,18 @@ const isCreditOnly = computed(() => toSatang(props.amountReceived) === 0 && toSa
         <dt class="text-ink-3">ใช้เครดิต</dt>
         <dd class="num break-words text-right font-medium text-ink-1">
           {{ formatMoney(creditUsed) }}
+        </dd>
+      </div>
+      <div v-if="hasChange" class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
+        <dt class="text-ink-3">เงินที่ยื่นให้</dt>
+        <dd class="num break-words text-right font-medium text-ink-1">
+          {{ formatMoney(tenderedAmount) }}
+        </dd>
+      </div>
+      <div v-if="hasChange" class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
+        <dt class="text-ink-3">เงินทอนคืน</dt>
+        <dd class="num break-words text-right font-semibold text-warn-700">
+          {{ formatMoney(changeAmount) }}
         </dd>
       </div>
       <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">

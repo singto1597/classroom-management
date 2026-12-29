@@ -1,27 +1,16 @@
 <script setup lang="ts">
 /**
- * 🔔 ตั้งค่าการแจ้งเตือน — อุปกรณ์นี้ · กลุ่มแจ้งเตือน · ช่วงงดรบกวน
- *
- * ═══════════════════════════════════════════════════════════════════════════
- * สามชั้นที่ต้องแยกให้ชัด (ผู้ใช้สับสนกันบ่อย)
- * ═══════════════════════════════════════════════════════════════════════════
- *  1. **อุปกรณ์นี้** — เปิด/ปิด push ของเบราว์เซอร์เครื่องที่กำลังใช้
- *     (ผูกกับเครื่อง ไม่ใช่บัญชี — เครื่องอื่นไม่เปลี่ยนตาม)
- *  2. **กลุ่มแจ้งเตือน** — เลือกได้ว่าจะรับกลุ่มไหน ทาง in-app และ/หรือ push
- *     (ผูกกับบัญชี ใช้ทุกเครื่อง) · ประกาศปิดไม่ได้
- *  3. **ช่วงงดรบกวน** — ตั้งระดับห้อง (ผู้มีสิทธิ์) สมาชิกทุกคนอ่านได้
- *
- * ⚠️ `Notification.requestPermission()` และ `PushManager.subscribe()` ต้องเรียกจาก
- *    การคลิกของผู้ใช้ ⇒ สวิตช์อุปกรณ์จึงเป็น `<button>` ที่เรียกใน handler ตรง ๆ
- *    ไม่ใช่ `watch` ที่ยิงเองตอนโหลดหน้า
+ * 🔔 ตั้งค่าการแจ้งเตือน — อุปกรณ์นี้ · กลุ่มแจ้งเตือน · ช่วงงดรบกวน · สถานะตัวส่ง (พับ)
+ * SyncRoom v3
  */
 import { computed, onMounted, ref } from 'vue';
 import PageIntro from '@/components/ui/PageIntro.vue';
 import StateBlock from '@/components/ui/StateBlock.vue';
 import SkeletonRows from '@/components/ui/SkeletonRows.vue';
 import QuietHoursCard from '@/components/settings/QuietHoursCard.vue';
-import { useDialog } from '@/composables/useDialog';
 import PushStatsCard from '@/components/settings/PushStatsCard.vue';
+import SrIcon from '@/components/syncroom/SrIcon.vue';
+import { useDialog } from '@/composables/useDialog';
 import { NotificationService } from '@/services/notification';
 import {
   disablePush,
@@ -44,8 +33,6 @@ const authStore = useAuthStore();
 const notificationStore = useNotificationStore();
 const roomId = authStore.currentRoomId ?? 0;
 
-// 🛡️ นิพจน์เดียวกับ backend (`require_permission(..., 'MANAGE_CLASSROOM_SETTINGS')`)
-//    ⇒ ผู้ที่ไม่มีสิทธิ์จะไม่ได้ยิง endpoint ที่จะได้ 403 กลับมา
 const canViewStats = computed(
   () => authStore.isAdmin || authStore.currentPermissions.includes('MANAGE_CLASSROOM_SETTINGS'),
 );
@@ -56,9 +43,14 @@ const permission = ref<PushPermissionState>('unsupported');
 const deviceSubscribed = ref(false);
 const isPushLoading = ref(true);
 const isPushBusy = ref(false);
+const statsOpen = ref(false);
 
 const pushSupported = computed(() => isServiceWorkerSupported() && permission.value !== 'unsupported');
 const pushReady = computed(() => pushConfig.value?.enabled === true && !!pushConfig.value.public_key);
+/** เมื่อสิทธิ์เครื่องถูกปฏิเสธ ต้องไม่รายงานว่าเปิดอยู่เด็ดขาด */
+const effectiveDeviceSubscribed = computed(
+  () => permission.value === 'granted' && deviceSubscribed.value,
+);
 
 const loadDevicePush = async () => {
   isPushLoading.value = true;
@@ -66,11 +58,11 @@ const loadDevicePush = async () => {
   try {
     pushConfig.value = await fetchPushConfig(roomId);
   } catch {
-    // ผู้ดูแลยังไม่ตั้งคีย์ หรือ endpoint ล่ม — ถือว่า "ยังใช้ไม่ได้" ไม่ใช่ error ทั้งหน้า
     pushConfig.value = { public_key: '', enabled: false };
   }
   try {
-    deviceSubscribed.value = await isSubscribedOnDevice();
+    deviceSubscribed.value =
+      permission.value === 'granted' ? await isSubscribedOnDevice() : false;
   } catch {
     deviceSubscribed.value = false;
   } finally {
@@ -80,7 +72,10 @@ const loadDevicePush = async () => {
 
 onMounted(loadDevicePush);
 
-const OUTCOME_MESSAGES: Record<PushToggleOutcome, { icon: 'success' | 'error' | 'info' | 'warning'; title: string; text: string }> = {
+const OUTCOME_MESSAGES: Record<
+  PushToggleOutcome,
+  { icon: 'success' | 'error' | 'info' | 'warning'; title: string; text: string }
+> = {
   subscribed: {
     icon: 'success',
     title: 'เปิดการแจ้งเตือนบนเครื่องนี้แล้ว',
@@ -117,11 +112,13 @@ const toggleDevicePush = async () => {
   if (isPushBusy.value) return;
   isPushBusy.value = true;
   try {
-    const outcome = deviceSubscribed.value ? await disablePush(roomId) : await enablePush(roomId);
-    deviceSubscribed.value = await isSubscribedOnDevice();
+    const outcome = effectiveDeviceSubscribed.value
+      ? await disablePush(roomId)
+      : await enablePush(roomId);
     permission.value = getPermissionState();
+    deviceSubscribed.value =
+      permission.value === 'granted' ? await isSubscribedOnDevice() : false;
 
-    // เลิกสมัครสำเร็จ = ไม่ต้องกวนด้วยกล่องข้อความ (ผู้ใช้เพิ่งสั่งให้ปิด)
     if (outcome === 'unsubscribed') return;
     const message = OUTCOME_MESSAGES[outcome];
     await dialog.fire({ icon: message.icon, title: message.title, text: message.text });
@@ -134,7 +131,6 @@ const toggleDevicePush = async () => {
 const preferences = ref<NotificationPreference[]>([]);
 const isPreferencesLoading = ref(true);
 const preferencesError = ref<string | null>(null);
-/** id ของกลุ่มที่กำลังบันทึก — กันกดรัว/กดหลายกลุ่มพร้อมกันสลับค่า */
 const savingGroup = ref<MutableNotificationGroup | null>(null);
 
 const findPreference = (group: MutableNotificationGroup): NotificationPreference | undefined =>
@@ -169,7 +165,6 @@ const updatePreference = async (
     push: patch.push ?? current.push,
   };
 
-  // อัปเดตจอก่อนเพื่อให้สวิตช์ตอบสนองทันที แล้วคืนค่าจริงถ้า API ล้ม
   savingGroup.value = group;
   const previous = current;
   const original = { inapp: current.inapp, push: current.push };
@@ -178,10 +173,8 @@ const updatePreference = async (
   try {
     const saved = await NotificationService.setPreference(roomId, next);
     Object.assign(previous, saved);
-    // ตัวเลขกระดิ่งอาจเปลี่ยนถ้าปิด in-app — ดึงใหม่เงียบ ๆ
     void notificationStore.load({ silent: true });
   } catch (error) {
-    // คืนค่าที่เห็นบนจอ แล้วดึงความจริงจากเซิร์ฟเวอร์ทับอีกชั้น
     Object.assign(previous, original);
     await loadPreferences();
     void dialog.alert(
@@ -196,50 +189,65 @@ const updatePreference = async (
 </script>
 
 <template>
-  <div class="space-y-4 sm:space-y-5">
+  <div class="sr-read space-y-4 sm:space-y-5">
     <PageIntro
-      description="เลือกว่าจะให้แจ้งอะไร ทางไหน และช่วงเวลาไหน — ตั้งค่าแยกตามอุปกรณ์และตามบัญชี"
+      title="ตั้งค่าการแจ้งเตือน"
+      description="เลือกว่าจะให้แจ้งอะไร ทางไหน และช่วงเวลางดรบกวน — แยกตามอุปกรณ์และตามบัญชี"
     />
 
     <!-- ชั้นที่ 1: อุปกรณ์นี้ -->
-    <section class="page-card p-4 sm:p-6">
-      <div class="flex items-start gap-3 border-b border-line pb-3 sm:pb-4">
-        <div
-          class="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-brand-50 text-brand-700"
+    <section class="sr-card space-y-3">
+      <div class="sr-section !mb-0 border-b border-line pb-3">
+        <h2>
+          <SrIcon name="bell" :size="20" class="text-brand" />
+          <span>การแจ้งเตือนบนเครื่องนี้</span>
+        </h2>
+        <span
+          v-if="!isPushLoading"
+          class="sr-tag"
+          :class="
+            permission === 'denied'
+              ? 'danger'
+              : effectiveDeviceSubscribed
+                ? 'ok'
+                : ''
+          "
         >
-          <i class="bi bi-phone-fill text-base" aria-hidden="true"></i>
-        </div>
-        <div class="min-w-0">
-          <h2 class="section-title">การแจ้งเตือนบนเครื่องนี้</h2>
-          <p class="mt-0.5 text-xs leading-relaxed text-ink-3">
-            ผูกกับเบราว์เซอร์ที่กำลังใช้ — เครื่องอื่นต้องเปิดแยก
-          </p>
-        </div>
+          {{
+            !pushSupported
+              ? 'ไม่รองรับ'
+              : !pushReady
+                ? 'ยังไม่เปิดระบบ'
+                : permission === 'denied'
+                  ? 'ถูกบล็อก'
+                  : effectiveDeviceSubscribed
+                    ? 'เปิดอยู่'
+                    : 'ปิดอยู่'
+          }}
+        </span>
       </div>
 
       <SkeletonRows v-if="isPushLoading" :rows="1" height="h-14" />
 
-      <div v-else class="mt-3 flex flex-wrap items-center justify-between gap-3 sm:mt-4">
+      <div v-else class="flex flex-wrap items-center justify-between gap-3">
         <div class="min-w-0 flex-1">
-          <p class="text-sm font-bold text-ink">
-            <template v-if="!pushSupported">เบราว์เซอร์นี้ไม่รองรับการแจ้งเตือน</template>
-            <template v-else-if="!pushReady">ยังไม่พร้อมใช้งาน</template>
+          <p class="text-sm font-bold text-ink-1">
+            <template v-if="!pushSupported">เบราว์เซอร์นี้ไม่รองรับการแจ้งเตือนแบบ push</template>
+            <template v-else-if="!pushReady">ระบบส่ง push ยังไม่พร้อมใช้งาน</template>
             <template v-else-if="permission === 'denied'">ถูกบล็อกในตั้งค่าเบราว์เซอร์</template>
-            <template v-else-if="deviceSubscribed">เปิดอยู่บนเครื่องนี้</template>
+            <template v-else-if="effectiveDeviceSubscribed">เปิดรับแจ้งเตือนบนเครื่องนี้แล้ว</template>
             <template v-else>ปิดอยู่บนเครื่องนี้</template>
           </p>
           <p class="mt-0.5 text-xs leading-relaxed text-ink-3">
-            <template v-if="!pushSupported">
-              ยังใช้การแจ้งเตือนในแอปได้ตามปกติ
-            </template>
+            <template v-if="!pushSupported">ยังใช้การแจ้งเตือนในแอปได้ตามปกติ</template>
             <template v-else-if="!pushReady">
               ผู้ดูแลห้องยังไม่ได้ตั้งค่าคีย์สำหรับส่งการแจ้งเตือน
             </template>
             <template v-else-if="permission === 'denied'">
-              เปิดสิทธิ์ "การแจ้งเตือน" ให้เว็บนี้ในตั้งค่าเบราว์เซอร์ก่อน
+              เปิดสิทธิ์ "การแจ้งเตือน" ให้เว็บนี้ในตั้งค่าเบราว์เซอร์ก่อน แล้วลองใหม่อีกครั้ง
             </template>
             <template v-else>
-              รับแจ้งเตือนได้แม้ปิดแอปไว้ — ตามกลุ่มที่เลือกด้านล่าง
+              ผูกกับเบราว์เซอร์เครื่องนี้เท่านั้น — เครื่องอื่นต้องเปิดแยก
             </template>
           </p>
         </div>
@@ -248,44 +256,38 @@ const updatePreference = async (
           v-if="pushSupported && pushReady && permission !== 'denied'"
           type="button"
           role="switch"
-          :aria-checked="deviceSubscribed"
+          :aria-checked="effectiveDeviceSubscribed"
           aria-label="การแจ้งเตือนบนเครื่องนี้"
           class="flex h-11 shrink-0 items-center gap-2 rounded-full border px-3 transition-colors disabled:opacity-60"
-          :class="deviceSubscribed ? 'border-brand-200 bg-brand-50' : 'border-line bg-canvas'"
+          :class="effectiveDeviceSubscribed ? 'border-brand-200 bg-brand-tint' : 'border-line bg-canvas'"
           :disabled="isPushBusy"
           @click="toggleDevicePush"
         >
           <span
             class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors"
-            :class="deviceSubscribed ? 'bg-brand-700' : 'bg-ink-3/40'"
+            :class="effectiveDeviceSubscribed ? 'bg-brand' : 'bg-ink-3/40'"
             aria-hidden="true"
           >
             <span
               class="inline-block h-5 w-5 transform rounded-full bg-surface shadow transition-transform"
-              :class="deviceSubscribed ? 'translate-x-[22px]' : 'translate-x-0.5'"
+              :class="effectiveDeviceSubscribed ? 'translate-x-[22px]' : 'translate-x-0.5'"
             ></span>
           </span>
           <span class="text-xs font-bold text-ink-2">
-            {{ isPushBusy ? 'กำลังทำ…' : deviceSubscribed ? 'เปิด' : 'ปิด' }}
+            {{ isPushBusy ? 'กำลังทำ…' : effectiveDeviceSubscribed ? 'เปิด' : 'ปิด' }}
           </span>
         </button>
       </div>
     </section>
 
     <!-- ชั้นที่ 2: กลุ่มแจ้งเตือน -->
-    <section class="page-card p-4 sm:p-6">
-      <div class="flex items-start gap-3 border-b border-line pb-3 sm:pb-4">
-        <div
-          class="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-brand-50 text-brand-700"
-        >
-          <i class="bi bi-sliders2 text-base" aria-hidden="true"></i>
-        </div>
-        <div class="min-w-0">
-          <h2 class="section-title">กลุ่มแจ้งเตือน</h2>
-          <p class="mt-0.5 text-xs leading-relaxed text-ink-3">
-            ตั้งตามบัญชี — ใช้กับทุกเครื่องที่ล็อกอินด้วยบัญชีนี้
-          </p>
-        </div>
+    <section class="sr-card space-y-3">
+      <div class="sr-section !mb-0 border-b border-line pb-3">
+        <h2>
+          <SrIcon name="tune" :size="20" class="text-brand" />
+          <span>กลุ่มแจ้งเตือน</span>
+        </h2>
+        <small class="text-xs text-ink-3">ใช้ร่วมทุกเครื่องในบัญชีนี้</small>
       </div>
 
       <SkeletonRows v-if="isPreferencesLoading" :rows="4" height="h-16" />
@@ -298,24 +300,17 @@ const updatePreference = async (
         @retry="loadPreferences"
       />
 
-      <ul v-else class="mt-3 divide-y divide-line sm:mt-4">
-        <li
-          v-for="group in NOTIFICATION_GROUPS"
-          :key="group.group"
-          class="py-3 first:pt-0 last:pb-0"
-        >
+      <ul v-else class="divide-y divide-line">
+        <li v-for="group in NOTIFICATION_GROUPS" :key="group.group" class="py-3.5 first:pt-1 last:pb-1">
           <div class="flex items-start gap-3">
-            <span
-              class="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-canvas text-ink-2"
-              aria-hidden="true"
-            >
-              <i :class="['bi', group.icon, 'text-base']"></i>
+            <span class="sr-badge mt-0.5">
+              <i :class="['bi', group.icon, 'text-base']" aria-hidden="true"></i>
             </span>
             <div class="min-w-0 flex-1">
-              <p class="text-sm font-bold text-ink">{{ group.label }}</p>
+              <p class="text-sm font-bold text-ink-1">{{ group.label }}</p>
               <p class="mt-0.5 text-xs leading-relaxed text-ink-3">{{ group.hint }}</p>
 
-              <div class="mt-2 flex flex-wrap gap-x-4 gap-y-1.5">
+              <div class="mt-2 flex flex-wrap gap-x-5 gap-y-1.5">
                 <label class="flex min-h-11 cursor-pointer items-center gap-2">
                   <input
                     type="checkbox"
@@ -349,22 +344,18 @@ const updatePreference = async (
           </div>
         </li>
 
-        <!-- ประกาศปิดไม่ได้ — ช่องทางราชการของห้อง -->
-        <li class="py-3 last:pb-0">
+        <li class="py-3.5 last:pb-1">
           <div class="flex items-start gap-3">
-            <span
-              class="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-canvas text-ink-2"
-              aria-hidden="true"
-            >
-              <i class="bi bi-megaphone text-base"></i>
+            <span class="sr-badge tint mt-0.5">
+              <SrIcon name="meg" :size="18" />
             </span>
             <div class="min-w-0 flex-1">
-              <p class="flex items-center gap-1.5 text-sm font-bold text-ink">
-                ประกาศ
-                <i class="bi bi-lock-fill text-xs text-ink-3" aria-hidden="true"></i>
+              <p class="flex items-center gap-1.5 text-sm font-bold text-ink-1">
+                <span>ประกาศห้อง</span>
+                <SrIcon name="lock" :size="14" class="text-ink-3" />
               </p>
               <p class="mt-0.5 text-xs leading-relaxed text-ink-3">
-                ประกาศของห้องเป็นช่องทางราชการ — ปิดไม่ได้ แต่ประกาศ "ด่วน" ยังทะลุช่วงงดรบกวนเสมอ
+                ประกาศของห้องเป็นช่องทางหลัก — ปิดไม่ได้ และประกาศ "ด่วน" จะแจ้งเตือนแม้ในช่วงงดรบกวน
               </p>
             </div>
           </div>
@@ -375,7 +366,22 @@ const updatePreference = async (
     <!-- ชั้นที่ 3: ช่วงงดรบกวน -->
     <QuietHoursCard />
 
-    <!-- ชั้นที่ 4: สถิติการส่ง (ผู้ดูแลเท่านั้น — ซ่อนด้วย v-if ไม่ใช่ CSS) -->
-    <PushStatsCard v-if="canViewStats" />
+    <!-- ชั้นที่ 4: สถานะตัวส่ง (พับไว้สำหรับผู้ดูแล ไม่กวนการตั้งค่าปกติ) -->
+    <details
+      v-if="canViewStats"
+      class="sr-card space-y-3"
+      @toggle="statsOpen = ($event.target as HTMLDetailsElement).open"
+    >
+      <summary class="flex min-h-11 cursor-pointer items-center justify-between gap-2 text-sm font-bold text-ink-1">
+        <span class="flex items-center gap-2">
+          <SrIcon name="settings" :size="19" class="text-brand" />
+          <span>สถานะตัวส่งแจ้งเตือน (สำหรับผู้ดูแล)</span>
+        </span>
+        <span class="sr-tag">{{ statsOpen ? 'ซ่อน' : 'เปิดดู' }}</span>
+      </summary>
+      <div v-if="statsOpen" class="pt-2">
+        <PushStatsCard />
+      </div>
+    </details>
   </div>
 </template>

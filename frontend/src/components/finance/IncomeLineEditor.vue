@@ -1,23 +1,15 @@
 <script setup lang="ts">
 /**
- * IncomeLineEditor — 1 บรรทัดของใบรับเงิน (FIN-V2 / P4.5)
+ * IncomeLineEditor — 1 บรรทัดของใบรับเงิน (FIN-V2 / SyncRoom v3)
  *
- * 🔑 **Presentational เท่านั้น** — ไม่เรียก API, ไม่ validate ทั้งใบ
- *    (การตรวจ ≥1 บรรทัด/ยอดรวม/หมวด อยู่ที่ `IncomeBatchCreate.vue`)
- *
- * 🔴 **ไม่มีช่องกระเป๋าต่อบรรทัดโดยเจตนา** — schema ของ P4.4 มีกระเป๋าเดียวต่อใบ
- *    (`finance_income_batches.wallet_account_id`) ⇒ เพิ่มช่อง "เผื่ออนาคต" จะทำให้
- *    ผู้ใช้เข้าใจผิดว่าจ่ายเข้าหลายกระเป๋าได้
- * 🔴 ไม่มีงบ/สถานะใบเสร็จ/แหล่งเงิน — คอลัมน์เหล่านี้ไม่มีใน INC
- *
- * 🚫 ห้าม `formatMoney` ในช่องกรอก — ตัวเลขที่มี `฿`/`,` ถูก number input ตีความไม่ได้
+ * 🔑 Presentational เท่านั้น — ไม่มีช่องกระเป๋าต่อบรรทัดโดยเจตนา (กระเป๋าเดียวทั้งใบ)
  */
+import SrIcon from '@/components/syncroom/SrIcon.vue';
 import type { Category, IncomeBatchLinePayload } from '@/types/finance';
 
 const props = defineProps<{
   modelValue: IncomeBatchLinePayload;
   categories: Category[];
-  /** ลำดับบนจอ (เริ่ม 1) — ใช้ทำ label/aria ให้ไม่ซ้ำกัน */
   index: number;
   canRemove: boolean;
 }>();
@@ -35,7 +27,6 @@ const onDescriptionInput = (event: Event) => {
   patch({ description: (event.target as HTMLInputElement).value });
 };
 
-/** ค่าว่าง/ไม่ใช่ตัวเลข = 0 — กัน NaN หลุดเข้า payload (`JSON.stringify(NaN) = null`) */
 const onAmountInput = (event: Event) => {
   const raw = (event.target as HTMLInputElement).value;
   const value = Number(raw);
@@ -48,24 +39,22 @@ const onCategoryChange = (event: Event) => {
 </script>
 
 <template>
-  <div class="rounded-card border border-line bg-surface p-3 sm:p-4" data-test="line-editor">
+  <div class="rounded-[15px] border border-line bg-canvas/80 p-4" data-test="line-editor">
     <div class="mb-3 flex items-center justify-between gap-2">
-      <p class="text-sm font-bold text-ink-1">บรรทัดที่ {{ index }}</p>
+      <b class="text-sm font-bold text-ink-1">รายการที่ {{ index }}</b>
       <button
         v-if="canRemove"
         type="button"
-        class="btn-ghost-ui shrink-0 !px-2 !py-1 text-danger-600"
+        class="sr-icon-btn !h-11 !w-11 shrink-0 text-danger-600 hover:bg-danger-50"
         :aria-label="`ลบบรรทัดที่ ${index}`"
         data-test="line-remove"
         @click="emit('remove')"
       >
-        <i class="bi bi-trash3" aria-hidden="true"></i>
-        ลบ
+        <SrIcon name="x" :size="18" />
       </button>
     </div>
 
-    <div class="grid grid-cols-1 gap-3 sm:grid-cols-12 sm:gap-4">
-      <!-- 📝 คำอธิบาย -->
+    <div class="grid grid-cols-1 gap-3 sm:grid-cols-12">
       <div class="sm:col-span-6">
         <label class="field-label" :for="`income-line-${index}-desc`">
           รายละเอียด <span class="text-danger-600">*</span>
@@ -76,16 +65,15 @@ const onCategoryChange = (event: Event) => {
           type="text"
           class="field"
           maxlength="300"
-          placeholder="เช่น เงินสนับสนุนจากผู้ปกครอง, ดอกเบี้ย"
+          placeholder="เช่น เงินสนับสนุนจากผู้ปกครอง, ขายของงานห้อง"
           data-test="line-description"
           @input="onDescriptionInput"
         />
       </div>
 
-      <!-- 💰 จำนวนเงิน -->
       <div class="sm:col-span-3">
         <label class="field-label" :for="`income-line-${index}-amount`">
-          จำนวนเงิน (฿) <span class="text-danger-600">*</span>
+          จำนวนเงิน (บาท) <span class="text-danger-600">*</span>
         </label>
         <input
           :id="`income-line-${index}-amount`"
@@ -94,14 +82,13 @@ const onCategoryChange = (event: Event) => {
           inputmode="decimal"
           min="0.01"
           step="0.01"
-          class="field num text-right"
+          class="field num text-right font-bold"
           placeholder="0.00"
           data-test="line-amount"
           @input="onAmountInput"
         />
       </div>
 
-      <!-- 🗂️ หมวดรายรับ -->
       <div class="sm:col-span-3">
         <label class="field-label" :for="`income-line-${index}-category`">
           หมวดรายรับ <span class="text-danger-600">*</span>

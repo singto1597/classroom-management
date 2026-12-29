@@ -1,7 +1,6 @@
 <script setup lang="ts">
 /**
- * 👛 SrWalletArt — ภาพประกอบกระเป๋าเงิน + ธนบัตร + เหรียญทอง (ตรงกับ SyncRoom-Design-v2.html)
- * ปรับโทนกระเป๋าเป็นสีน้ำเงินของระบบ (#1D4ED8)
+ * 👛 SrWalletArt — ภาพประกอบกระเป๋าเงิน + ธนบัตร + เหรียญทอง (ตรงกับ SyncRoom-Full-v3.html)
  */
 import { WALLET_PALETTE } from '@/constants/theme';
 

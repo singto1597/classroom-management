@@ -92,6 +92,30 @@ onMounted(async () => {
 const todayDate = computed(() => schedules.value?.today_date ?? todayIso());
 const todayDayName = computed(() => schedules.value?.today_day_of_week ?? '');
 
+/** คำนวณวันที่ (YYYY-MM-DD) ของแต่ละวันในสัปดาห์เดียวกับ todayDate */
+const dateForDayInWeek = computed<Record<string, string>>(() => {
+  const result: Record<string, string> = {};
+  const todayIdx = DAYS.findIndex((d) => d.full === todayDayName.value);
+  const parts = todayDate.value.split('-').map(Number);
+  if (todayIdx < 0 || parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) {
+    return result;
+  }
+  const [y, m, d] = parts as [number, number, number];
+  const baseUtc = Date.UTC(y, m - 1, d);
+  for (let i = 0; i < DAYS.length; i += 1) {
+    const dayEntry = DAYS[i];
+    if (!dayEntry) continue;
+    const dt = new Date(baseUtc + (i - todayIdx) * 86_400_000);
+    const iso = `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
+    result[dayEntry.full] = iso;
+  }
+  return result;
+});
+
+const selectedDayDate = computed<string | null>(
+  () => dateForDayInWeek.value[selectedDay.value] ?? (isSelectedToday.value ? todayDate.value : null),
+);
+
 const defaultByDay = computed<Record<string, DefaultScheduleItem>>(() => {
   const map: Record<string, DefaultScheduleItem> = {};
   for (const item of schedules.value?.defaults ?? []) {
@@ -100,9 +124,11 @@ const defaultByDay = computed<Record<string, DefaultScheduleItem>>(() => {
   return map;
 });
 
-const todayOverride = computed<ScheduleOverrideItem | null>(
-  () => (schedules.value?.overrides ?? []).find((o) => o.target_date === todayDate.value) ?? null,
-);
+const selectedDayOverride = computed<ScheduleOverrideItem | null>(() => {
+  const target = selectedDayDate.value;
+  if (!target) return null;
+  return (schedules.value?.overrides ?? []).find((o) => o.target_date === target) ?? null;
+});
 
 const upcomingOverrides = computed<ScheduleOverrideItem[]>(() =>
   (schedules.value?.overrides ?? [])
@@ -187,8 +213,8 @@ const activePeriodIndex = computed(() => {
 });
 
 const effectiveAttire = computed(() => {
-  if (isSelectedToday.value && todayOverride.value?.new_attire) {
-    return todayOverride.value.new_attire;
+  if (selectedDayOverride.value?.new_attire) {
+    return selectedDayOverride.value.new_attire;
   }
   return selectedDaySchedule.value?.attire || 'ยังไม่ได้กำหนดชุดแต่งกาย';
 });
@@ -250,10 +276,29 @@ const serializePeriods = (): string =>
     .filter(Boolean)
     .join('\n');
 
+const duplicateTimes = computed<string[]>(() => {
+  const seen = new Set<string>();
+  const dups = new Set<string>();
+  for (const row of periodRows.value) {
+    const t = row.time.trim();
+    if (!t || !row.name.trim()) continue;
+    if (seen.has(t)) dups.add(t);
+    seen.add(t);
+  }
+  return [...dups];
+});
+
 const handleSaveDefault = async () => {
   const subjectsText = serializePeriods();
   if (!defaultForm.attire.trim() || !subjectsText) {
     dialog.notify('กรุณากรอกชุดแต่งกายและเพิ่มอย่างน้อย 1 คาบเรียน', 'warning');
+    return;
+  }
+  if (duplicateTimes.value.length > 0) {
+    dialog.notify(
+      `พบเวลาเริ่มคาบซ้ำกัน (${duplicateTimes.value.join(', ')}) กรุณาตรวจสอบก่อนบันทึก`,
+      'warning',
+    );
     return;
   }
   isSavingDefault.value = true;
@@ -365,15 +410,15 @@ const handleSaveOverride = async () => {
       <!-- ① มุมมองรายวัน -->
       <div v-if="activeTab === 'daily'" class="sr-columns">
         <section class="sr-card">
-          <!-- แถบเลือก 7 วัน แบบกดง่ายไม่เบียด -->
-          <div class="mb-4 grid grid-cols-7 gap-1.5" role="tablist" aria-label="เลือกวันในสัปดาห์">
+          <!-- แถบเลือก 7 วัน แบบกดง่ายไม่เบียด (≥44px ทุกปุ่มแม้จอ 360px) -->
+          <div class="mb-4 flex gap-1.5 overflow-x-auto pb-0.5 sm:grid sm:grid-cols-7" role="tablist" aria-label="เลือกวันในสัปดาห์">
             <button
               v-for="d in DAYS"
               :key="d.full"
               type="button"
               role="tab"
               :aria-selected="selectedDay === d.full"
-              class="flex min-h-11 flex-col items-center justify-center rounded-control text-sm font-bold transition-colors"
+              class="flex min-h-11 min-w-11 shrink-0 flex-1 flex-col items-center justify-center rounded-control text-sm font-bold transition-colors sm:min-w-0"
               :class="
                 selectedDay === d.full
                   ? 'bg-brand text-white'
@@ -390,7 +435,11 @@ const handleSaveOverride = async () => {
           <div class="sr-section">
             <h2>
               <span>
-                {{ isSelectedToday ? formatThaiLongDate(todayDate) : `วัน${selectedDay}` }}
+                {{
+                  selectedDayDate
+                    ? formatThaiLongDate(selectedDayDate)
+                    : `วัน${selectedDay}`
+                }}
               </span>
             </h2>
             <div class="flex items-center gap-2">
@@ -398,7 +447,7 @@ const handleSaveOverride = async () => {
               <button
                 v-if="canManageSchedule"
                 type="button"
-                class="sr-link !min-h-9 text-xs"
+                class="sr-link text-xs"
                 @click="openEditDefault(selectedDay)"
               >
                 แก้ไขวันนี้
@@ -474,11 +523,13 @@ const handleSaveOverride = async () => {
               {{ effectiveAttire }}
             </div>
 
-            <div v-if="isSelectedToday && todayOverride" class="sr-quiet warn space-y-1">
-              <span class="sr-tag warn">วันนี้มีข้อยกเว้นพิเศษ</span>
-              <p class="pt-1 text-sm font-bold text-ink-1">{{ todayOverride.new_attire }}</p>
-              <p v-if="todayOverride.note" class="break-words text-sm text-ink-2">
-                {{ todayOverride.note }}
+            <div v-if="selectedDayOverride" class="sr-quiet warn space-y-1">
+              <span class="sr-tag warn">
+                {{ isSelectedToday ? 'วันนี้มีข้อยกเว้นพิเศษ' : 'วันนี้ในสัปดาห์มีข้อยกเว้นพิเศษ' }}
+              </span>
+              <p class="pt-1 text-sm font-bold text-ink-1">{{ selectedDayOverride.new_attire }}</p>
+              <p v-if="selectedDayOverride.note" class="break-words text-sm text-ink-2">
+                {{ selectedDayOverride.note }}
               </p>
             </div>
           </section>
@@ -508,7 +559,7 @@ const handleSaveOverride = async () => {
                 <button
                   v-if="canManageSchedule"
                   type="button"
-                  class="sr-link !min-h-9 shrink-0 text-xs"
+                  class="sr-link shrink-0 text-xs"
                   @click="openOverrideModal(ov)"
                 >
                   แก้ไข
@@ -547,7 +598,7 @@ const handleSaveOverride = async () => {
             <div class="flex items-center gap-1">
               <button
                 type="button"
-                class="sr-link !min-h-9 text-xs"
+                class="sr-link text-xs"
                 @click="
                   selectedDay = d.full;
                   activeTab = 'daily';
@@ -558,7 +609,7 @@ const handleSaveOverride = async () => {
               <button
                 v-if="canManageSchedule"
                 type="button"
-                class="sr-link !min-h-9 text-xs"
+                class="sr-link text-xs"
                 @click="openEditDefault(d.full)"
               >
                 แก้ไข
@@ -596,7 +647,7 @@ const handleSaveOverride = async () => {
             <button
               v-if="canManageSchedule"
               type="button"
-              class="btn-primary !min-h-10 text-xs"
+              class="btn-primary text-xs"
               @click="openOverrideModal()"
             >
               <SrIcon name="plus" :size="16" />
@@ -620,7 +671,7 @@ const handleSaveOverride = async () => {
               <button
                 v-if="canManageSchedule"
                 type="button"
-                class="btn-soft-ui !min-h-10 text-xs"
+                class="btn-soft-ui text-xs"
                 @click="openOverrideModal(ov)"
               >
                 แก้ไข
@@ -688,14 +739,14 @@ const handleSaveOverride = async () => {
             <div class="flex items-center gap-2">
               <button
                 type="button"
-                class="btn-soft-ui !min-h-9 !px-3 text-xs"
+                class="btn-soft-ui !px-3 text-xs"
                 @click="addPeriodRow('พักกลางวัน')"
               >
                 + พักกลางวัน
               </button>
               <button
                 type="button"
-                class="btn-pale-ui !min-h-9 !px-3 text-xs"
+                class="btn-pale-ui !px-3 text-xs"
                 @click="addPeriodRow()"
               >
                 <SrIcon name="plus" :size="15" />
@@ -718,7 +769,7 @@ const handleSaveOverride = async () => {
                   :id="`p-time-${idx}`"
                   v-model="row.time"
                   type="time"
-                  class="field !min-h-10"
+                  class="field"
                 />
               </div>
               <div class="sm:col-span-5">
@@ -729,7 +780,7 @@ const handleSaveOverride = async () => {
                   :id="`p-name-${idx}`"
                   v-model="row.name"
                   type="text"
-                  class="field !min-h-10"
+                  class="field"
                   placeholder="เช่น คณิตศาสตร์"
                 />
               </div>
@@ -742,7 +793,7 @@ const handleSaveOverride = async () => {
                     :id="`p-room-${idx}`"
                     v-model="row.room"
                     type="text"
-                    class="field !min-h-10"
+                    class="field"
                     placeholder="เช่น 412"
                   />
                 </div>

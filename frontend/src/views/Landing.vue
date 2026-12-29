@@ -37,9 +37,9 @@ const highlights: ReadonlyArray<{ icon: SrIconName; title: string; desc: string 
       />
 
       <section class="sr-card space-y-4">
-        <h2 class="font-display text-2xl font-bold text-ink-1">
+        <h1 class="font-display text-2xl font-bold text-ink-1">
           รวมทุกเรื่องของห้องไว้ในที่เดียว
-        </h2>
+        </h1>
         <p class="text-[0.98rem] leading-relaxed text-ink-2">
           ดูงานที่ต้องส่ง ตารางเรียน ประกาศ กิจกรรม ทะเบียนสมาชิก และค่าใช้จ่ายของห้องได้ครบในที่เดียว
           ไม่ต้องถามซ้ำในแชทและตรวจสอบย้อนหลังได้ตลอดเวลา

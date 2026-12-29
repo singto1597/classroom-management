@@ -25,6 +25,7 @@ import PageIntro from '@/components/ui/PageIntro.vue';
 import SkeletonRows from '@/components/ui/SkeletonRows.vue';
 import StateBlock from '@/components/ui/StateBlock.vue';
 import AppSheet from '@/components/ui/AppSheet.vue';
+import SrIcon from '@/components/syncroom/SrIcon.vue';
 import DocumentFilters from '@/components/finance/DocumentFilters.vue';
 import DocumentTypeBadge from '@/components/finance/DocumentTypeBadge.vue';
 import VoidReasonModal from '@/components/finance/VoidReasonModal.vue';
@@ -95,8 +96,8 @@ const selectedTotal = computed(() =>
 // ── ป้ายชื่อช่องทาง (id → label) — โหลดครั้งเดียว ซ่อนเมื่อ endpoint ไม่พร้อม ──
 const channelLabels = ref<Record<number, string>>({});
 
-const channelLabel = (channelId: number | null): string => {
-  if (channelId === null) return '—';
+const channelLabel = (channelId: number | null | undefined): string => {
+  if (channelId == null) return '—';
   return channelLabels.value[channelId] ?? `#${channelId}`;
 };
 
@@ -240,6 +241,10 @@ const toggleSelected = (item: DocumentListItem) => {
   selectedItems.value = isSelected(item)
     ? selectedItems.value.filter((entry) => selectionKey(entry) !== key)
     : [...selectedItems.value, item];
+};
+
+const clearSelection = () => {
+  selectedItems.value = [];
 };
 
 /** เลือก/ปลด "ทั้งหมดในหน้านี้" — ไม่แตะใบที่เลือกไว้จากหน้าอื่น */
@@ -422,42 +427,54 @@ onBeforeUnmount(() => {
 <template>
   <div class="space-y-4 sm:space-y-5">
     <PageIntro
-      description="บิล ใบเสร็จ และเอกสารการเงินทุกชนิดของห้องอยู่ในที่เดียว — เลือกหลายใบเพื่อพิมพ์เป็นชุด หรือเปิดดูรายละเอียดและแนบหลักฐานเพิ่มเติม"
+      title="ทะเบียนเอกสาร"
+      description="บิล ใบเสร็จ และเอกสารการเงินทุกชนิดของห้อง — เลือกหลายใบเพื่อพิมพ์เป็นชุด หรือเปิดดูรายละเอียดและหลักฐาน"
     >
       <template #actions>
         <button type="button" class="btn-ghost-ui" @click="openFilters">
-          <i class="bi bi-funnel" aria-hidden="true"></i>
-          ตัวกรอง
-          <span v-if="activeFilterCount" class="chip bg-brand-700 text-white">
+          <SrIcon name="tune" :size="18" />
+          <span>ตัวกรอง</span>
+          <span v-if="activeFilterCount" class="sr-tag brand">
             {{ activeFilterCount }}
           </span>
+        </button>
+
+        <button
+          v-if="selectedItems.length"
+          type="button"
+          class="btn-primary"
+          :disabled="isPrinting"
+          @click="printBundle"
+        >
+          <SrIcon name="print" :size="18" />
+          <span>พิมพ์ชุด ({{ selectedItems.length }})</span>
         </button>
       </template>
     </PageIntro>
 
     <!-- ตัวกรองที่ใช้อยู่ — แสดงเป็นชิปสี อ่านง่าย และล้างได้ทันที -->
-    <div v-if="activeFilterCount" class="flex flex-wrap items-center gap-1.5">
+    <div v-if="activeFilterCount" class="flex flex-wrap items-center gap-2">
       <span
         v-for="label in activeTypeLabels"
         :key="label"
-        class="chip bg-brand-tint text-brand"
+        class="sr-tag brand"
       >
         {{ label }}
       </span>
-      <span v-if="activeDateLabel" class="chip bg-canvas text-ink-2">
-        <i class="bi bi-calendar-range" aria-hidden="true"></i>
-        {{ activeDateLabel }}
+      <span v-if="activeDateLabel" class="sr-tag">
+        <SrIcon name="cal" :size="14" />
+        <span>{{ activeDateLabel }}</span>
       </span>
-      <span v-if="filters.q" class="chip bg-canvas text-ink-2">
-        <i class="bi bi-search" aria-hidden="true"></i>
-        “{{ filters.q }}”
+      <span v-if="filters.q" class="sr-tag">
+        <SrIcon name="search" :size="14" />
+        <span>“{{ filters.q }}”</span>
       </span>
-      <span v-if="filters.status && filters.status !== 'active'" class="chip bg-warn-50 text-warn-700">
+      <span v-if="filters.status && filters.status !== 'active'" class="sr-tag warn">
         {{ filters.status === 'voided' ? 'เฉพาะที่ยกเลิก' : 'ทุกสถานะ' }}
       </span>
-      <button type="button" class="btn-ghost-ui" @click="clearAllFilters">
-        <i class="bi bi-x-circle" aria-hidden="true"></i>
-        ล้างตัวกรอง
+      <button type="button" class="sr-link !min-h-11 text-sm" @click="clearAllFilters">
+        <SrIcon name="x" :size="15" />
+        <span>ล้างตัวกรอง</span>
       </button>
     </div>
 
@@ -475,46 +492,52 @@ onBeforeUnmount(() => {
 
     <p
       v-if="isRangeReversed"
-      class="chip bg-warn-50 text-warn-700"
+      class="sr-soft-warning"
       role="status"
     >
-      <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
-      วันที่เริ่มต้องไม่มากกว่าวันที่สิ้นสุด — กรุณาแก้ช่วงวันที่
+      <SrIcon name="flag" :size="18" class="shrink-0" />
+      <span>วันที่เริ่มต้องไม่มากกว่าวันที่สิ้นสุด — กรุณาแก้ช่วงวันที่</span>
     </p>
 
     <!-- แถบสรุป + ปุ่มพิมพ์ชุด -->
-    <div class="page-card flex flex-wrap items-center justify-between gap-3 p-3 sm:p-4">
+    <div class="sr-card flex flex-wrap items-center justify-between gap-3 !p-3.5 sm:!px-5 sm:!py-4">
       <div class="flex min-w-0 flex-wrap items-center gap-2">
-        <span class="chip bg-canvas text-ink-2">
-          <i class="bi bi-files" aria-hidden="true"></i>
-          ทั้งหมด <span class="num font-bold">{{ total }}</span> รายการ
+        <span class="sr-tag">
+          <SrIcon name="doc" :size="15" />
+          <span>ทั้งหมด <span class="num font-bold">{{ total }}</span> รายการ</span>
         </span>
-        <span v-if="isDefaultTypes" class="chip bg-canvas text-ink-2">
-          <i class="bi bi-arrow-left-right" aria-hidden="true"></i>
-          รายรับ + รายจ่าย
+        <span v-if="isDefaultTypes" class="sr-tag">
+          <SrIcon name="swap" :size="15" />
+          <span>รายรับ + รายจ่าย</span>
         </span>
-        <p class="min-w-0 truncate text-xs font-bold text-ink-3">
+        <p class="min-w-0 break-words text-xs font-medium text-ink-3">
           <template v-if="selectedItems.length">
-            เลือก <span class="num text-brand-700">{{ selectedItems.length }}</span> ใบ —
-            รวม {{ formatMoney(selectedTotal) }}
+            เลือก <span class="num font-bold text-brand">{{ selectedItems.length }}</span> ใบ —
+            รวม <span class="num font-bold text-ink-1">{{ formatMoney(selectedTotal) }}</span>
           </template>
           <template v-else>ติ๊กเลือกเอกสารเพื่อพิมพ์รวมเป็นไฟล์เดียว (หน้าละใบ)</template>
         </p>
       </div>
-      <button
-        v-if="selectedItems.length"
-        type="button"
-        class="btn-primary shrink-0"
-        :disabled="isPrinting"
-        @click="printBundle"
-      >
-        <i
-          class="bi"
-          :class="isPrinting ? 'bi-hourglass-split' : 'bi-file-earmark-zip'"
-          aria-hidden="true"
-        ></i>
-        พิมพ์ชุด ({{ selectedItems.length }})
-      </button>
+      <div v-if="selectedItems.length" class="flex shrink-0 flex-wrap items-center gap-2">
+        <button
+          type="button"
+          class="btn-soft-ui"
+          data-test="clear-selection"
+          @click="clearSelection"
+        >
+          <SrIcon name="x" :size="16" />
+          <span>ล้างที่เลือก</span>
+        </button>
+        <button
+          type="button"
+          class="btn-primary"
+          :disabled="isPrinting"
+          @click="printBundle"
+        >
+          <SrIcon name="print" :size="18" />
+          <span>พิมพ์ชุด ({{ selectedItems.length }})</span>
+        </button>
+      </div>
     </div>
 
     <SkeletonRows v-if="isLoading" :rows="6" height="h-16" />
@@ -528,13 +551,22 @@ onBeforeUnmount(() => {
         icon="bi-folder2-open"
         title="ไม่พบเอกสารตามตัวกรองนี้"
         hint="ลองขยายช่วงวันที่ เปลี่ยนสถานะเป็น 'ทั้งหมด' หรือล้างตัวกรอง"
-      />
+      >
+        <button
+          v-if="activeFilterCount"
+          type="button"
+          class="btn-soft-ui mt-2"
+          @click="clearAllFilters"
+        >
+          ล้างตัวกรองทั้งหมด
+        </button>
+      </StateBlock>
 
       <template v-else>
-        <!-- 📱 มือถือ — การ์ดต่อแถว ไม่ใช้ตารางเลื่อนแนวนอน -->
+        <!-- 📱 มือถือ — การ์ดรายแถวแบบ v3 (เห็นเลขที่ ชื่อ ยอด ชนิด สถานะ และปุ่มหลักทันที) -->
         <div class="space-y-2.5 lg:hidden">
           <label
-            class="page-card relative flex min-h-11 cursor-pointer items-center gap-2 p-3 text-sm font-bold text-ink-3"
+            class="sr-card relative flex min-h-11 cursor-pointer items-center gap-2.5 !px-4 !py-3 text-sm font-bold text-ink-2"
             @click.stop
             @mousedown.prevent
           >
@@ -546,28 +578,30 @@ onBeforeUnmount(() => {
               @change.stop="toggleSelectAll"
             />
             <span
-              class="flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2 transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-brand-500/40 peer-focus-visible:ring-offset-2"
-              :class="allSelected ? 'border-brand-700 bg-brand-700' : 'border-line bg-surface'"
+              class="flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2 transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-brand/30 peer-focus-visible:ring-offset-2"
+              :class="allSelected ? 'border-brand bg-brand' : 'border-line bg-surface'"
             >
-              <i
+              <SrIcon
                 v-if="allSelected"
-                class="bi bi-check-lg text-xs font-bold text-white"
-                aria-hidden="true"
-              ></i>
+                name="tick"
+                :size="14"
+                class="text-white"
+              />
             </span>
-            เลือกทั้งหมดในหน้านี้
+            <span>เลือกทั้งหมดในหน้านี้</span>
           </label>
 
-          <div
+          <article
             v-for="item in items"
             :key="selectionKey(item)"
-            class="page-card p-4"
+            class="sr-card !p-4 transition-colors"
+            :class="isSelected(item) ? 'border-brand-200 bg-brand-tint/35' : ''"
             @click="onRowClick(item, $event)"
           >
             <div class="flex items-start justify-between gap-3">
-              <div class="flex min-w-0 items-start gap-2">
+              <div class="flex min-w-0 items-start gap-2.5">
                 <label
-                  class="relative flex cursor-pointer items-center pt-0.5"
+                  class="relative flex min-h-11 min-w-11 -ml-2 -mt-2 cursor-pointer items-center justify-center"
                   @click.stop
                   @mousedown.prevent
                 >
@@ -579,18 +613,19 @@ onBeforeUnmount(() => {
                     @change.stop="toggleSelected(item)"
                   />
                   <span
-                    class="flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2 transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-brand-500/40 peer-focus-visible:ring-offset-2"
+                    class="flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2 transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-brand/30 peer-focus-visible:ring-offset-2"
                     :class="
                       isSelected(item)
-                        ? 'border-brand-700 bg-brand-700'
+                        ? 'border-brand bg-brand'
                         : 'border-line bg-surface'
                     "
                   >
-                    <i
+                    <SrIcon
                       v-if="isSelected(item)"
-                      class="bi bi-check-lg text-xs font-bold text-white"
-                      aria-hidden="true"
-                    ></i>
+                      name="tick"
+                      :size="14"
+                      class="text-white"
+                    />
                   </span>
                 </label>
                 <div class="min-w-0">
@@ -599,56 +634,61 @@ onBeforeUnmount(() => {
                       name: 'finance-document-detail',
                       params: { docType: item.doc_type, docId: item.doc_id },
                     }"
-                    class="num block min-h-11 text-sm font-bold text-ink hover:text-brand"
+                    class="num inline-flex min-h-11 items-center break-words text-[0.97rem] font-bold leading-snug text-ink-1 hover:text-brand"
                   >
                     {{ item.doc_no ?? `#${item.doc_id}` }}
                   </RouterLink>
-                  <p class="mt-0.5 text-xs text-ink-3">
+                  <p class="mt-0.5 break-words text-xs text-ink-3">
                     {{ item.student_name || item.receiver_name || '—' }}
-                    <span v-if="item.student_no" class="num">— เลขที่ {{ item.student_no }}</span>
+                    <span v-if="item.student_no" class="num"> · เลขที่ {{ item.student_no }}</span>
                   </p>
                 </div>
               </div>
               <div class="shrink-0 text-right">
-                <p class="num text-base font-bold text-ink">{{ amountText(item.amount) }}</p>
+                <p class="num text-base font-bold text-ink-1">{{ amountText(item.amount) }}</p>
                 <DocumentTypeBadge :doc-type="item.doc_type" class="mt-1" />
               </div>
             </div>
 
             <div
-              class="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2.5"
+              class="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2.5"
             >
-              <small class="num text-caption font-bold text-ink-3">
-                <i class="bi bi-clock" aria-hidden="true"></i>
-                {{ formatDocAt(item.doc_at) }}
+              <small class="num inline-flex items-center gap-1.5 text-xs font-medium text-ink-3">
+                <SrIcon name="clock" :size="14" />
+                <span>{{ formatDocAt(item.doc_at) }}</span>
               </small>
-              <div class="flex flex-wrap items-center gap-1.5">
+              <div class="flex flex-wrap items-center gap-2">
                 <span
-                  class="chip"
-                  :class="
-                    isVoidedStatus(item.status)
-                      ? 'bg-danger-50 text-danger-700'
-                      : 'bg-canvas text-ink-2'
-                  "
+                  class="sr-tag"
+                  :class="isVoidedStatus(item.status) ? 'danger' : ''"
                 >
                   {{ statusLabel(item.status) }}
                 </span>
+                <RouterLink
+                  :to="{
+                    name: 'finance-document-detail',
+                    params: { docType: item.doc_type, docId: item.doc_id },
+                  }"
+                  class="btn-soft-ui"
+                >
+                  <span>เปิดดู</span>
+                </RouterLink>
                 <button
                   v-if="canVoid(item)"
                   type="button"
                   class="btn-danger"
                   @click.stop="openVoid(item)"
                 >
-                  <i class="bi bi-x-circle" aria-hidden="true"></i>
-                  {{ voidActionLabel(item.void_target) }}
+                  <SrIcon name="x" :size="15" />
+                  <span>{{ voidActionLabel(item.void_target) }}</span>
                 </button>
               </div>
             </div>
-          </div>
+          </article>
         </div>
 
         <!-- 🖥️ เดสก์ท็อป -->
-        <div class="page-card hidden overflow-hidden lg:block">
+        <div class="sr-card hidden overflow-hidden !p-0 lg:block">
           <div class="overflow-x-auto">
             <table class="data-table">
               <thead>
@@ -668,16 +708,17 @@ onBeforeUnmount(() => {
                         @change.stop="toggleSelectAll"
                       />
                       <span
-                        class="flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2 transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-brand-500/40 peer-focus-visible:ring-offset-2"
+                        class="flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2 transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-brand/30 peer-focus-visible:ring-offset-2"
                         :class="
-                          allSelected ? 'border-brand-700 bg-brand-700' : 'border-line bg-surface'
+                          allSelected ? 'border-brand bg-brand' : 'border-line bg-surface'
                         "
                       >
-                        <i
+                        <SrIcon
                           v-if="allSelected"
-                          class="bi bi-check-lg text-xs font-bold text-white"
-                          aria-hidden="true"
-                        ></i>
+                          name="tick"
+                          :size="14"
+                          class="text-white"
+                        />
                       </span>
                     </label>
                   </th>
@@ -697,6 +738,7 @@ onBeforeUnmount(() => {
                   v-for="item in items"
                   :key="selectionKey(item)"
                   class="cursor-pointer"
+                  :class="isSelected(item) ? 'bg-brand-tint/35' : ''"
                   @click="onRowClick(item, $event)"
                 >
                   <td>
@@ -713,18 +755,19 @@ onBeforeUnmount(() => {
                         @change.stop="toggleSelected(item)"
                       />
                       <span
-                        class="flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2 transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-brand-500/40 peer-focus-visible:ring-offset-2"
+                        class="flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2 transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-brand/30 peer-focus-visible:ring-offset-2"
                         :class="
                           isSelected(item)
-                            ? 'border-brand-700 bg-brand-700'
+                            ? 'border-brand bg-brand'
                             : 'border-line bg-surface'
                         "
                       >
-                        <i
+                        <SrIcon
                           v-if="isSelected(item)"
-                          class="bi bi-check-lg text-xs font-bold text-white"
-                          aria-hidden="true"
-                        ></i>
+                          name="tick"
+                          :size="14"
+                          class="text-white"
+                        />
                       </span>
                     </label>
                   </td>
@@ -737,7 +780,7 @@ onBeforeUnmount(() => {
                         name: 'finance-document-detail',
                         params: { docType: item.doc_type, docId: item.doc_id },
                       }"
-                      class="num font-bold text-ink hover:text-brand"
+                      class="num font-bold text-ink-1 hover:text-brand"
                     >
                       {{ item.doc_no ?? `#${item.doc_id}` }}
                     </RouterLink>
@@ -746,7 +789,7 @@ onBeforeUnmount(() => {
                     {{ formatDocAt(item.doc_at) }}
                   </td>
                   <td>
-                    <span class="block text-ink">
+                    <span class="block text-ink-1">
                       {{ item.student_name || '—' }}
                     </span>
                     <span v-if="item.student_no" class="num text-caption text-ink-3">
@@ -763,17 +806,13 @@ onBeforeUnmount(() => {
                       {{ channelLabel(item.channel_id) }}
                     </span>
                   </td>
-                  <td class="num whitespace-nowrap text-right font-bold text-ink">
+                  <td class="num whitespace-nowrap text-right font-bold text-ink-1">
                     {{ amountText(item.amount) }}
                   </td>
                   <td class="text-right">
                     <span
-                      class="chip"
-                      :class="
-                        isVoidedStatus(item.status)
-                          ? 'bg-danger-50 text-danger-700'
-                          : 'bg-canvas text-ink-2'
-                      "
+                      class="sr-tag"
+                      :class="isVoidedStatus(item.status) ? 'danger' : ''"
                     >
                       {{ statusLabel(item.status) }}
                     </span>
@@ -785,8 +824,8 @@ onBeforeUnmount(() => {
                       class="btn-ghost-ui"
                       @click.stop="openVoid(item)"
                     >
-                      <i class="bi bi-x-circle" aria-hidden="true"></i>
-                      {{ voidActionLabel(item.void_target) }}
+                      <SrIcon name="x" :size="15" />
+                      <span>{{ voidActionLabel(item.void_target) }}</span>
                     </button>
                     <span v-else class="text-ink-3">—</span>
                   </td>
@@ -798,7 +837,7 @@ onBeforeUnmount(() => {
 
         <!-- pagination -->
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <p class="text-xs font-bold text-ink-3">
+          <p class="text-xs font-semibold text-ink-3">
             แสดง <span class="num">{{ rangeStart }}–{{ rangeEnd }}</span> จาก
             <span class="num">{{ total }}</span> รายการ
           </p>
@@ -809,8 +848,8 @@ onBeforeUnmount(() => {
               :disabled="currentPage <= 1"
               @click="goToPage(currentPage - 1)"
             >
-              <i class="bi bi-chevron-left" aria-hidden="true"></i>
-              ก่อนหน้า
+              <SrIcon name="prev" :size="16" />
+              <span>ก่อนหน้า</span>
             </button>
             <span class="num text-xs font-bold text-ink-2">
               หน้า {{ currentPage }} / {{ pageCount }}
@@ -821,8 +860,8 @@ onBeforeUnmount(() => {
               :disabled="currentPage >= pageCount"
               @click="goToPage(currentPage + 1)"
             >
-              ถัดไป
-              <i class="bi bi-chevron-right" aria-hidden="true"></i>
+              <span>ถัดไป</span>
+              <SrIcon name="chev" :size="16" />
             </button>
           </div>
         </div>

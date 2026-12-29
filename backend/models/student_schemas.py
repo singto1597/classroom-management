@@ -9,6 +9,7 @@ class SuccessResponse(BaseModel):
 class StudentExportRequest(BaseModel):
     fields: List[str]
     user_name: str
+    include_inactive: bool = False
 
 class StudentStatusUpdate(BaseModel):
     status: str
@@ -19,6 +20,8 @@ class StudentDeleteRequest(BaseModel):
 
 class StudentQuickAdd(BaseModel):
     student_no: int
+    student_id: Optional[str] = Field(None, max_length=10)
+    prefix: Optional[str] = Field(None, max_length=20)
     first_name: str = Field(..., max_length=100)
     last_name: str = Field(..., max_length=100)
     nickname: Optional[str] = Field(None, max_length=50)
@@ -30,6 +33,7 @@ class StudentQuickAdd(BaseModel):
 class StudentBulkAddRequest(BaseModel):
     students: List[StudentQuickAdd]
     user_name: str
+    strict_no_duplicates: bool = False
 
 class StudentAddRequest(StudentQuickAdd):
     user_name: str
@@ -155,6 +159,7 @@ class StudentSummaryResponse(BaseModel):
     id: int
     student_no: int
     student_id: Optional[str] = None
+    prefix: Optional[str] = None
     first_name: str
     last_name: str
     nickname: Optional[str] = None

@@ -1,6 +1,10 @@
 <script setup lang="ts">
 /**
- * 💰 ยอดค้างชำระของฉัน — ตรงกับ personalFinance() ใน SyncRoom-Design-v2.html
+ * 💰 ยอดค้างชำระของฉัน — SyncRoom v3 (ข้อ 38)
+ *
+ * - แสดงเฉพาะบิลของตนเองเท่านั้น
+ * - แตะบิลเปิดแผ่นรายละเอียดส่วนตัว (`MyBillDetailSheet`) แยกยอดเต็ม/จ่ายแล้ว/ส่วนลด/คงค้าง/เครดิต
+ *   และช่องทางชำระ + PromptPay QR จริงของห้อง (ไม่เปิดตารางลูกหนี้ทั้งห้องและไม่มีปุ่มรับเงิน)
  */
 import { computed, onMounted, ref } from 'vue';
 import PageIntro from '@/components/ui/PageIntro.vue';
@@ -9,17 +13,19 @@ import SkeletonRows from '@/components/ui/SkeletonRows.vue';
 import StateBlock from '@/components/ui/StateBlock.vue';
 import SrIcon from '@/components/syncroom/SrIcon.vue';
 import SrWalletArt from '@/components/syncroom/SrWalletArt.vue';
+import MyBillDetailSheet from '@/components/finance/MyBillDetailSheet.vue';
 import { FinanceService } from '@/services/finance';
 import { apiStatus } from '@/services/api';
 import { useAuthStore } from '@/stores/auth';
 import { daysFromThaiToday, formatThaiDate, relativeThaiDay } from '@/utils/datetime';
 import { formatMoney } from '@/utils/money';
-import type { StudentDebtItem } from '@/types/finance';
+import type { PaymentChannel, StudentDebtItem } from '@/types/finance';
 
 const authStore = useAuthStore();
 const roomId = authStore.currentRoomId ?? 0;
 
 const debts = ref<StudentDebtItem[]>([]);
+const channels = ref<PaymentChannel[]>([]);
 const totalPending = ref(0);
 const creditBalance = ref(0);
 const readyToApply = ref(0);
@@ -28,6 +34,9 @@ const isLoading = ref(true);
 const hasError = ref(false);
 const errorMessage = ref('');
 const notLinked = ref(false);
+
+const selectedBill = ref<StudentDebtItem | null>(null);
+const isBillSheetOpen = ref(false);
 
 const remainingAfterCredit = computed(
   () =>
@@ -40,12 +49,16 @@ const load = async () => {
   notLinked.value = false;
   errorMessage.value = '';
   try {
-    const profile = await FinanceService.getMyDebts(roomId);
+    const [profile, channelList] = await Promise.all([
+      FinanceService.getMyDebts(roomId),
+      FinanceService.getPaymentChannels(roomId).catch(() => [] as PaymentChannel[]),
+    ]);
     debts.value = profile.debts;
     totalPending.value = profile.total_pending_amount;
     creditBalance.value = profile.credit_balance ?? 0;
     readyToApply.value = profile.ready_to_apply ?? 0;
     studentName.value = profile.student_name;
+    channels.value = channelList.filter((ch) => ch.is_active);
   } catch (err) {
     if (apiStatus(err) === 404) {
       notLinked.value = true;
@@ -71,10 +84,16 @@ const dueBadge = (item: StudentDebtItem): { text: string; isOverdue: boolean } |
   return { text: `ครบกำหนด${relative}`, isOverdue: false };
 };
 
-const billLink = (item: StudentDebtItem) =>
-  item.fine_id ? `/finance/fines/${item.fine_id}` : `/finance/collections/${item.collection_id}`;
-
 const isFine = (item: StudentDebtItem) => item.collection_kind === 'fine' || !!item.fine_id;
+
+const openBillDetail = (item: StudentDebtItem) => {
+  selectedBill.value = item;
+  isBillSheetOpen.value = true;
+};
+
+const closeBillDetail = () => {
+  isBillSheetOpen.value = false;
+};
 </script>
 
 <template>
@@ -117,11 +136,12 @@ const isFine = (item: StudentDebtItem) => item.collection_kind === 'fine' || !!i
         </div>
 
         <div v-else class="sr-list">
-          <RouterLink
+          <button
             v-for="item in debts"
             :key="item.payment_id"
-            :to="billLink(item)"
-            class="sr-item"
+            type="button"
+            class="sr-item w-full text-left"
+            @click="openBillDetail(item)"
           >
             <span class="sr-badge" :class="isFine(item) ? 'tint' : ''">
               <SrIcon :name="isFine(item) ? 'flag' : 'doc'" :size="20" />
@@ -138,6 +158,9 @@ const isFine = (item: StudentDebtItem) => item.collection_kind === 'fine' || !!i
                     {{ dueBadge(item)?.text }}
                   </span>
                 </template>
+                <template v-if="(item.written_off_amount ?? 0) > 0">
+                  · ลดแล้ว {{ formatMoney(item.written_off_amount ?? 0) }}
+                </template>
               </small>
             </span>
             <b
@@ -146,7 +169,7 @@ const isFine = (item: StudentDebtItem) => item.collection_kind === 'fine' || !!i
             >
               {{ formatMoney(item.amount) }}
             </b>
-          </RouterLink>
+          </button>
         </div>
       </section>
 
@@ -187,5 +210,14 @@ const isFine = (item: StudentDebtItem) => item.collection_kind === 'fine' || !!i
         </RouterLink>
       </aside>
     </div>
+
+    <MyBillDetailSheet
+      :open="isBillSheetOpen"
+      :room-id="roomId"
+      :bill="selectedBill"
+      :credit-balance="creditBalance"
+      :channels="channels"
+      @close="closeBillDetail"
+    />
   </div>
 </template>

@@ -2,7 +2,7 @@
 import colors from 'tailwindcss/colors'
 
 // ═══════════════════════════════════════════════════════════════════════════
-// 🎨 ตารางสีของ SYNCROOM v2 — ธีมสีน้ำเงินเดิมของระบบ (#1D4ED8) + โครงสร้างพรีวิว
+// 🎨 ตารางสีของ SYNCROOM v3 — สีหลัก #BA203B · พื้นอ่อน #FCECEF · โฟกัส #477CB4
 // ═══════════════════════════════════════════════════════════════════════════
 export default {
   content: [
@@ -17,20 +17,20 @@ export default {
       },
       colors: {
         brand: {
-          DEFAULT: '#1D4ED8',
-          strong: '#1E40AF',
-          tint: '#EFF6FF',
-          50: '#EFF6FF',
-          100: '#DBEAFE',
-          200: '#BFDBFE',
-          300: '#93C5FD',
-          400: '#60A5FA',
-          500: '#3B82F6',
-          600: '#2563EB',
-          700: '#1D4ED8',
-          800: '#1E40AF',
-          900: '#1E3A8A',
-          950: '#172554',
+          DEFAULT: '#BA203B',
+          strong: '#981831',
+          tint: '#FCECEF',
+          50: '#FCECEF',
+          100: '#FBDFE5',
+          200: '#EFBDC7',
+          300: '#E697A7',
+          400: '#D6667D',
+          500: '#C93B56',
+          600: '#BA203B',
+          700: '#BA203B',
+          800: '#981831',
+          900: '#77192C',
+          950: '#4A0C19',
         },
         canvas: '#F6F7FA',
         surface: '#FFFFFF',
@@ -40,7 +40,7 @@ export default {
           DEFAULT: '#202432',
           1: '#202432',
           2: '#525969',
-          3: '#686E7E',
+          3: '#636A7A',
         },
         ok: colors.emerald,
         warn: colors.amber,

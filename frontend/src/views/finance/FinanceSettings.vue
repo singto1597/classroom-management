@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { ref, reactive, onMounted, computed } from 'vue';
-import { useAuthStore } from '@/stores/auth'; // เพิ่ม import authStore
+import { ref, reactive, onMounted, computed, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { useAuthStore } from '@/stores/auth';
 import { FinanceService } from '@/services/finance';
 import type {
   Account,
@@ -21,17 +22,36 @@ import StateBlock from '@/components/ui/StateBlock.vue';
 import SkeletonRows from '@/components/ui/SkeletonRows.vue';
 import RowActionMenu from '@/components/ui/RowActionMenu.vue';
 import AppSheet from '@/components/ui/AppSheet.vue';
+import SrIcon from '@/components/syncroom/SrIcon.vue';
 import type { RowActionItem } from '@/components/ui/RowActionMenu.vue';
 import { useDialog } from '@/composables/useDialog';
 // 👜 [FIN-V2 / P3.2] สรุปเงินสดรอส่งมอบบนการ์ดทางเข้า
 import { formatMoney } from '@/utils/money';
 
 const authStore = useAuthStore();
+const route = useRoute();
+const router = useRouter();
 
-// 🗂️ แท็บภายในหน้าเดียว — ค่า local เท่านั้น (ไม่ผูก query route ในรอบนี้)
-//    "ทั่วไป" = กระเป๋า/หมวดหมู่/ผู้เกี่ยวข้อง/ค่าเริ่มต้น (ของเดิมทั้งหมด)
-//    "ช่องทางชำระเงิน" = component แยกที่โหลด/เซฟเอง (P2.5)
-const settingsTab = ref<'general' | 'channels'>('general');
+// 🗂️ แท็บภายในหน้าเดียว — ซิงก์ `?tab=channels` เพื่อให้ลิงก์ตรงไปยังช่องทางชำระเงินได้
+const settingsTab = ref<'general' | 'channels'>(
+  route.query.tab === 'channels' ? 'channels' : 'general',
+);
+
+watch(
+  () => route.query.tab,
+  (tab) => {
+    settingsTab.value = tab === 'channels' ? 'channels' : 'general';
+  },
+);
+
+watch(settingsTab, (tab) => {
+  const current = route.query.tab === 'channels' ? 'channels' : 'general';
+  if (tab === current) return;
+  const query = { ...route.query };
+  if (tab === 'channels') query.tab = 'channels';
+  else delete query.tab;
+  void router.replace({ query });
+});
 
 
 // 🔒 ตั้งค่าการเงิน: "แก้ไข" เป็นปุ่มหลักที่อยู่จริงในแถว
@@ -594,8 +614,9 @@ void (async () => {
 <template>
   <div class="space-y-4 sm:space-y-5">
     <PageIntro
-      description="จัดการกระเป๋าเงินห้อง หมวดหมู่ และช่องทางชำระเงินสำหรับบันทึกรายรับ/รายจ่าย"
-    ></PageIntro>
+      title="ตั้งค่าการเงิน"
+      description="จัดการกระเป๋าเงินห้อง หมวดหมู่ ผู้เกี่ยวข้อง ค่าเริ่มต้นใบเสร็จ และช่องทางชำระเงิน"
+    />
 
     <!-- 🗂️ แท็บ “ทั่วไป / ช่องทางชำระเงิน” — เนื้อหาแต่ละแท็บโหลดแยกกัน -->
     <AppTabs
@@ -620,17 +641,24 @@ void (async () => {
     <template v-else>
     <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <!-- กระเป๋าเงินห้อง -->
-      <div class="page-card h-fit overflow-hidden">
+      <section class="sr-card h-fit overflow-hidden !p-0">
         <div
-          class="flex items-center justify-between gap-3 border-b border-line bg-canvas px-4 py-3 sm:px-5"
+          class="flex items-center justify-between gap-3 border-b border-line bg-canvas px-4 py-3.5 sm:px-5"
         >
           <h2 class="section-title flex min-w-0 items-center gap-2">
-            <i class="bi bi-wallet2 text-brand-700" aria-hidden="true"></i>
+            <SrIcon name="wallet" :size="18" class="shrink-0 text-brand" />
             <span class="truncate">กระเป๋าเงินห้อง</span>
+            <span class="sr-tag num">{{ accounts.length }}</span>
           </h2>
-          <button v-if="canManageFinance" class="btn-primary shrink-0" @click="handleAddAccount">
-            <i class="bi bi-plus-lg" aria-hidden="true"></i>
-            เพิ่มบัญชี
+          <button
+            v-if="canManageFinance"
+            type="button"
+            class="btn-primary shrink-0 text-xs"
+            data-test="add-account-btn"
+            @click="handleAddAccount"
+          >
+            <SrIcon name="plus" :size="16" />
+            <span>เพิ่มบัญชี</span>
           </button>
         </div>
 
@@ -646,23 +674,16 @@ void (async () => {
             <div
               v-for="acc in accounts"
               :key="acc.id"
-              class="group flex items-center justify-between gap-3 rounded-control border border-line p-3 transition-colors hover:border-ink-3/30"
+              class="flex items-center justify-between gap-3 rounded-control border border-line p-3 transition-colors hover:border-brand-200"
             >
-              <div class="min-w-0">
+              <div class="min-w-0 flex-1">
                 <p class="truncate font-bold text-ink-1">{{ acc.account_name }}</p>
-                <p class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-ink-3">
+                <p class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-3">
                   <span>
                     คงเหลือ
-                    <span class="num font-bold text-brand-700">฿ {{ formatNumber(acc.balance) }}</span>
+                    <span class="num font-bold text-brand">฿ {{ formatNumber(acc.balance) }}</span>
                   </span>
-                  <!-- 🏦 ช่องทางจ่ายที่ใบสำคัญจ่ายจะพิมพ์ — แสดงเสมอแม้ไม่ได้ตั้งค่า
-                       ไม่งั้นผู้ใช้ไม่มีทางรู้ว่ายัง "ไม่ได้ตั้ง" (ช่องว่างอ่านได้สองความหมาย) -->
-                  <span class="chip bg-canvas text-ink-2">
-                    <i
-                      class="bi"
-                      :class="(acc.account_kind ?? 'cash') === 'transfer' ? 'bi-bank' : 'bi-cash'"
-                      aria-hidden="true"
-                    ></i>
+                  <span class="sr-tag">
                     {{ ACCOUNT_KIND_LABELS[acc.account_kind ?? 'cash'] }}
                     <template v-if="acc.account_kind === 'transfer' && acc.bank_name">
                       · {{ acc.bank_name }}
@@ -671,17 +692,15 @@ void (async () => {
                 </p>
               </div>
 
-              <div
-                v-if="canManageFinance"
-                class="flex shrink-0 items-center gap-1 lg:opacity-0 lg:transition-opacity lg:group-hover:opacity-100 lg:focus-within:opacity-100"
-              >
+              <div v-if="canManageFinance" class="flex shrink-0 items-center gap-1">
                 <button
-                  class="flex h-11 w-11 items-center justify-center rounded-control text-ink-3 transition-colors hover:bg-canvas hover:text-brand-700"
+                  type="button"
+                  class="flex h-11 w-11 items-center justify-center rounded-control text-ink-3 transition-colors hover:bg-canvas hover:text-brand"
                   title="แก้ไข"
                   aria-label="แก้ไขกระเป๋าเงิน"
                   @click="handleEditAccount(acc)"
                 >
-                  <i class="bi bi-pencil-square" aria-hidden="true"></i>
+                  <SrIcon name="edit" :size="17" />
                 </button>
                 <RowActionMenu
                   :label="`ตัวเลือกของกระเป๋า ${acc.account_name}`"
@@ -692,20 +711,27 @@ void (async () => {
             </div>
           </div>
         </div>
-      </div>
+      </section>
 
       <!-- หมวดหมู่รายการ -->
-      <div class="page-card h-fit overflow-hidden">
+      <section class="sr-card h-fit overflow-hidden !p-0">
         <div
-          class="flex items-center justify-between gap-3 border-b border-line bg-canvas px-4 py-3 sm:px-5"
+          class="flex items-center justify-between gap-3 border-b border-line bg-canvas px-4 py-3.5 sm:px-5"
         >
           <h2 class="section-title flex min-w-0 items-center gap-2">
-            <i class="bi bi-tags text-brand-700" aria-hidden="true"></i>
+            <SrIcon name="list" :size="18" class="shrink-0 text-brand" />
             <span class="truncate">หมวดหมู่รายการ</span>
+            <span class="sr-tag num">{{ categories.length }}</span>
           </h2>
-          <button v-if="canManageFinance" class="btn-primary shrink-0" @click="handleAddCategory">
-            <i class="bi bi-plus-lg" aria-hidden="true"></i>
-            เพิ่มหมวดหมู่
+          <button
+            v-if="canManageFinance"
+            type="button"
+            class="btn-primary shrink-0 text-xs"
+            data-test="add-category-btn"
+            @click="handleAddCategory"
+          >
+            <SrIcon name="plus" :size="16" />
+            <span>เพิ่มหมวดหมู่</span>
           </button>
         </div>
 
@@ -713,10 +739,7 @@ void (async () => {
           <!-- รายรับ -->
           <div class="min-w-0">
             <div class="mb-3 flex items-center justify-between gap-2 border-b border-line pb-2">
-              <span class="chip bg-ok-50 text-ok-700">
-                <i class="bi bi-arrow-down-left" aria-hidden="true"></i>
-                รายรับ
-              </span>
+              <span class="sr-tag ok">รายรับ</span>
               <span class="num text-xs font-bold text-ink-3">{{ incomeCategories.length }}</span>
             </div>
 
@@ -732,17 +755,18 @@ void (async () => {
               <div
                 v-for="cat in incomeCategories"
                 :key="cat.id"
-                class="group flex items-center justify-between gap-2 rounded-control border border-line px-3 py-1.5"
+                class="flex items-center justify-between gap-2 rounded-control border border-line px-3 py-1.5"
               >
                 <span class="truncate text-sm font-bold text-ink-1">{{ cat.category_name }}</span>
                 <div v-if="canManageFinance" class="flex shrink-0 items-center gap-1">
                   <button
-                    class="flex h-11 w-11 items-center justify-center rounded-control text-ink-3 transition-colors hover:bg-canvas hover:text-brand-700"
+                    type="button"
+                    class="flex h-11 w-11 items-center justify-center rounded-control text-ink-3 transition-colors hover:bg-canvas hover:text-brand"
                     title="แก้ไข"
                     aria-label="แก้ไขหมวดหมู่"
                     @click.stop="handleEditCategory(cat)"
                   >
-                    <i class="bi bi-pencil" aria-hidden="true"></i>
+                    <SrIcon name="edit" :size="16" />
                   </button>
                   <RowActionMenu
                     :label="`ตัวเลือกของหมวดหมู่ ${cat.category_name}`"
@@ -757,10 +781,7 @@ void (async () => {
           <!-- รายจ่าย -->
           <div class="min-w-0">
             <div class="mb-3 flex items-center justify-between gap-2 border-b border-line pb-2">
-              <span class="chip bg-danger-50 text-danger-700">
-                <i class="bi bi-arrow-up-right" aria-hidden="true"></i>
-                รายจ่าย
-              </span>
+              <span class="sr-tag danger">รายจ่าย</span>
               <span class="num text-xs font-bold text-ink-3">{{ expenseCategories.length }}</span>
             </div>
 
@@ -776,17 +797,18 @@ void (async () => {
               <div
                 v-for="cat in expenseCategories"
                 :key="cat.id"
-                class="group flex items-center justify-between gap-2 rounded-control border border-line px-3 py-1.5"
+                class="flex items-center justify-between gap-2 rounded-control border border-line px-3 py-1.5"
               >
                 <span class="truncate text-sm font-bold text-ink-1">{{ cat.category_name }}</span>
                 <div v-if="canManageFinance" class="flex shrink-0 items-center gap-1">
                   <button
-                    class="flex h-11 w-11 items-center justify-center rounded-control text-ink-3 transition-colors hover:bg-canvas hover:text-brand-700"
+                    type="button"
+                    class="flex h-11 w-11 items-center justify-center rounded-control text-ink-3 transition-colors hover:bg-canvas hover:text-brand"
                     title="แก้ไข"
                     aria-label="แก้ไขหมวดหมู่"
                     @click.stop="handleEditCategory(cat)"
                   >
-                    <i class="bi bi-pencil" aria-hidden="true"></i>
+                    <SrIcon name="edit" :size="16" />
                   </button>
                   <RowActionMenu
                     :label="`ตัวเลือกของหมวดหมู่ ${cat.category_name}`"
@@ -798,50 +820,51 @@ void (async () => {
             </div>
           </div>
         </div>
-      </div>
+      </section>
     </div>
 
     <!-- ═══════════════════════════════════════════════════════════════
-         👥 [FIN-V2 / P1.2] ผู้เกี่ยวข้องทางการเงิน
-         ═══════════════════════════════════════════════════════════════
-         🔑 ทะเบียนคน ไม่ใช่ช่องข้อความอิสระ: เอกสารทุกใบต้องตอบได้ว่า
-            "ใครรับเงินไปเท่าไร" และ snapshot ชื่อลงใบเสร็จได้ (P2.1/P2.2)
-         ปุ่มเขียน gate ด้วย `canManageFinance` — ตรงกับ MANAGE_FINANCE ฝั่ง backend -->
-    <div v-if="!isLoading && !hasError" class="page-card overflow-hidden">
-      <div
-        class="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-canvas px-4 py-3 sm:px-5"
+         👥 หมวดรอง (พับได้): ผู้เกี่ยวข้องทางการเงิน
+         ═══════════════════════════════════════════════════════════════ -->
+    <details
+      v-if="!isLoading && !hasError"
+      class="sr-card overflow-hidden !p-0"
+      data-test="people-section"
+    >
+      <summary
+        class="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 bg-canvas px-4 py-3.5 select-none sm:px-5"
       >
         <div class="min-w-0">
-          <h2 class="section-title flex items-center gap-2">
-            <i class="bi bi-people text-brand-700" aria-hidden="true"></i>
-            <span class="truncate">ผู้เกี่ยวข้องทางการเงิน</span>
-          </h2>
-          <p class="mt-0.5 text-sm text-ink-3">
-            คนที่รับเงิน จ่ายเงิน หรืออนุมัติ — ใช้เลือกในเอกสารการเงิน
-          </p>
+          <span class="section-title flex flex-wrap items-center gap-2">
+            <SrIcon name="people" :size="18" class="shrink-0 text-brand" />
+            <span>ผู้เกี่ยวข้องทางการเงิน</span>
+            <span class="sr-tag num">{{ people.length }} คน</span>
+          </span>
+          <span class="mt-0.5 block text-xs text-ink-3">
+            คนที่รับเงิน จ่ายเงิน หรืออนุมัติ — กดเพื่อดูรายชื่อหรือซิงก์นักเรียน
+          </span>
         </div>
-        <div v-if="canManageFinance" class="flex shrink-0 items-center gap-2">
+        <SrIcon name="down" :size="18" class="shrink-0 text-ink-3" />
+      </summary>
+
+      <div class="space-y-4 border-t border-line p-4 sm:p-5">
+        <div v-if="canManageFinance" class="flex flex-wrap items-center justify-end gap-2">
           <button
             type="button"
-            class="btn-ghost-ui"
+            class="btn-ghost-ui text-xs"
             :disabled="isSyncingPeople"
+            data-test="sync-people-btn"
             @click="runSyncStudents"
           >
-            <i
-              class="bi bi-arrow-repeat"
-              :class="{ 'animate-spin': isSyncingPeople }"
-              aria-hidden="true"
-            ></i>
-            ซิงก์นักเรียน
+            <SrIcon name="swap" :size="16" />
+            <span>{{ isSyncingPeople ? 'กำลังซิงก์…' : 'ซิงก์นักเรียน' }}</span>
           </button>
-          <button type="button" class="btn-primary" @click="handleAddPerson">
-            <i class="bi bi-plus-lg" aria-hidden="true"></i>
-            เพิ่ม
+          <button type="button" class="btn-primary text-xs" @click="handleAddPerson">
+            <SrIcon name="plus" :size="16" />
+            <span>เพิ่มผู้เกี่ยวข้อง</span>
           </button>
         </div>
-      </div>
 
-      <div class="p-4 sm:p-5">
         <p v-if="isLoadingPeople" class="text-sm text-ink-3">กำลังโหลดรายชื่อ…</p>
 
         <StateBlock
@@ -856,40 +879,31 @@ void (async () => {
           <div
             v-for="person in people"
             :key="person.person_id"
-            class="group flex items-center justify-between gap-3 rounded-control border border-line p-3 transition-colors hover:border-ink-3/30"
+            class="flex items-center justify-between gap-3 rounded-control border border-line p-3 transition-colors hover:border-brand-200"
           >
-            <div class="min-w-0">
+            <div class="min-w-0 flex-1">
               <p class="flex flex-wrap items-center gap-2">
                 <span class="truncate font-bold text-ink-1">{{ person.display_name }}</span>
-                <span class="chip bg-canvas text-ink-2">
-                  {{ PERSON_TYPE_LABELS[person.person_type] }}
-                </span>
-                <span v-if="!person.is_active" class="chip bg-canvas text-ink-3">ปิดใช้งาน</span>
+                <span class="sr-tag">{{ PERSON_TYPE_LABELS[person.person_type] }}</span>
+                <span v-if="!person.is_active" class="sr-tag">ปิดใช้งาน</span>
               </p>
-              <p class="mt-1 flex flex-wrap items-center gap-1 text-xs text-ink-3">
-                <span
-                  v-for="role in person.roles"
-                  :key="role"
-                  class="chip bg-canvas text-ink-2"
-                >
+              <p class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-3">
+                <span v-for="role in person.roles" :key="role" class="sr-tag">
                   {{ ROLE_LABELS[role] }}
                 </span>
-                <span v-if="person.phone" class="num ml-1">{{ person.phone }}</span>
+                <span v-if="person.phone" class="num">{{ person.phone }}</span>
               </p>
             </div>
 
-            <div
-              v-if="canManageFinance"
-              class="flex shrink-0 items-center gap-1 lg:opacity-0 lg:transition-opacity lg:group-hover:opacity-100 lg:focus-within:opacity-100"
-            >
+            <div v-if="canManageFinance" class="flex shrink-0 items-center gap-1">
               <button
                 type="button"
-                class="flex h-11 w-11 items-center justify-center rounded-control text-ink-3 transition-colors hover:bg-canvas hover:text-brand-700"
+                class="flex h-11 w-11 items-center justify-center rounded-control text-ink-3 transition-colors hover:bg-canvas hover:text-brand"
                 title="แก้ไข"
                 aria-label="แก้ไขผู้เกี่ยวข้อง"
                 @click="handleEditPerson(person)"
               >
-                <i class="bi bi-pencil-square" aria-hidden="true"></i>
+                <SrIcon name="edit" :size="17" />
               </button>
               <button
                 type="button"
@@ -898,31 +912,42 @@ void (async () => {
                 aria-label="ปิดใช้งานผู้เกี่ยวข้อง"
                 @click="handleDeletePerson(person)"
               >
-                <i class="bi bi-person-slash" aria-hidden="true"></i>
+                <SrIcon name="x" :size="17" />
               </button>
             </div>
           </div>
         </div>
       </div>
-    </div>
+    </details>
 
     <!-- ═══════════════════════════════════════════════════════════════
-         ⚙️ [FIN-V2 / P1.2] ค่าเริ่มต้นหน้า “รับเงิน”
-         ═══════════════════════════════════════════════════════════════
-         ค่าเหล่านี้เป็นเพียง **ค่าที่ฟอร์มเติมให้ก่อน** — ไม่บังคับตอนบันทึกจริง
-         (ผู้รับเงินบังคับหรือไม่ ขึ้นกับ `require_receiver` ซึ่งเอกสารมีคำอธิบาย) -->
-    <div v-if="!isLoading && !hasError" class="page-card overflow-hidden">
-      <div class="border-b border-line bg-canvas px-4 py-3 sm:px-5">
-        <h2 class="section-title flex items-center gap-2">
-          <i class="bi bi-sliders text-brand-700" aria-hidden="true"></i>
-          <span class="truncate">ค่าเริ่มต้นการรับเงิน</span>
-        </h2>
-        <p class="mt-0.5 text-sm text-ink-3">
-          ฟอร์มรับเงินจะเติมค่าเหล่านี้ให้อัตโนมัติ — เปลี่ยนรายครั้งได้ตอนบันทึก
-        </p>
-      </div>
+         ⚙️ หมวดรอง (พับได้): ค่าเริ่มต้นการรับเงิน & ข้อความท้ายใบเสร็จ
+         ═══════════════════════════════════════════════════════════════ -->
+    <details
+      v-if="!isLoading && !hasError"
+      class="sr-card overflow-hidden !p-0"
+      data-test="defaults-section"
+    >
+      <summary
+        class="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 bg-canvas px-4 py-3.5 select-none sm:px-5"
+      >
+        <div class="min-w-0">
+          <span class="section-title flex flex-wrap items-center gap-2">
+            <SrIcon name="tune" :size="18" class="shrink-0 text-brand" />
+            <span>ค่าเริ่มต้นการรับเงินและท้ายใบเสร็จ</span>
+            <span v-if="settingsForm.receipt_note.trim()" class="sr-tag ok">มีข้อความท้ายใบ</span>
+          </span>
+          <span class="mt-0.5 block text-xs text-ink-3">
+            ผู้รับเงินเริ่มต้น กระเป๋าเริ่มต้น และข้อความท้ายใบเสร็จที่เติมอัตโนมัติ
+          </span>
+        </div>
+        <SrIcon name="down" :size="18" class="shrink-0 text-ink-3" />
+      </summary>
 
-      <form class="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2 sm:p-5" @submit.prevent="saveFinanceSettings">
+      <form
+        class="grid grid-cols-1 gap-4 border-t border-line p-4 sm:grid-cols-2 sm:p-5"
+        @submit.prevent="saveFinanceSettings"
+      >
         <div class="sm:col-span-2">
           <PersonPicker
             v-model="settingsForm.default_receiver_person_id"
@@ -950,11 +975,11 @@ void (async () => {
         </div>
 
         <div class="flex items-center">
-          <label class="flex cursor-pointer items-center gap-2 text-sm font-bold text-ink-1">
+          <label class="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-bold text-ink-1">
             <input
               v-model="settingsForm.require_receiver"
               type="checkbox"
-              class="h-4 w-4 rounded border-line text-brand-700"
+              class="h-4 w-4 rounded border-line accent-brand"
               :disabled="!canManageFinance"
             />
             บังคับระบุผู้รับเงินในทุกการรับเงิน
@@ -974,43 +999,72 @@ void (async () => {
         </div>
 
         <div v-if="canManageFinance" class="flex justify-end sm:col-span-2">
-          <button type="submit" class="btn-primary" :disabled="isSavingSettings">
-            <i v-if="isSavingSettings" class="bi bi-arrow-repeat animate-spin" aria-hidden="true"></i>
-            <i v-else class="bi bi-check-lg" aria-hidden="true"></i>
-            {{ isSavingSettings ? 'กำลังบันทึก…' : 'บันทึกค่าเริ่มต้น' }}
+          <button
+            type="submit"
+            class="btn-primary"
+            :disabled="isSavingSettings"
+            data-test="save-defaults-btn"
+          >
+            <SrIcon name="tick" :size="17" />
+            <span>{{ isSavingSettings ? 'กำลังบันทึก…' : 'บันทึกค่าเริ่มต้น' }}</span>
           </button>
         </div>
       </form>
-    </div>
+    </details>
 
     <!-- ═══════════════════════════════════════════════════════════════
-         👜 [FIN-V2 / P3.2] เงินสดรอส่งมอบ — การ์ดทางเข้า (ไม่ใช่เมนูหลัก)
-         ═══════════════════════════════════════════════════════════════
-         ยอดเป็นสรุปจาก `GET /finance/custody` (โหลดแบบไม่บล็อก) — ถ้าโหลดไม่ได้
-         จะซ่อนตัวเลขแต่ลิงก์ยังใช้ได้ (หน้าปลายทางโหลดเองอีกครั้ง)
-         🔓 สมาชิกทุกคนเข้าได้ (backend `require_member`); ปุ่มเขียนอยู่ในหน้านั้น -->
-    <div class="page-card overflow-hidden">
-      <div class="border-b border-line bg-canvas px-4 py-3 sm:px-5">
-        <h2 class="section-title flex items-center gap-2">
-          <i class="bi bi-wallet2 text-brand-700" aria-hidden="true"></i>
-          <span class="truncate">เงินสดรอส่งมอบ</span>
-        </h2>
-        <p class="mt-0.5 text-sm text-ink-3">
-          ยอดที่ผู้ถือเงินรับไปแล้วยังไม่นำส่ง — โอนเข้า-ออกได้โดยไม่นับเป็นรายรับหรือรายจ่าย
-        </p>
-      </div>
-      <div class="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
-        <div v-if="custodySummary">
-          <p class="text-xs font-bold text-ink-3">ยอดถือรวมทั้งห้อง</p>
-          <p class="text-xl font-bold tabular-nums text-ink-1">
-            {{ formatMoney(custodySummary.total_held) }}
+         🔗 ทางเข้าเครื่องมือการเงินรอง (3 การ์ดกระชับ)
+         ═══════════════════════════════════════════════════════════════ -->
+    <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
+      <div class="sr-card flex flex-col justify-between gap-3 !p-4">
+        <div>
+          <p class="flex items-center gap-2 font-bold text-ink-1">
+            <SrIcon name="wallet" :size="17" class="text-brand" />
+            <span>เงินสดรอส่งมอบ</span>
           </p>
-          <p class="text-xs text-ink-3">ผู้ถือเงิน {{ custodySummary.count }} คน</p>
+          <template v-if="custodySummary">
+            <p class="font-display num mt-1.5 text-lg font-bold text-brand">
+              {{ formatMoney(custodySummary.total_held) }}
+            </p>
+            <p class="num text-xs text-ink-3">ผู้ถือเงิน {{ custodySummary.count }} คน</p>
+          </template>
+          <p v-else class="mt-1 text-xs text-ink-3">ติดตามยอดที่ผู้ถือเงินยังไม่นำส่ง</p>
         </div>
-        <p v-else class="text-sm text-ink-3">เปิดหน้าเพื่อดูยอดและจัดการผู้ถือเงิน</p>
-        <RouterLink to="/finance/custody" class="btn-ghost-ui">
-          <i class="bi bi-arrow-right-circle" aria-hidden="true"></i>
-          เปิดหน้าเงินสดรอส่งมอบ
+        <RouterLink to="/finance/custody" class="btn-ghost-ui text-xs">
+          <span>เปิดหน้าเงินสดรอส่งมอบ</span>
+          <SrIcon name="chev" :size="14" />
+        </RouterLink>
+      </div>
+
+      <div class="sr-card flex flex-col justify-between gap-3 !p-4">
+        <div>
+          <p class="flex items-center gap-2 font-bold text-ink-1">
+            <SrIcon name="doc" :size="17" class="text-brand" />
+            <span>ใบสำคัญจ่าย</span>
+          </p>
+          <p class="mt-1 text-xs leading-relaxed text-ink-3">
+            เบิกจ่ายหลายรายการในใบเดียว — ออก PV และ CERT เมื่อไม่มีใบเสร็จ
+          </p>
+        </div>
+        <RouterLink to="/finance/expense-vouchers" class="btn-ghost-ui text-xs">
+          <span>เปิดหน้าใบสำคัญจ่าย</span>
+          <SrIcon name="chev" :size="14" />
+        </RouterLink>
+      </div>
+
+      <div class="sr-card flex flex-col justify-between gap-3 !p-4">
+        <div>
+          <p class="flex items-center gap-2 font-bold text-ink-1">
+            <SrIcon name="coins" :size="17" class="text-brand" />
+            <span>ใบรับเงิน</span>
+          </p>
+          <p class="mt-1 text-xs leading-relaxed text-ink-3">
+            รายรับอื่นที่ไม่ใช่บิลนักเรียน — หลายหมวดในใบเดียว (INC)
+          </p>
+        </div>
+        <RouterLink to="/finance/income-batches" class="btn-ghost-ui text-xs">
+          <span>เปิดหน้าใบรับเงิน</span>
+          <SrIcon name="chev" :size="14" />
         </RouterLink>
       </div>
     </div>
@@ -1301,59 +1355,5 @@ void (async () => {
         </div>
       </template>
     </AppSheet>
-
-    <!-- ═══════════════════════════════════════════════════════════════
-         💸 [FIN-V2 / P4.3] ใบสำคัญจ่าย — การ์ดทางเข้า (ไม่ใช่เมนูหลัก)
-         ═══════════════════════════════════════════════════════════════
-         🔓 อ่านเปิดให้สมาชิก (backend `require_member`) · ปุ่มสร้างอยู่ในหน้ารายการ
-         และซ่อนตาม `canManageFinance` — การ์ดนี้ไม่เรียก API เพิ่ม -->
-    <div
-      v-if="settingsTab === 'general' && !isLoading && !hasError"
-      class="page-card overflow-hidden"
-    >
-      <div class="border-b border-line bg-canvas px-4 py-3 sm:px-5">
-        <h2 class="section-title flex items-center gap-2">
-          <i class="bi bi-cash-coin text-brand-700" aria-hidden="true"></i>
-          <span class="truncate">ใบสำคัญจ่าย</span>
-        </h2>
-        <p class="mt-0.5 text-sm text-ink-3">
-          เบิกจ่ายหลายรายการในใบเดียว — ออก PV ทุกใบ และ CERT เมื่อมีรายการที่ไม่มีใบเสร็จ
-        </p>
-      </div>
-      <div class="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
-        <p class="text-sm text-ink-3">ดูใบที่ออกแล้ว หรือสร้างใบใหม่เมื่อมีการเบิกจ่าย</p>
-        <RouterLink to="/finance/expense-vouchers" class="btn-ghost-ui">
-          <i class="bi bi-arrow-right-circle" aria-hidden="true"></i>
-          เปิดหน้าใบสำคัญจ่าย
-        </RouterLink>
-      </div>
-    </div>
-
-    <!-- ═══════════════════════════════════════════════════════════════
-         💰 [FIN-V2 / P4.5] ใบรับเงิน — การ์ดทางเข้า (ไม่ใช่เมนูหลัก)
-         ═══════════════════════════════════════════════════════════════
-         🔓 อ่านเปิดให้สมาชิก (backend `require_member`) · ปุ่มสร้างอยู่ในหน้ารายการ
-         และซ่อนตาม `canManageFinance` — การ์ดนี้ไม่เรียก API เพิ่ม -->
-    <div
-      v-if="settingsTab === 'general' && !isLoading && !hasError"
-      class="page-card overflow-hidden"
-    >
-      <div class="border-b border-line bg-canvas px-4 py-3 sm:px-5">
-        <h2 class="section-title flex items-center gap-2">
-          <i class="bi bi-cash-stack text-brand-700" aria-hidden="true"></i>
-          <span class="truncate">ใบรับเงิน</span>
-        </h2>
-        <p class="mt-0.5 text-sm text-ink-3">
-          รายรับอื่นที่ไม่ใช่บิลนักเรียน — หลายหมวดในใบเดียว และ INC ออกทุกใบ
-        </p>
-      </div>
-      <div class="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
-        <p class="text-sm text-ink-3">ดูใบที่ออกแล้ว หรือสร้างใบใหม่เมื่อมีรายรับเข้ามา</p>
-        <RouterLink to="/finance/income-batches" class="btn-ghost-ui">
-          <i class="bi bi-arrow-right-circle" aria-hidden="true"></i>
-          เปิดหน้าใบรับเงิน
-        </RouterLink>
-      </div>
-    </div>
   </div>
 </template>

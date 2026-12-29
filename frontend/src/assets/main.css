@@ -5,9 +5,8 @@
 @tailwind utilities;
 
 /* ============================================================
-   🎨 SYNCROOM v2 — ระบบหน้าตาตามพรีวิว SyncRoom-Design-v2.html
-   คงธีมสีน้ำเงินเข้มของระบบ (#1D4ED8 / #EFF6FF) แต่จัดวางทุกชิ้นส่วน
-   ระยะห่าง มุมโค้ง การ์ด แถบข้าง แถบบน และสัดส่วนเหมือนพรีวิว 100%
+   🎨 SYNCROOM v3 — ระบบหน้าตาตาม SyncRoom-Full-v3.html
+   สีหลัก #BA203B · พื้นอ่อน #FCECEF · โฟกัส #477CB4
    ============================================================ */
 :root {
   font-family: 'Noto Sans Thai', system-ui, -apple-system, sans-serif;
@@ -18,21 +17,22 @@
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
 
-  --brand: #1d4ed8;
-  --brand-strong: #1e40af;
-  --brand-pale: #eff6ff;
-  --brand-ring: #bfdbfe;
+  --brand: #ba203b;
+  --brand-strong: #981831;
+  --brand-pale: #fcecef;
+  --brand-ring: #efbdc7;
+  --focus: #477cb4;
   --canvas: #f6f7fa;
   --surface: #ffffff;
   --line: #e6e8ee;
   --ink-1: #202432;
   --ink-2: #525969;
-  --ink-3: #686e7e;
+  --ink-3: #636a7a;
   --ok: #0a795d;
   --ok-pale: #e6f6f0;
   --warn: #935711;
   --warn-pale: #fff3dc;
-  --danger: #ba203b;
+  --danger: #ad2038;
   --danger-pale: #fcecef;
   --paper: var(--canvas);
 
@@ -92,6 +92,18 @@ body {
   }
 }
 
+a,
+button,
+input,
+summary {
+  touch-action: manipulation;
+}
+
+input[type='checkbox'],
+input[type='radio'] {
+  accent-color: var(--brand);
+}
+
 :where(
   a[href],
   button,
@@ -101,7 +113,7 @@ body {
   summary,
   [tabindex]:not([tabindex='-1'])
 ):focus-visible {
-  outline: 3px solid #5d84cf !important;
+  outline: 3px solid var(--focus) !important;
   outline-offset: 2px !important;
 }
 
@@ -131,6 +143,7 @@ body {
   .sr-brand {
     display: inline-flex;
     align-items: center;
+    min-height: 44px;
     gap: 9px;
     width: var(--sr-nav);
     flex: none;
@@ -274,6 +287,7 @@ body {
     display: none;
     align-items: center;
     gap: 4px;
+    min-width: 44px;
     min-height: 44px;
     padding: 4px 8px;
     font-size: 0.9rem;
@@ -337,18 +351,44 @@ body {
   /* ---------------- หัวข้อและแถบหัวหน้า ---------------- */
   .sr-title {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+  .sr-title-main {
+    min-width: 0;
+  }
+  .sr-title-actions {
+    display: flex;
     flex-wrap: wrap;
-    gap: 10px;
-    margin-bottom: 20px;
+    align-items: center;
+    gap: 8px;
+    max-width: 100%;
+  }
+  @media (min-width: 640px) {
+    .sr-title {
+      flex-direction: row;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 12px 16px;
+    }
+    .sr-title-main {
+      flex: 1 1 14rem;
+      min-width: 14rem;
+    }
+    .sr-title-actions {
+      flex-shrink: 0;
+    }
   }
   .sr-title h1 {
     font-family: 'Anuphan', 'Noto Sans Thai', sans-serif;
     font-size: 1.65rem;
     font-weight: 700;
-    line-height: 1.35;
+    line-height: 1.42;
     color: var(--ink-1);
+    text-wrap: pretty;
     margin: 0;
   }
 
@@ -444,19 +484,19 @@ body {
     );
   }
 
-  /* ---------------- การ์ดยอดเงินห้อง (Wallet SVG) ---------------- */
+  /* ---------------- การ์ดยอดเงินห้อง (Wallet SVG — v3) ---------------- */
   .sr-balance {
     padding: 18px 24px 20px;
     position: relative;
-    border: 1px solid #d7e4fb;
+    border: 1px solid #efdddf;
     border-radius: var(--sr-radius);
-    background: linear-gradient(104deg, #fafcff 4%, #eff6ff 65%, #dbeafe);
+    background: linear-gradient(104deg, #fffbfa 4%, #fff3f3 65%, #fce7e6);
     overflow: hidden;
   }
   .sr-balance-numbers {
     display: flex;
     align-items: center;
-    border-top: 1px solid #d7e4fb;
+    border-top: 1px solid #efdbdc;
     margin-top: 14px;
     padding-top: 14px;
   }
@@ -466,7 +506,7 @@ body {
   }
   .sr-balance-numbers > div + div {
     padding-left: 6%;
-    border-left: 1px solid #cfe0fa;
+    border-left: 1px solid #ead5d9;
   }
 
   .sr-money-actions {
@@ -653,7 +693,7 @@ body {
     color: var(--brand);
   }
 
-  /* แถบข้อความเงียบ (.quiet) */
+  /* แถบข้อความเงียบ (.quiet) และแจ้งเตือนเบา (.sr-soft-warning) */
   .sr-quiet {
     border-radius: 13px;
     background: #f6f7fa;
@@ -665,6 +705,21 @@ body {
   .sr-quiet.warn {
     background: #fff4e2;
     color: #845018;
+  }
+  .sr-soft-warning {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border-radius: 14px;
+    background: #fff5e5;
+    color: #885219;
+    font-size: 0.91rem;
+    line-height: 1.55;
+    padding: 12px 15px;
+    transition: background 0.14s;
+  }
+  .sr-soft-warning:hover {
+    background: #ffefda;
   }
 
   /* ช่องค้นหาพิล (.lookup) */
@@ -691,45 +746,42 @@ body {
     outline: none;
   }
 
-  /* แท็บขีดเส้นใต้แบบพรีวิว */
+  /* แท็บแบบ SyncRoom v3 (พิลนุ่มพร้อมเส้นคั่นล่าง อ่านชัดทั้งมือถือและคอม) */
   .sr-tabs {
     display: flex;
     align-items: stretch;
     gap: 4px;
     border-bottom: 1px solid var(--line);
+    padding-bottom: 10px;
     margin-bottom: 14px;
     overflow-x: auto;
     scrollbar-width: none;
   }
   .sr-tabs button {
+    min-width: 44px;
     min-height: 44px;
-    padding: 10px 15px;
+    padding: 9px 14px;
+    border-radius: 11px;
     color: var(--ink-3);
     font-size: 0.94rem;
-    font-weight: 500;
+    font-weight: 600;
     white-space: nowrap;
     position: relative;
     transition: color 0.14s, background 0.14s;
   }
   .sr-tabs button:hover {
     color: var(--brand);
-    background: #f3f5f9;
-    border-radius: 10px 10px 0 0;
+    background: #eef0f6;
   }
-  .sr-tabs button.active {
+  .sr-tabs button.active,
+  .sr-tabs button.active:hover {
     color: var(--brand);
+    background: var(--brand-pale);
     font-weight: 700;
-    background: none;
   }
-  .sr-tabs button.active::after {
-    content: '';
-    position: absolute;
-    height: 3px;
-    bottom: 0;
-    left: 10px;
-    right: 10px;
-    border-radius: 8px;
-    background: var(--brand);
+  .sr-tabs button.active .sr-count {
+    background: #ffffff;
+    color: var(--brand);
   }
 
   /* ป้ายแท็ก (.tag) */
@@ -776,7 +828,9 @@ body {
   .sr-link {
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 6px;
+    min-width: 44px;
     min-height: 44px;
     padding: 4px 4px;
     font-size: 0.9rem;
@@ -834,7 +888,7 @@ body {
     transition: background 0.14s;
   }
   .btn-pale-ui:hover {
-    background: #dbeafe;
+    background: #f9dce3;
   }
   .btn-danger {
     @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-control border border-danger-200
@@ -849,10 +903,18 @@ body {
 
   /* ---------------- ฟอร์ม ---------------- */
   .field {
-    @apply min-h-11 w-full rounded-[11px] border border-line bg-surface px-3.5 py-2.5 text-base sm:text-sm
+    @apply min-h-11 w-full rounded-[12px] border border-line bg-surface px-3.5 py-2.5 text-base sm:text-sm
            text-ink-1 placeholder:text-ink-3 transition-colors
-           focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/15
+           focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15
            disabled:bg-canvas disabled:text-ink-3;
+  }
+  select.field {
+    appearance: none;
+    padding-right: 2.25rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23636a7a' stroke-width='1.8'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='M5 8l5 5 5-5'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-size: 18px;
+    background-position: right 11px center;
   }
   .field-label {
     @apply mb-1.5 block text-xs font-bold text-ink-2;
@@ -861,20 +923,34 @@ body {
   /* ---------------- ตาราง ---------------- */
   .data-table {
     @apply w-full border-collapse text-left text-sm;
+    line-height: 1.55;
   }
   .data-table thead th {
     @apply whitespace-nowrap border-b border-line bg-canvas px-4 py-3
            text-caption font-bold text-ink-3;
+    overflow-wrap: normal;
+    word-break: normal;
   }
   .data-table tbody td {
     @apply border-b border-line/80 px-4 py-3 align-middle text-ink-1;
+    overflow-wrap: normal;
+    word-break: normal;
   }
   .data-table tbody tr {
-    @apply transition-colors hover:bg-canvas/70;
+    @apply transition-colors hover:bg-brand-tint/40;
+  }
+  .data-table .num,
+  .data-table .chip,
+  .data-table .sr-tag,
+  .data-table .font-mono,
+  .data-table button,
+  .data-table a.num {
+    white-space: nowrap;
   }
 
   .chip {
-    @apply inline-flex items-center gap-1 rounded-[9px] px-2.5 py-1 text-xs font-bold;
+    @apply inline-flex items-center gap-1 whitespace-nowrap rounded-[9px] px-2.5 py-1 text-xs font-bold;
+    overflow-wrap: normal;
   }
   .num {
     font-variant-numeric: tabular-nums;
@@ -936,7 +1012,7 @@ body {
     background: #f9fafc;
   }
   .sr-wday.today {
-    background: #f5f9ff;
+    background: #fff7f8;
     border-color: var(--brand-ring);
   }
   .sr-wperiods {
@@ -1030,7 +1106,7 @@ body {
   .sr-layout {
     display: block;
     padding-top: 16px;
-    padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
   }
   .sr-head {
     gap: 8px;
@@ -1110,6 +1186,28 @@ body {
 @media (max-width: 560px) {
   :root {
     --sr-radius: 17px;
+  }
+  .sr-head {
+    gap: 4px;
+  }
+  .sr-head .sr-brand {
+    font-size: 1.2rem;
+    gap: 5px;
+  }
+  .sr-head .sr-brand svg {
+    width: 32px;
+    height: 32px;
+  }
+  .sr-top-room {
+    padding: 4px 6px;
+    max-width: 38vw;
+  }
+  .sr-tabs {
+    gap: 2px;
+  }
+  .sr-tabs button {
+    padding: 8px 10px;
+    font-size: 0.88rem;
   }
   .sr-hero {
     min-height: 167px;

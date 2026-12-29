@@ -1,28 +1,25 @@
 <script setup lang="ts">
 /**
- * 🧾 [FIN-V2 / P5.5] AckDetail — รายละเอียดใบรับทราบยอดค้าง — `/finance/acknowledgements/:receiptNo`
+ * 🧾 [FIN-V2 / SyncRoom v3] AckDetail — รายละเอียดใบรับทราบยอดค้าง — `/finance/acknowledgements/:receiptNo`
  *
  * 🔓 อ่านเปิดให้สมาชิก · ปุ่มยกเลิกเฉพาะ `canManageFinance` (backend บังคับซ้ำ)
- *
- * 🔴 รายชื่อผู้ค้างอ่านจาก `finance_ack_entries` (snapshot ณ วันออก) **ไม่ใช่บิลสด** —
- *    หน้าจอนี้แสดง "สิ่งที่ผู้ปกครองเซ็นรับทราบ" ไม่ใช่ยอดปัจจุบัน
- *    ⇒ ห้าม JOIN/recompute ยอดใน FE แม้ส่วนต่างจะดูจับต้องได้
- *
- * 🖨️ ใบที่ยกเลิกแล้วยังพิมพ์ได้ (เทมเพลตประทับ "ยกเลิก" ให้เอง) — ใช้ registry PDF
- *    ผ่าน `downloadAckPdf` (backend ไม่มี route pdf เฉพาะของ ACK)
+ * 🔴 รายชื่อผู้ค้างอ่านจาก `finance_ack_entries` (snapshot ณ วันออก) ไม่ใช่บิลสด
+ *    รับชำระภายหลังแล้วใบเดิมยังคงยอด ณ วันออกเสมอ
  */
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 
 import PageIntro from '@/components/ui/PageIntro.vue';
 import StateBlock from '@/components/ui/StateBlock.vue';
 import SkeletonRows from '@/components/ui/SkeletonRows.vue';
 import AppButton from '@/components/ui/AppButton.vue';
+import SrIcon from '@/components/syncroom/SrIcon.vue';
 
 import { FinanceService } from '@/services/finance';
 import { apiStatus } from '@/services/api';
 import { useAuthStore } from '@/stores/auth';
 import { useDialog } from '@/composables/useDialog';
+import { createLatestGuard } from '@/utils/latest';
 import { downloadBlob } from '@/utils/download';
 import { formatMoney } from '@/utils/money';
 import { formatThaiDateTime } from '@/utils/datetime';
@@ -33,7 +30,7 @@ const route = useRoute();
 const dialog = useDialog();
 
 const currentRoomId = authStore.currentRoomId!;
-const receiptNo = String(route.params.receiptNo ?? '');
+const receiptNo = computed(() => String(route.params.receiptNo ?? ''));
 
 const canManageFinance = computed(() => authStore.canManageFinance);
 
@@ -43,6 +40,8 @@ const hasError = ref(false);
 const isNotFound = ref(false);
 const isDownloadingPdf = ref(false);
 const isVoiding = ref(false);
+
+const guard = createLatestGuard();
 
 const receipt = computed(() => detail.value?.receipt ?? null);
 const isVoided = computed(() => receipt.value?.status === 'voided');
@@ -59,19 +58,24 @@ const includeInvoice = computed(() => {
 });
 
 const load = async () => {
+  const token = guard.begin();
   isLoading.value = true;
   hasError.value = false;
   isNotFound.value = false;
+  detail.value = null;
   try {
-    detail.value = await FinanceService.getAcknowledgement(currentRoomId, receiptNo);
+    const res = await FinanceService.getAcknowledgement(currentRoomId, receiptNo.value);
+    if (!guard.isCurrent(token)) return;
+    detail.value = res;
   } catch (error: unknown) {
+    if (!guard.isCurrent(token)) return;
     if (apiStatus(error) === 404) {
       isNotFound.value = true;
     } else {
       hasError.value = true;
     }
   } finally {
-    isLoading.value = false;
+    if (guard.isCurrent(token)) isLoading.value = false;
   }
 };
 
@@ -130,6 +134,10 @@ const voidReceipt = async () => {
   }
 };
 
+watch(receiptNo, () => {
+  void load();
+});
+
 onMounted(() => {
   void load();
 });
@@ -137,16 +145,23 @@ onMounted(() => {
 
 <template>
   <div class="space-y-4 sm:space-y-5">
-    <PageIntro :description="`ใบรับทราบยอดค้าง ${receiptNo}`">
+    <PageIntro
+      :title="receipt?.receipt_no || receiptNo || 'รายละเอียดใบรับทราบ'"
+      description="สำเนายอดค้าง ณ วันที่ออกเอกสาร — ไม่เปลี่ยนแปลงเมื่อมีการรับชำระภายหลัง"
+    >
       <template #actions>
+        <RouterLink to="/finance/acknowledgements" class="btn-ghost-ui">
+          <SrIcon name="arrow-left" :size="16" />
+          <span>กลับรายการ</span>
+        </RouterLink>
         <AppButton
           variant="secondary"
           :loading="isDownloadingPdf"
           :disabled="!receipt"
           @click="downloadPdf"
         >
-          <i v-if="!isDownloadingPdf" class="bi bi-printer" aria-hidden="true"></i>
-          ดาวน์โหลด PDF
+          <SrIcon v-if="!isDownloadingPdf" name="print" :size="16" />
+          <span>ดาวน์โหลด PDF</span>
         </AppButton>
         <AppButton
           v-if="canManageFinance && receipt && !isVoided"
@@ -164,11 +179,12 @@ onMounted(() => {
       v-else-if="isNotFound"
       variant="empty"
       title="ไม่พบเอกสารเลขที่นี้"
-      hint="อาจถูกลบไปแล้ว หรือเลขที่เอกสารไม่ถูกต้อง"
+      hint="อาจถูกลบไปแล้ว เลขที่เอกสารไม่ถูกต้อง หรืออยู่ในห้องอื่น"
       icon="bi-file-earmark-x"
     >
       <RouterLink to="/finance/acknowledgements" class="btn-ghost-ui mt-2">
-        กลับหน้ารายการใบรับทราบ
+        <SrIcon name="arrow-left" :size="16" />
+        <span>กลับหน้ารายการใบรับทราบ</span>
       </RouterLink>
     </StateBlock>
     <StateBlock
@@ -179,13 +195,13 @@ onMounted(() => {
     />
 
     <template v-else>
-      <!-- แบนเนอร์สถานะ -->
+      <!-- แบนเนอร์สถานะยกเลิก -->
       <div
         v-if="isVoided"
-        class="flex gap-2.5 rounded-card border border-danger-200 bg-danger-50 px-3.5 py-3"
+        class="sr-card flex gap-2.5 border-danger-200 bg-danger-50 !px-4 !py-3.5"
         role="status"
       >
-        <i class="bi bi-slash-circle mt-0.5 text-danger-600" aria-hidden="true"></i>
+        <SrIcon name="alert" :size="18" class="mt-0.5 shrink-0 text-danger-600" />
         <div class="min-w-0 text-sm leading-relaxed text-danger-700">
           <p class="font-bold">เอกสารนี้ถูกยกเลิกแล้ว — ไม่มีผลต่อยอดเงิน</p>
           <p v-if="receipt.void_reason" class="mt-0.5">
@@ -198,35 +214,32 @@ onMounted(() => {
       </div>
 
       <!-- หัวเอกสาร -->
-      <div class="page-card p-4 sm:p-5">
+      <section class="sr-card !p-4 sm:!p-5">
         <div class="flex flex-wrap items-start justify-between gap-4">
           <div class="min-w-0">
-            <p class="num font-display text-title-m font-bold text-ink-1">{{ receipt.receipt_no }}</p>
+            <p class="num font-mono text-xl font-bold text-brand">{{ receipt.receipt_no }}</p>
             <p class="mt-1 text-sm text-ink-2">{{ issuedAt }}</p>
           </div>
-          <span
-            class="chip"
-            :class="isVoided ? 'bg-danger-50 text-danger-700' : 'bg-ok-50 text-ok-700'"
-          >
+          <span class="sr-tag" :class="isVoided ? 'danger' : 'ok'">
             {{ isVoided ? 'ยกเลิกแล้ว' : 'ใช้งาน' }}
           </span>
         </div>
 
-        <dl class="mt-4 grid gap-2 sm:grid-cols-3">
-          <div class="rounded-control bg-canvas px-3 py-2.5">
-            <dt class="text-caption text-ink-3">ยอดค้างรวม</dt>
-            <dd class="num mt-0.5 text-lg font-bold text-ink-1">
+        <dl class="mt-4 grid gap-2.5 sm:grid-cols-3">
+          <div class="rounded-control bg-canvas px-3.5 py-2.5">
+            <dt class="text-xs font-bold text-ink-3">ยอดค้างรวม ณ วันออก</dt>
+            <dd class="font-display num mt-0.5 text-lg font-bold text-ink-1">
               {{ formatMoney(receipt.amount) }}
             </dd>
           </div>
-          <div class="rounded-control bg-canvas px-3 py-2.5">
-            <dt class="text-caption text-ink-3">จำนวนนักเรียน</dt>
-            <dd class="num mt-0.5 text-lg font-bold text-ink-1">
-              {{ detail.entry_count }}
+          <div class="rounded-control bg-canvas px-3.5 py-2.5">
+            <dt class="text-xs font-bold text-ink-3">จำนวนนักเรียน</dt>
+            <dd class="font-display num mt-0.5 text-lg font-bold text-ink-1">
+              {{ detail.entry_count }} คน
             </dd>
           </div>
-          <div class="rounded-control bg-canvas px-3 py-2.5">
-            <dt class="text-caption text-ink-3">ออกใบแจ้งหนี้ด้วย</dt>
+          <div class="rounded-control bg-canvas px-3.5 py-2.5">
+            <dt class="text-xs font-bold text-ink-3">ออกใบแจ้งหนี้ด้วย</dt>
             <dd class="mt-0.5 text-lg font-bold text-ink-1">
               {{ includeInvoice === null ? '—' : includeInvoice ? 'ใช่' : 'ไม่ใช่' }}
             </dd>
@@ -236,12 +249,48 @@ onMounted(() => {
         <p v-if="receipt.note" class="mt-3 text-sm leading-relaxed text-ink-2">
           หมายเหตุ: {{ receipt.note }}
         </p>
-      </div>
+      </section>
 
       <!-- รายชื่อผู้ค้าง (snapshot) -->
-      <div class="page-card overflow-hidden">
-        <h2 class="section-title px-4 pt-4 sm:px-5">รายชื่อผู้ค้าง ณ วันออกเอกสาร</h2>
-        <div class="mt-3 overflow-x-auto">
+      <section class="sr-card overflow-hidden !p-0">
+        <div class="border-b border-line px-4 py-3.5 sm:px-5">
+          <h2 class="section-title">รายชื่อผู้ค้าง ณ วันออกเอกสาร</h2>
+        </div>
+
+        <!-- 📱 มือถือ: การ์ดรายคน -->
+        <div class="divide-y divide-line lg:hidden">
+          <div
+            v-for="(entry, index) in detail.entries"
+            :key="`m-${entry.student_id}`"
+            class="flex items-start justify-between gap-3 px-4 py-3.5"
+          >
+            <div class="min-w-0 flex-1">
+              <p class="break-words text-sm font-bold text-ink-1">
+                <span class="num me-1.5 text-ink-3">{{ index + 1 }}.</span>
+                {{ entry.student_name ?? '—' }}
+              </p>
+              <p class="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-3">
+                <span class="num">เลขที่ {{ entry.student_no ?? '—' }}</span>
+                <RouterLink
+                  v-if="entry.invoice_receipt_id !== null"
+                  :to="{
+                    name: 'finance-document-detail',
+                    params: { docType: 'invoice', docId: entry.invoice_receipt_id },
+                  }"
+                  class="num font-mono font-bold text-brand underline-offset-2 hover:underline"
+                >
+                  {{ entry.invoice_receipt_no ?? `#${entry.invoice_receipt_id}` }}
+                </RouterLink>
+              </p>
+            </div>
+            <p class="num shrink-0 text-sm font-bold text-ink-1">
+              {{ formatMoney(entry.outstanding_amount) }}
+            </p>
+          </div>
+        </div>
+
+        <!-- 🖥️ เดสก์ท็อป: ตาราง -->
+        <div class="hidden overflow-x-auto lg:block">
           <table class="data-table">
             <thead>
               <tr>
@@ -255,9 +304,9 @@ onMounted(() => {
             <tbody>
               <tr v-for="(entry, index) in detail.entries" :key="entry.student_id">
                 <td class="num text-right text-ink-3">{{ index + 1 }}</td>
-                <td class="min-w-[10rem] text-ink-1">{{ entry.student_name ?? '—' }}</td>
+                <td class="min-w-[10rem] font-bold text-ink-1">{{ entry.student_name ?? '—' }}</td>
                 <td class="num text-ink-2">{{ entry.student_no ?? '—' }}</td>
-                <td class="num whitespace-nowrap text-right font-bold text-ink">
+                <td class="num whitespace-nowrap text-right font-bold text-ink-1">
                   {{ formatMoney(entry.outstanding_amount) }}
                 </td>
                 <td class="whitespace-nowrap">
@@ -267,7 +316,7 @@ onMounted(() => {
                       name: 'finance-document-detail',
                       params: { docType: 'invoice', docId: entry.invoice_receipt_id },
                     }"
-                    class="num font-bold text-brand underline-offset-2 hover:underline"
+                    class="num font-mono text-xs font-bold text-brand underline-offset-2 hover:underline"
                   >
                     {{ entry.invoice_receipt_no ?? `#${entry.invoice_receipt_id}` }}
                   </RouterLink>
@@ -277,7 +326,7 @@ onMounted(() => {
             </tbody>
           </table>
         </div>
-      </div>
+      </section>
     </template>
   </div>
 </template>

@@ -114,8 +114,14 @@ const receivePeople = computed(() =>
 
 const requireReceiver = computed(() => settings.value?.require_receiver ?? false)
 
+const visibleDebtors = computed(() => {
+  if (!props.studentIds.length) return debtors.value
+  const wanted = new Set(props.studentIds)
+  return debtors.value.filter((d) => wanted.has(d.student_id))
+})
+
 const selectedDebtors = computed(() =>
-  debtors.value.filter((d) => selectedIds.value.includes(d.student_id)),
+  visibleDebtors.value.filter((d) => selectedIds.value.includes(d.student_id)),
 )
 
 const rowAmount = (d: Debtor): number => amounts.value[d.student_id] ?? 0
@@ -869,7 +875,7 @@ onBeforeUnmount(() => {
             </thead>
             <tbody>
               <tr
-                v-for="d in debtors"
+                v-for="d in visibleDebtors"
                 :key="d.student_id"
                 class="border-t border-line"
                 :class="failedStudentId === d.student_id ? 'bg-danger-50' : ''"
@@ -941,8 +947,12 @@ onBeforeUnmount(() => {
           </table>
         </div>
 
-        <p v-if="debtors.length === 0" class="text-sm text-ink-3">
-          ไม่มีนักเรียนที่ค้างชำระในห้องนี้
+        <p v-if="visibleDebtors.length === 0" class="text-sm text-ink-3">
+          {{
+            props.studentIds.length
+              ? 'นักเรียนที่เลือกไม่มียอดค้างชำระในขณะนี้'
+              : 'ไม่มีนักเรียนที่ค้างชำระในห้องนี้'
+          }}
         </p>
       </template>
     </div>

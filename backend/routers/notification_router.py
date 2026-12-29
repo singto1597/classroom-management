@@ -68,9 +68,9 @@ def _to_item(row: asyncpg.Record) -> NotificationItem:
     summary="รายการแจ้งเตือนของผู้ใช้ในห้อง (ใหม่สุดก่อน, แบ่งหน้าด้วย before_id)",
 )
 async def list_notifications(
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
     limit: int = Query(notification_service.DEFAULT_PAGE_SIZE, ge=1, le=notification_service.MAX_PAGE_SIZE),
     before_id: int | None = Query(None, ge=1, description="ดึงหน้าเก่ากว่านี้ (id ล่าสุดของหน้าก่อน)"),
 ):
@@ -96,9 +96,9 @@ async def list_notifications(
     summary="จำนวนแจ้งเตือนที่ยังไม่อ่าน (ตัวเลขเดียวกับที่ใช้ในรายการ)",
 )
 async def get_unread_count(
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     user_id = int(user_ctx["user_id"])
     try:
@@ -117,9 +117,9 @@ async def get_unread_count(
     summary="ทำเครื่องหมายว่าอ่านแล้วทั้งหมดของห้องนี้",
 )
 async def mark_all_read(
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     user_id = int(user_ctx["user_id"])
     try:
@@ -138,9 +138,9 @@ async def mark_all_read(
 )
 async def mark_read(
     notification_id: int,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     user_id = int(user_ctx["user_id"])
     try:
@@ -162,9 +162,9 @@ async def mark_read(
     summary="สวิตช์เปิด/ปิดต่อกลุ่ม (คืนครบทุกกลุ่มเสมอ)",
 )
 async def get_preferences(
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     # preference เป็นของผู้ใช้ ไม่ผูกห้อง — แต่ยังต้องเป็นสมาชิกของห้องที่ยิงมา
     try:
@@ -183,9 +183,9 @@ async def get_preferences(
 )
 async def set_preference(
     payload: PreferenceUpdate,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     try:
         await _require_member(pool, room_id, int(user_ctx["user_id"]))
@@ -209,9 +209,9 @@ async def set_preference(
     summary="คีย์สาธารณะ VAPID + เปิดใช้อยู่ไหม (หน้าเว็บใช้ตัดสินใจว่าจะโชว์ปุ่มไหม)",
 )
 async def get_push_config(
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     try:
         await _require_member(pool, room_id, int(user_ctx["user_id"]))
@@ -233,9 +233,9 @@ async def get_push_config(
 async def subscribe_push(
     payload: PushSubscribeRequest,
     request: Request,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     user_id = int(user_ctx["user_id"])
     try:
@@ -265,9 +265,9 @@ async def subscribe_push(
 )
 async def unsubscribe_push(
     payload: PushUnsubscribeRequest,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     user_id = int(user_ctx["user_id"])
     try:
@@ -289,9 +289,9 @@ async def unsubscribe_push(
 )
 async def get_push_stats(
     request: Request,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     # Redis อาจไม่มีตอนเทสต์/ตอนเริ่มระบบ — service จัดการ `None` เอง (fail-open)
     redis = getattr(request.app.state, "redis", None)
@@ -314,9 +314,9 @@ async def get_push_stats(
     summary="ช่วงงดรบกวนของห้อง (สมาชิกอ่านได้ เพื่ออธิบายว่าทำไม push เงียบ)",
 )
 async def get_quiet_hours(
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     try:
         await _require_member(pool, room_id, int(user_ctx["user_id"]))
@@ -336,9 +336,9 @@ async def get_quiet_hours(
 async def set_quiet_hours(
     payload: QuietHoursUpdate,
     request: Request,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     client_source, actor = get_audit_context(request, user_ctx)
     try:
@@ -367,9 +367,9 @@ async def set_quiet_hours(
 )
 async def stream_notifications(
     request: Request,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     user_id = int(user_ctx["user_id"])
     try:

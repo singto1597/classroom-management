@@ -138,6 +138,15 @@ class TaskResponse(BaseModel):
     status: TaskStatus
     created_at: Optional[datetime]
     deleted_at: Optional[datetime] = None
+    my_completed: bool = False
+
+class TaskPersonalStatusRequest(BaseModel):
+    completed: bool
+
+class TaskPersonalStatusResponse(BaseModel):
+    status: str = "success"
+    task_id: int
+    my_completed: bool
 
 class TaskActionResponse(BaseModel):
     status: str = "success"

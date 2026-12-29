@@ -1,152 +1,205 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+/**
+ * 🤖 เชื่อมต่อ Discord (`/discord-connect`) — SyncRoom v3
+ *
+ * - ใช้รหัสห้องและเลขที่จริงของผู้ใช้ในห้องปัจจุบัน (ไม่ hardcode เลขที่ 5)
+ * - รอผลจาก navigator.clipboard.writeText จริงก่อนรายงานว่าคัดลอกสำเร็จ
+ * - มีช่องข้อความ readonly ที่เลือกคัดลอกเองได้เสมอเมื่อเบราว์เซอร์ปฏิเสธ clipboard
+ */
+import { computed, onMounted, ref } from 'vue';
+import { RouterLink } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
+import { StudentService } from '@/services/student';
 import PageIntro from '@/components/ui/PageIntro.vue';
+import SrIcon from '@/components/syncroom/SrIcon.vue';
 import { useDialog } from '@/composables/useDialog';
 
 const authStore = useAuthStore();
 const dialog = useDialog();
 
-const currentRoomCode = computed(() => {
-  return authStore.currentRoomCode || 'N/A';
+const myStudentNo = ref<number | null>(null);
+const commandInputRef = ref<HTMLInputElement | null>(null);
+const copyStatus = ref<'idle' | 'copied' | 'fallback'>('idle');
+
+const currentRoomCode = computed(() => authStore.currentRoomCode || 'ยังไม่ระบุรหัสห้อง');
+
+const syncCommand = computed(() => {
+  const code = authStore.currentRoomCode || '<รหัสห้อง>';
+  const no = myStudentNo.value !== null ? String(myStudentNo.value) : '<เลขที่ของคุณ>';
+  return `/sync_room ${code} ${no}`;
 });
 
-// ถ้าไม่ได้ตั้งค่า env ไว้ เดิมจะ fallback เป็น '#' ทำให้ปุ่มหลักกดแล้วเหมือนไม่มีอะไรเกิดขึ้น
-// (เบราว์เซอร์เลื่อนกลับขึ้นบนสุด) — แยกเป็นค่าว่างแล้วปิดปุ่มพร้อมบอกสาเหตุแทน
-const botInviteUrl = computed(() => {
-  return import.meta.env.VITE_DISCORD_BOT_INVITE_URL || '';
-});
-
+const botInviteUrl = computed(() => import.meta.env.VITE_DISCORD_BOT_INVITE_URL || '');
 const hasBotInviteUrl = computed(() => botInviteUrl.value.length > 0);
 
-const copyRoomCode = async () => {
+onMounted(async () => {
+  const roomId = authStore.currentRoomId;
+  if (!roomId) return;
   try {
-    await navigator.clipboard.writeText(currentRoomCode.value);
-    await dialog.fire({
-      icon: 'success',
-      title: 'คัดลอกแล้ว!',
-      text: `รหัสห้อง "${currentRoomCode.value}" ถูกคัดลอกไปยังคลิปบอร์ดแล้ว`,
-      timer: 2000,
-    });
+    const profile = await StudentService.getMyProfile(roomId);
+    if (profile && Number.isFinite(profile.student_no) && profile.student_no > 0) {
+      myStudentNo.value = profile.student_no;
+    }
   } catch {
-    await dialog.fire({
-      icon: 'error',
-      title: 'ไม่สามารถคัดลอกได้',
-      text: 'กรุณาคัดลอกด้วยตนเอง',
-    });
+    // ผู้ดูแลที่ไม่ได้ผูกเลขที่นักเรียน — แสดง <เลขที่ของคุณ> แทน
+    myStudentNo.value = null;
+  }
+});
+
+const selectManualCommand = () => {
+  const input = commandInputRef.value;
+  if (!input) return;
+  input.focus();
+  input.select();
+};
+
+const copyText = async (text: string, label: string) => {
+  copyStatus.value = 'idle';
+  try {
+    if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') {
+      throw new Error('Clipboard API unavailable');
+    }
+    await navigator.clipboard.writeText(text);
+    copyStatus.value = 'copied';
+    dialog.notify(`คัดลอก${label}แล้ว`, 'success');
+  } catch {
+    copyStatus.value = 'fallback';
+    selectManualCommand();
+    dialog.notify('เบราว์เซอร์ไม่อนุญาตคัดลอกอัตโนมัติ — เลือกข้อความในช่องแล้วกดคัดลอกเองได้เลย', 'warning');
   }
 };
 </script>
 
 <template>
-  <div class="space-y-4 sm:space-y-5">
+  <div class="sr-read space-y-4 sm:space-y-5">
     <PageIntro
-      description="รับการแจ้งเตือนและเช็คข้อมูลส่วนตัวผ่านบอท"
-    />
+      title="เชื่อมต่อ Discord"
+      description="รับการแจ้งเตือน ตารางเรียน และเช็กข้อมูลส่วนตัวผ่านบอทประจำห้อง"
+    >
+      <template #actions>
+        <RouterLink to="/dashboard" class="btn-soft-ui">
+          กลับหน้าแรก
+        </RouterLink>
+      </template>
+    </PageIntro>
 
-    <div class="page-card overflow-hidden">
-      <div class="flex items-center gap-3 border-b border-line bg-canvas px-4 py-3.5 sm:px-5">
-        <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-brand text-white">
-          <i class="bi bi-discord text-base" aria-hidden="true"></i>
-        </div>
-        <div class="min-w-0">
-          <p class="section-title truncate">ขั้นตอนการเชื่อมต่อ</p>
-          <p class="truncate text-caption text-ink-3">ทำตามลำดับสองขั้นตอนด้านล่าง</p>
-        </div>
+    <section class="sr-card space-y-4">
+      <div class="sr-section !mb-0 border-b border-line pb-3">
+        <h2>
+          <SrIcon name="chat" :size="20" class="text-brand" />
+          <span>ขั้นตอนการเชื่อมต่อ</span>
+        </h2>
+        <span class="sr-tag">2 ขั้นตอน</span>
       </div>
 
-      <!-- ลำดับขั้นด้วยเลขคั่นด้วยเส้น hairline ไม่ใช่การ์ดซ้อนการ์ด -->
       <ol class="divide-y divide-line">
-        <li class="flex gap-3 p-4 sm:gap-4 sm:p-5">
+        <!-- ขั้นตอน 1 -->
+        <li class="flex gap-3 py-4 first:pt-1">
           <span
-            class="num flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-50 text-sm font-bold text-brand-700"
+            class="num flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-tint text-sm font-bold text-brand"
             aria-hidden="true"
           >
             1
           </span>
-          <div class="min-w-0 flex-1">
-            <h2 class="section-title">เชิญบอทเข้าเซิร์ฟเวอร์ของคุณ</h2>
-            <p class="mt-1 text-sm leading-relaxed text-ink-3">
-              คลิกปุ่มด้านล่างเพื่อเพิ่มบอทลงในเซิร์ฟเวอร์ Discord
-              ที่คุณต้องการรับการแจ้งเตือน
+          <div class="min-w-0 flex-1 space-y-2.5">
+            <h3 class="text-base font-bold text-ink-1">เชิญบอทเข้าเซิร์ฟเวอร์ของคุณ</h3>
+            <p class="text-sm leading-relaxed text-ink-2">
+              เพิ่มบอทลงในเซิร์ฟเวอร์ Discord ของห้องเพื่อรับการแจ้งเตือนอัตโนมัติ (ทำครั้งเดียวต่อห้อง)
             </p>
             <a
               v-if="hasBotInviteUrl"
               :href="botInviteUrl"
               target="_blank"
               rel="noopener noreferrer"
-              class="btn-primary mt-3"
+              class="btn-primary"
             >
-              <i class="bi bi-discord" aria-hidden="true"></i>
-              เพิ่มบอทลง Discord
+              <SrIcon name="chat" :size="18" />
+              <span>เพิ่มบอทลง Discord</span>
             </a>
-            <template v-else>
-              <button type="button" class="btn-primary mt-3" disabled>
-                <i class="bi bi-discord" aria-hidden="true"></i>
-                เพิ่มบอทลง Discord
+            <div v-else class="space-y-2">
+              <button type="button" class="btn-primary" disabled>
+                <SrIcon name="chat" :size="18" />
+                <span>เพิ่มบอทลง Discord</span>
               </button>
-              <p class="mt-2 text-xs leading-relaxed text-warn-700">
-                <i class="bi bi-exclamation-triangle-fill me-1" aria-hidden="true"></i>
+              <p class="text-xs leading-relaxed text-warn-700">
                 ยังไม่ได้ตั้งค่าลิงก์เชิญบอทในระบบ กรุณาแจ้งผู้ดูแลระบบ
               </p>
-            </template>
+            </div>
           </div>
         </li>
 
-        <li class="flex gap-3 p-4 sm:gap-4 sm:p-5">
+        <!-- ขั้นตอน 2 -->
+        <li class="flex gap-3 py-4 last:pb-1">
           <span
-            class="num flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-50 text-sm font-bold text-brand-700"
+            class="num flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-tint text-sm font-bold text-brand"
             aria-hidden="true"
           >
             2
           </span>
-          <div class="min-w-0 flex-1">
-            <h2 class="section-title">พิมพ์คำสั่งใน Discord</h2>
-            <p class="mt-1 text-sm leading-relaxed text-ink-3">
-              หลังจากเพิ่มบอทแล้ว ให้พิมพ์คำสั่งด้านล่างในช่องแชท
-              (หรือ DM หาบอท) เพื่อเชื่อมต่อบัญชีของคุณกับห้องเรียน
+          <div class="min-w-0 flex-1 space-y-3">
+            <h3 class="text-base font-bold text-ink-1">พิมพ์คำสั่งใน Discord</h3>
+            <p class="text-sm leading-relaxed text-ink-2">
+              นำคำสั่งด้านล่างไปพิมพ์ในช่องแชทของเซิร์ฟเวอร์ห้อง (หรือ DM หาบอท) เพื่อเชื่อมต่อกับ
+              <b>{{ authStore.currentRoomName || 'ห้องเรียนปัจจุบัน' }}</b>
             </p>
 
-            <div class="mt-3 space-y-2.5 rounded-control border border-line bg-canvas p-3.5">
-              <div
-                class="overflow-x-auto whitespace-nowrap rounded-control border border-line bg-surface px-3.5 py-3 font-mono text-sm text-ink"
-              >
-                <span class="text-ink-3">/</span>sync_room
-                <span class="text-warn-700">{{ currentRoomCode }}&nbsp;</span><span
-                  class="text-brand-700"
-                  >5</span
+            <!-- ช่องคำสั่ง readonly เลือกคัดลอกเองได้เสมอแม้ clipboard ถูกปฏิเสธ -->
+            <div class="space-y-2 rounded-control border border-line bg-canvas p-3.5">
+              <label class="field-label" for="discordSyncCommand">คำสั่งสำหรับห้องนี้</label>
+              <div class="flex flex-col gap-2 sm:flex-row">
+                <input
+                  id="discordSyncCommand"
+                  ref="commandInputRef"
+                  :value="syncCommand"
+                  type="text"
+                  readonly
+                  class="field font-mono text-sm font-bold"
+                  @focus="selectManualCommand"
+                />
+                <button
+                  type="button"
+                  class="btn-primary shrink-0"
+                  @click="copyText(syncCommand, 'คำสั่ง')"
                 >
+                  <SrIcon name="copy" :size="17" />
+                  <span>คัดลอกคำสั่ง</span>
+                </button>
               </div>
-              <p class="text-xs leading-relaxed text-ink-3">
-                เปลี่ยนเลข
-                <span class="font-bold text-brand-700">5</span>
-                เป็นเลขที่ของคุณ (เช่น
-                <span class="font-bold text-brand-700">1</span>,
-                <span class="font-bold text-brand-700">12</span>,
-                <span class="font-bold text-brand-700">30</span>)
+
+              <p v-if="myStudentNo !== null" class="text-xs text-ink-3">
+                ระบบเติมรหัสห้องและเลขที่ของคุณ (<b class="num text-ink-1">เลขที่ {{ myStudentNo }}</b>) ให้เรียบร้อยแล้ว
+              </p>
+              <p v-else class="text-xs text-ink-3">
+                แทนที่ <code class="font-mono font-bold text-brand">&lt;เลขที่ของคุณ&gt;</code>
+                ด้วยเลขที่นักเรียนของคุณในห้องนี้
+              </p>
+              <p
+                v-if="copyStatus === 'fallback'"
+                class="text-xs font-bold text-warn-700"
+                role="status"
+              >
+                คัดลอกอัตโนมัติไม่สำเร็จ — ระบบเลือกข้อความในช่องด้านบนไว้ให้แล้ว กด Ctrl+C / แตะค้างเพื่อคัดลอกได้เลย
               </p>
             </div>
 
-            <div class="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-              <span class="text-sm font-semibold text-ink-3">รหัสห้อง:</span>
-              <code
-                class="min-w-0 max-w-full self-start truncate rounded-control bg-canvas px-3 py-1.5 font-mono text-sm font-bold text-ink"
-              >
+            <div class="flex flex-wrap items-center gap-2 pt-1">
+              <span class="text-xs font-bold text-ink-3">รหัสห้อง:</span>
+              <code class="rounded-control bg-canvas px-3 py-1.5 font-mono text-sm font-bold text-ink-1">
                 {{ currentRoomCode }}
               </code>
-              <button type="button" class="btn-ghost-ui shrink-0 sm:ms-auto" @click="copyRoomCode">
-                <i class="bi bi-clipboard" aria-hidden="true"></i>
-                คัดลอก
+              <button
+                v-if="authStore.currentRoomCode"
+                type="button"
+                class="btn-soft-ui text-xs sm:ms-auto"
+                @click="copyText(authStore.currentRoomCode, 'รหัสห้อง')"
+              >
+                <SrIcon name="copy" :size="15" />
+                <span>คัดลอกรหัสห้อง</span>
               </button>
             </div>
           </div>
         </li>
       </ol>
-    </div>
-
-    <RouterLink to="/dashboard" class="btn-ghost-ui w-full sm:w-auto">
-      <i class="bi bi-arrow-left" aria-hidden="true"></i>
-      กลับสู่หน้าหลัก
-    </RouterLink>
+    </section>
   </div>
 </template>

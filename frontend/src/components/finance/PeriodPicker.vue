@@ -15,6 +15,7 @@
  * <PeriodPicker v-model="period" :modes="['asof', 'month']" />
  */
 import { computed } from 'vue';
+import SrIcon from '@/components/syncroom/SrIcon.vue';
 import { THAI_MONTHS, todayIso } from '@/utils/datetime';
 import {
   todayThaiYearMonth,
@@ -46,12 +47,6 @@ const MODE_LABELS: Record<PeriodMode, string> = {
   month: 'รายเดือน',
   range: 'ช่วงวันที่',
   asof: 'ณ วันที่',
-};
-
-const MODE_ICONS: Record<PeriodMode, string> = {
-  month: 'bi-calendar-month',
-  range: 'bi-calendar-range',
-  asof: 'bi-calendar-check',
 };
 
 // ✨ ปีที่เลือก: ปีก่อนหน้า–ปีถัดไป + ปีที่กำลังดูอยู่ (เผื่อข้อมูลเก่าที่หลุดช่วง)
@@ -135,26 +130,26 @@ const asOfDate = computed({
 </script>
 
 <template>
-  <div class="page-card p-3 sm:p-4">
+  <div class="sr-card !p-3.5 sm:!p-4">
     <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:gap-4">
       <!-- สลับโหมด: pill ทึบสี (แบบเดียวกับ AddTask) ไม่ใช่เส้นใต้ เพราะเป็น "สวิตช์" ไม่ใช่แท็บเนื้อหา -->
       <div class="min-w-0 sm:min-w-[16rem]">
         <p class="field-label mb-1.5">{{ label }}</p>
-        <div class="flex items-center gap-1" role="group" :aria-label="label">
+        <div class="flex items-center gap-1.5" role="group" :aria-label="label">
           <button
             v-for="m in modes"
             :key="m"
             type="button"
             :aria-pressed="modelValue.mode === m"
-            class="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-control px-2 py-2 text-sm font-bold transition-colors active:scale-[0.97]"
+            class="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-control px-2.5 py-2 text-sm font-bold transition-colors active:scale-[0.97]"
             :class="
               modelValue.mode === m
-                ? 'bg-brand-700 text-white'
-                : 'text-ink-3 hover:bg-canvas hover:text-ink'
+                ? 'bg-brand text-white'
+                : 'border border-line bg-surface text-ink-2 hover:bg-canvas hover:text-ink-1'
             "
             @click="switchMode(m)"
           >
-            <i class="bi text-base" :class="MODE_ICONS[m]" aria-hidden="true"></i>
+            <SrIcon name="cal" :size="16" />
             <span class="truncate">{{ MODE_LABELS[m] }}</span>
           </button>
         </div>
@@ -165,27 +160,15 @@ const asOfDate = computed({
         <template v-if="modelValue.mode === 'month'">
           <div>
             <label class="field-label" for="period-month">เดือน</label>
-            <div class="relative">
-              <select id="period-month" v-model="month" class="field appearance-none pe-9 sm:w-40">
-                <option v-for="(name, i) in THAI_MONTHS" :key="name" :value="i + 1">{{ name }}</option>
-              </select>
-              <i
-                class="bi bi-chevron-down pointer-events-none absolute inset-y-0 end-3 flex items-center text-xs text-ink-3"
-                aria-hidden="true"
-              ></i>
-            </div>
+            <select id="period-month" v-model="month" class="field sm:w-40">
+              <option v-for="(name, i) in THAI_MONTHS" :key="name" :value="i + 1">{{ name }}</option>
+            </select>
           </div>
           <div>
             <label class="field-label" for="period-year">ปี (พ.ศ.)</label>
-            <div class="relative">
-              <select id="period-year" v-model="year" class="field appearance-none pe-9 sm:w-32">
-                <option v-for="y in yearOptions" :key="y" :value="y">{{ y + 543 }}</option>
-              </select>
-              <i
-                class="bi bi-chevron-down pointer-events-none absolute inset-y-0 end-3 flex items-center text-xs text-ink-3"
-                aria-hidden="true"
-              ></i>
-            </div>
+            <select id="period-year" v-model="year" class="field sm:w-32">
+              <option v-for="y in yearOptions" :key="y" :value="y">{{ y + 543 }}</option>
+            </select>
           </div>
         </template>
 

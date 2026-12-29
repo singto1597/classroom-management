@@ -52,7 +52,17 @@ export type SrIconName =
   | 'photo'
   | 'zoom'
   | 'coins'
-  | 'arrow-left';
+  | 'arrow-left'
+  | 'copy'
+  | 'eye'
+  | 'send'
+  | 'link'
+  | 'download'
+  | 'up'
+  | 'shield'
+  | 'trash'
+  | 'alert'
+  | 'grip';
 
 const ICON_PATHS: Record<SrIconName, string> = {
   home: 'M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z',
@@ -109,6 +119,16 @@ const ICON_PATHS: Record<SrIconName, string> = {
   zoom: 'M15 10a5 5 0 1 1-10 0 5 5 0 0 1 10 0Zm-1 4 5 5M10 7.5v5M7.5 10h5',
   coins: 'M4 8c0-2 3.5-3.5 8-3.5S20 6 20 8s-3.5 3.5-8 3.5S4 10 4 8Zm0 4c0 2 3.5 3.5 8 3.5s8-1.5 8-3.5M4 16c0 2 3.5 3.5 8 3.5s8-1.5 8-3.5',
   'arrow-left': 'M19 12H5m6-6-6 6 6 6',
+  copy: 'M9 9h10v12H9ZM5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1',
+  eye: 'M2 12s3.8-7 10-7 10 7 10 7-3.8 7-10 7S2 12 2 12Zm10-3a3 3 0 1 0 .01 6A3 3 0 1 0 12 9',
+  send: 'M21 3 10 14M21 3l-6.5 18-4-7.5L3 9.5 21 3Z',
+  link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.5 1.5M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 1 0 5.7 5.7l1.5-1.5',
+  download: 'M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2',
+  up: 'M18 15l-6-6-6 6',
+  shield: 'M12 3 4 6v6c0 5 3.4 8.2 8 9 4.6-.8 8-4 8-9V6Z',
+  trash: 'M4 7h16M9 7V4h6v3m-9 0 1 13h10l1-13M10 11v6m4-6v6',
+  alert: 'M12 3 2.5 20h19ZM12 9v5m0 3.5h.01',
+  grip: 'M9 6h.01M9 12h.01M9 18h.01M15 6h.01M15 12h.01M15 18h.01',
 };
 
 withDefaults(

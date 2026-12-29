@@ -1,13 +1,10 @@
 <script setup lang="ts">
 /**
- * 📝 งานและโน้ต — ตรงกับ tasksView() ใน SyncRoom-Design-v2.html 100%
+ * 📝 งานและโน้ต — SyncRoom v3
  *
- * โครงสร้าง:
- *  - หัวหน้า: "งานและโน้ต" + ปุ่มหลัก "+ เพิ่มงาน" / "+ เพิ่มโน้ต" (ตามแท็บและสิทธิ์)
- *  - กริด 2 คอลัมน์ (.sr-columns):
- *    • ซ้าย: การ์ดพร้อมแท็บขีดเส้นใต้ (ต้องทำ N · เสร็จแล้ว · โน้ต · งานทั้งหมด) + ชิปกำหนดส่ง
- *      (ทุกกำหนดส่ง · วันนี้ · เลยกำหนด) + แถวงาน .sr-tline (เช็กบ็อกซ์ + SrSubjectArt + กำหนดส่ง)
- *    • ขวา: การ์ด "โน้ตประจำวัน" แสดงโน้ตล่าสุด + ปุ่ม + เพิ่มโน้ต
+ * - อ่าน URL query (`?tab=notes`, `?filter=...`, `?task=...`) ตอนเข้าเส้นทางโดยไม่เด้งกลับเมื่อผู้ใช้กดเปลี่ยนแท็บ
+ * - สมาชิกทุกคนติ๊กเสร็จส่วนตัวแยกตามผู้ใช้ (`my_completed`) และเลิกทำได้ทันทีโดยไม่กระทบเพื่อน
+ * - ผู้ดูแล (MANAGE_CLASSROOM_TASKS) แก้ไข ลบ และเปลี่ยนสถานะส่วนกลางของห้องได้ในหน้าต่างรายละเอียดงาน
  */
 import { ref, onMounted, computed, watch } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
@@ -23,7 +20,13 @@ import SkeletonRows from '@/components/ui/SkeletonRows.vue';
 import SrIcon from '@/components/syncroom/SrIcon.vue';
 import SrSubjectArt from '@/components/syncroom/SrSubjectArt.vue';
 import { useDialog } from '@/composables/useDialog';
-import { daysFromThaiToday, formatThaiDate, formatThaiLongDate, relativeThaiDay, todayIso } from '@/utils/datetime';
+import {
+  daysFromThaiToday,
+  formatThaiDate,
+  formatThaiLongDate,
+  relativeThaiDay,
+  todayIso,
+} from '@/utils/datetime';
 
 const authStore = useAuthStore();
 const dialog = useDialog();
@@ -41,6 +44,12 @@ const tasks = ref<Task[]>([]);
 const notes = ref<DailyNote[]>([]);
 const isLoading = ref(true);
 const hasError = ref(false);
+const togglingTaskId = ref<number | null>(null);
+
+/** แถบย้อนการติ๊กเสร็จล่าสุด (กดเลิกทำได้ทันที) */
+const lastPersonalUndo = ref<{ taskId: number; taskName: string; prevCompleted: boolean } | null>(
+  null,
+);
 
 type MainTab = 'pending' | 'done' | 'notes' | 'all';
 type DueFilter = 'all' | 'today' | 'overdue';
@@ -60,12 +69,19 @@ const parseDue = (filterQuery: unknown): DueFilter => {
 
 const activeTab = ref<MainTab>(parseTab(route.query.filter, route.query.tab));
 const dueFilter = ref<DueFilter>(parseDue(route.query.filter));
+let ignoreNextQuerySync = false;
 
 watch(
   () => [route.query.filter, route.query.tab],
   ([f, t]) => {
-    activeTab.value = parseTab(f, t);
-    dueFilter.value = parseDue(f);
+    if (ignoreNextQuerySync) {
+      ignoreNextQuerySync = false;
+      return;
+    }
+    if (f !== undefined || t !== undefined) {
+      activeTab.value = parseTab(f, t);
+      dueFilter.value = parseDue(f);
+    }
   },
 );
 
@@ -85,6 +101,9 @@ const apiErrorDetail = (error: unknown): string | undefined => {
   return typeof detail === 'string' ? detail : undefined;
 };
 
+const isDoneForMe = (task: Task): boolean =>
+  task.status === 'done' || task.my_completed === true;
+
 const fetchData = async () => {
   isLoading.value = true;
   hasError.value = false;
@@ -103,6 +122,13 @@ const fetchData = async () => {
     } else {
       notes.value = [];
     }
+
+    // เปิดรายละเอียดงานอัตโนมัติถ้ามาจาก deep-link เช่น /tasks?task=12
+    const deepTaskId = Number(route.query.task);
+    if (Number.isFinite(deepTaskId) && deepTaskId > 0) {
+      const match = tasks.value.find((t) => t.id === deepTaskId);
+      if (match) selectedTask.value = match;
+    }
   } finally {
     isLoading.value = false;
   }
@@ -112,12 +138,12 @@ onMounted(fetchData);
 
 const pendingTasks = computed(() =>
   tasks.value
-    .filter((t) => t.status === 'pending')
+    .filter((t) => !isDoneForMe(t))
     .sort((a, b) => a.due_date.localeCompare(b.due_date)),
 );
 const doneTasks = computed(() =>
   tasks.value
-    .filter((t) => t.status === 'done')
+    .filter((t) => isDoneForMe(t))
     .sort((a, b) => b.due_date.localeCompare(a.due_date)),
 );
 const sortedNotes = computed(() =>
@@ -133,15 +159,23 @@ const upcomingNotes = computed(() => {
 
 const tabs = computed<AppTabItem[]>(() => [
   { value: 'pending', label: 'ต้องทำ', count: pendingTasks.value.length },
-  { value: 'done', label: 'เสร็จแล้ว' },
+  { value: 'done', label: 'เสร็จแล้ว', count: doneTasks.value.length },
   { value: 'notes', label: 'โน้ต' },
   { value: 'all', label: 'งานทั้งหมด' },
 ]);
 
 const setTab = (value: string) => {
-  if (value === 'pending' || value === 'done' || value === 'notes' || value === 'all') {
-    activeTab.value = value;
-    dueFilter.value = 'all';
+  if (value !== 'pending' && value !== 'done' && value !== 'notes' && value !== 'all') return;
+  activeTab.value = value;
+  dueFilter.value = 'all';
+
+  // ล้าง query เก่า (เช่น ?tab=notes) เพื่อไม่ให้กลับมาทับแท็บที่ผู้ใช้เลือกเอง
+  if (route.query.tab !== undefined || route.query.filter !== undefined || route.query.task !== undefined) {
+    ignoreNextQuerySync = true;
+    const nextQuery: Record<string, string> = {};
+    if (value === 'notes') nextQuery.tab = 'notes';
+    else if (value !== 'pending') nextQuery.filter = value;
+    void router.replace({ path: '/tasks', query: nextQuery });
   }
 };
 
@@ -163,25 +197,86 @@ const displayedTasks = computed(() => {
 });
 
 const deadlineMeta = (task: Task): { text: string; tone: 'ok' | 'danger' | 'warn' | 'muted' } => {
-  if (task.status === 'done') return { text: 'เสร็จแล้ว', tone: 'ok' };
+  if (task.status === 'done') return { text: 'ปิดงานแล้ว', tone: 'ok' };
+  if (task.my_completed) return { text: 'ฉันทำแล้ว', tone: 'ok' };
   const diff = daysFromThaiToday(task.due_date);
   if (diff !== null && diff < 0) {
     return { text: `เลยกำหนด ${Math.abs(diff)} วัน`, tone: 'danger' };
   }
   const rel = relativeThaiDay(task.due_date);
-  if (rel) return { text: rel === 'วันนี้' ? 'ส่งวันนี้' : rel, tone: diff === 0 ? 'warn' : 'muted' };
+  if (rel) {
+    return { text: rel === 'วันนี้' ? 'ส่งวันนี้' : rel, tone: diff === 0 ? 'warn' : 'muted' };
+  }
   return { text: formatThaiDate(task.due_date), tone: 'muted' };
 };
 
-const toggleTaskStatus = async (task: Task) => {
+/** ติ๊กเสร็จส่วนตัวของฉันเอง — แยกตามผู้ใช้ ไม่กระทบเพื่อนในห้อง */
+const togglePersonalDone = async (task: Task) => {
+  if (togglingTaskId.value !== null) return;
+  // ถ้าระดับห้องปิดงานไปแล้ว (`task.status === 'done'`) ให้แอดมินเปิดงานส่วนกลางในหน้าต่างรายละเอียดแทน
+  if (task.status === 'done') {
+    if (canManageTasks.value) {
+      await toggleRoomTaskStatus(task);
+    } else {
+      dialog.notify('งานนี้ถูกปิดสถานะแล้วทั้งห้องโดยผู้ดูแล', 'info');
+    }
+    return;
+  }
+
+  const prevCompleted = Boolean(task.my_completed);
+  const nextCompleted = !prevCompleted;
+  togglingTaskId.value = task.id;
+  task.my_completed = nextCompleted;
+  try {
+    const res = await TaskService.setPersonalStatus(currentRoomId, task.id, nextCompleted);
+    task.my_completed = res.my_completed;
+    lastPersonalUndo.value = {
+      taskId: task.id,
+      taskName: task.task_name,
+      prevCompleted,
+    };
+  } catch (err) {
+    task.my_completed = prevCompleted;
+    dialog.notify(apiErrorDetail(err) || 'อัปเดตสถานะงานไม่สำเร็จ', 'error');
+  } finally {
+    togglingTaskId.value = null;
+  }
+};
+
+const undoLastPersonalToggle = async () => {
+  const undo = lastPersonalUndo.value;
+  if (!undo || togglingTaskId.value !== null) return;
+  const target = tasks.value.find((t) => t.id === undo.taskId);
+  if (!target) {
+    lastPersonalUndo.value = null;
+    return;
+  }
+  togglingTaskId.value = target.id;
+  const before = Boolean(target.my_completed);
+  target.my_completed = undo.prevCompleted;
+  try {
+    const res = await TaskService.setPersonalStatus(currentRoomId, target.id, undo.prevCompleted);
+    target.my_completed = res.my_completed;
+    lastPersonalUndo.value = null;
+    dialog.notify('ย้อนการเปลี่ยนสถานะเรียบร้อยแล้ว', 'info');
+  } catch (err) {
+    target.my_completed = before;
+    dialog.notify(apiErrorDetail(err) || 'ย้อนสถานะไม่สำเร็จ', 'error');
+  } finally {
+    togglingTaskId.value = null;
+  }
+};
+
+/** เปลี่ยนสถานะส่วนกลางของทั้งห้อง (เฉพาะผู้มีสิทธิ์จัดการงาน) */
+const toggleRoomTaskStatus = async (task: Task) => {
   if (!canManageTasks.value) return;
   try {
     if (task.status === 'done') {
       await TaskService.markPending(currentRoomId, task.id, currentUserName);
-      dialog.notify('ย้ายกลับไปงานที่ต้องทำแล้ว', 'info');
+      dialog.notify('เปิดงานส่วนกลางกลับเป็นต้องทำแล้ว', 'info');
     } else {
       await TaskService.markDone(currentRoomId, task.id, currentUserName);
-      dialog.notify('ทำเครื่องหมายเสร็จแล้ว', 'success');
+      dialog.notify('ปิดงานนี้ทั้งห้องเรียบร้อยแล้ว', 'success');
     }
     selectedTask.value = null;
     await fetchData();
@@ -227,7 +322,7 @@ const saveNote = async () => {
       user_name: currentUserName,
     });
     isAddNoteOpen.value = false;
-    activeTab.value = 'notes';
+    setTab('notes');
     dialog.notify('บันทึกโน้ตประจำวันแล้ว', 'success');
     await fetchData();
   } catch (err) {
@@ -257,6 +352,37 @@ const saveNote = async () => {
         </RouterLink>
       </template>
     </PageIntro>
+
+    <!-- แถบย้อนการติ๊กเสร็จล่าสุด (กดเลิกทำได้ทันที) -->
+    <div
+      v-if="lastPersonalUndo"
+      class="sr-card mb-4 flex flex-wrap items-center justify-between gap-2 !py-3"
+      role="status"
+      aria-live="polite"
+    >
+      <p class="min-w-0 flex-1 break-words text-sm text-ink-1">
+        {{ lastPersonalUndo.prevCompleted ? 'ย้ายกลับไปต้องทำ:' : 'ติ๊กเสร็จสำหรับคุณแล้ว:' }}
+        <b>{{ lastPersonalUndo.taskName }}</b>
+      </p>
+      <div class="flex shrink-0 items-center gap-2">
+        <button
+          type="button"
+          class="btn-pale-ui text-xs"
+          :disabled="togglingTaskId !== null"
+          @click="undoLastPersonalToggle"
+        >
+          เลิกทำ
+        </button>
+        <button
+          type="button"
+          class="sr-icon-btn !h-9 !w-9"
+          aria-label="ปิดแถบแจ้งเตือน"
+          @click="lastPersonalUndo = null"
+        >
+          <SrIcon name="x" :size="16" />
+        </button>
+      </div>
+    </div>
 
     <SkeletonRows v-if="isLoading" :rows="4" height="h-20" />
 
@@ -341,33 +467,23 @@ const saveNote = async () => {
               class="flex items-start gap-2.5 py-3.5 sm:items-center sm:gap-3"
             >
               <button
-                v-if="canManageTasks"
                 type="button"
                 class="sr-check shrink-0"
-                :class="task.status === 'done' ? 'done' : ''"
+                :class="isDoneForMe(task) ? 'done' : ''"
                 role="checkbox"
-                :aria-checked="task.status === 'done'"
+                :aria-checked="isDoneForMe(task)"
+                :disabled="togglingTaskId === task.id || (task.status === 'done' && !canManageTasks)"
                 :aria-label="
-                  task.status === 'done'
-                    ? `เปิดงานอีกครั้ง ${task.task_name}`
+                  isDoneForMe(task)
+                    ? `ยกเลิกทำเสร็จ ${task.task_name}`
                     : `ทำเสร็จแล้ว ${task.task_name}`
                 "
-                @click="toggleTaskStatus(task)"
+                @click="togglePersonalDone(task)"
               >
                 <span class="sr-check-box">
-                  <SrIcon v-if="task.status === 'done'" name="tick" :size="15" />
+                  <SrIcon v-if="isDoneForMe(task)" name="tick" :size="15" />
                 </span>
               </button>
-              <span
-                v-else
-                class="sr-check pointer-events-none shrink-0"
-                :class="task.status === 'done' ? 'done' : ''"
-                aria-hidden="true"
-              >
-                <span class="sr-check-box">
-                  <SrIcon v-if="task.status === 'done'" name="tick" :size="15" />
-                </span>
-              </span>
 
               <button
                 type="button"
@@ -375,11 +491,13 @@ const saveNote = async () => {
                 @click="selectedTask = task"
               >
                 <SrSubjectArt :subject="task.task_name" class="mt-0.5 shrink-0 sm:mt-0" />
-                <div class="flex min-w-0 flex-1 flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                <div
+                  class="flex min-w-0 flex-1 flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3"
+                >
                   <div class="min-w-0 flex-1">
                     <b
                       class="line-clamp-2 block break-words text-[0.96rem] font-bold leading-snug"
-                      :class="task.status === 'done' ? 'text-ink-3 line-through' : 'text-ink-1'"
+                      :class="isDoneForMe(task) ? 'text-ink-3 line-through' : 'text-ink-1'"
                     >
                       {{ task.task_name }}
                     </b>
@@ -403,7 +521,7 @@ const saveNote = async () => {
                             : ''
                     "
                   >
-                    <SrIcon :name="task.status === 'done' ? 'tick' : 'clock'" :size="14" />
+                    <SrIcon :name="isDoneForMe(task) ? 'tick' : 'clock'" :size="14" />
                     <span>{{ deadlineMeta(task).text }}</span>
                   </span>
                 </div>
@@ -413,7 +531,21 @@ const saveNote = async () => {
 
           <div v-else class="flex flex-col items-center justify-center gap-2 py-10 text-center text-ink-3">
             <SrIcon name="box" :size="28" />
-            <p class="text-sm font-medium">ไม่มีรายการในหมวดนี้</p>
+            <p class="text-sm font-medium">
+              {{
+                activeTab === 'pending' && dueFilter !== 'all'
+                  ? 'ไม่มีงานที่ตรงกับตัวกรองนี้'
+                  : 'ไม่มีรายการในหมวดนี้'
+              }}
+            </p>
+            <button
+              v-if="activeTab === 'pending' && dueFilter !== 'all'"
+              type="button"
+              class="btn-soft-ui mt-1"
+              @click="dueFilter = 'all'"
+            >
+              ดูทุกกำหนดส่ง
+            </button>
           </div>
         </template>
       </section>
@@ -448,7 +580,7 @@ const saveNote = async () => {
               <b class="block text-sm font-bold text-ink-1">
                 {{ relativeThaiDay(note.target_date) || formatThaiDate(note.target_date) }}
               </b>
-              <small class="mt-0.5 block line-clamp-2 text-xs text-ink-3">
+              <small class="mt-0.5 line-clamp-2 block text-xs text-ink-3">
                 {{ note.bring_items || note.announcement }}
               </small>
             </span>
@@ -463,7 +595,7 @@ const saveNote = async () => {
       </aside>
     </div>
 
-    <!-- ชีตรายละเอียดงาน (ตรงกับ taskDetail() ในพรีวิว) -->
+    <!-- ชีตรายละเอียดงาน -->
     <AppSheet
       :open="Boolean(selectedTask)"
       label="รายละเอียดงาน"
@@ -475,9 +607,15 @@ const saveNote = async () => {
         <div class="flex items-center gap-3">
           <SrSubjectArt :subject="selectedTask.task_name" />
           <div class="min-w-0 flex-1">
-            <h3 class="text-lg font-bold text-ink-1">{{ selectedTask.task_name }}</h3>
+            <h3 class="break-words text-lg font-bold text-ink-1">{{ selectedTask.task_name }}</h3>
             <p class="text-xs text-ink-3">
-              {{ selectedTask.status === 'done' ? 'เสร็จแล้ว' : 'ยังไม่เสร็จ' }}
+              {{
+                selectedTask.status === 'done'
+                  ? 'ปิดงานแล้วทั้งห้อง'
+                  : selectedTask.my_completed
+                    ? 'คุณทำเสร็จแล้ว (ส่วนตัว)'
+                    : 'ยังไม่เสร็จ'
+              }}
             </p>
           </div>
         </div>
@@ -486,18 +624,33 @@ const saveNote = async () => {
           กำหนดส่ง {{ formatThaiLongDate(selectedTask.due_date) }}
         </div>
 
-        <p v-if="selectedTask.task_detail" class="whitespace-pre-line text-sm leading-relaxed text-ink-1">
+        <p
+          v-if="selectedTask.task_detail"
+          class="whitespace-pre-line break-words text-sm leading-relaxed text-ink-1"
+        >
           {{ selectedTask.task_detail }}
         </p>
+
+        <!-- ปุ่มติ๊กเสร็จส่วนตัวของฉันเอง -->
+        <div v-if="selectedTask.status !== 'done'" class="pt-1">
+          <button
+            type="button"
+            class="w-full"
+            :class="selectedTask.my_completed ? 'btn-soft-ui' : 'btn-primary'"
+            :disabled="togglingTaskId === selectedTask.id"
+            @click="togglePersonalDone(selectedTask)"
+          >
+            <SrIcon name="tick" :size="17" />
+            <span>
+              {{ selectedTask.my_completed ? 'ยกเลิกทำเสร็จของฉัน' : 'ติ๊กทำเสร็จแล้ว (ของฉัน)' }}
+            </span>
+          </button>
+        </div>
       </div>
 
       <template v-if="selectedTask && canManageTasks" #footer>
         <div class="flex flex-wrap items-center justify-end gap-2">
-          <button
-            type="button"
-            class="btn-danger mr-auto"
-            @click="deleteTask(selectedTask)"
-          >
+          <button type="button" class="btn-danger mr-auto" @click="deleteTask(selectedTask)">
             ลบ
           </button>
           <button
@@ -510,11 +663,13 @@ const saveNote = async () => {
           </button>
           <button
             type="button"
-            class="btn-primary"
-            @click="toggleTaskStatus(selectedTask)"
+            class="btn-soft-ui"
+            @click="toggleRoomTaskStatus(selectedTask)"
           >
             <SrIcon name="tick" :size="17" />
-            <span>{{ selectedTask.status === 'done' ? 'ย้ายกลับไปต้องทำ' : 'ทำเสร็จแล้ว' }}</span>
+            <span>
+              {{ selectedTask.status === 'done' ? 'เปิดงานทั้งห้องอีกครั้ง' : 'ปิดงานทั้งห้อง' }}
+            </span>
           </button>
         </div>
       </template>
@@ -531,11 +686,11 @@ const saveNote = async () => {
       <div v-if="selectedNote" class="space-y-4">
         <div>
           <h3 class="text-sm font-bold text-ink-2">สิ่งที่ต้องเตรียม</h3>
-          <p class="mt-1 text-base font-semibold text-ink-1">
+          <p class="mt-1 break-words text-base font-semibold text-ink-1">
             {{ selectedNote.bring_items || '–' }}
           </p>
         </div>
-        <div class="sr-quiet whitespace-pre-line">
+        <div class="sr-quiet whitespace-pre-line break-words">
           {{ selectedNote.announcement || '–' }}
         </div>
       </div>

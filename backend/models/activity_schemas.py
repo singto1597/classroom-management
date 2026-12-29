@@ -35,6 +35,7 @@ class ActivityParticipantResponse(BaseModel):
     id: int
     activity_id: int
     student_id: int
+    user_id: Optional[int] = None
     student_no: int
     first_name: str
     last_name: str
@@ -195,11 +196,12 @@ class CheckinSheetDetailResponse(BaseModel):
 
 # --- Add students (available + batch add) ---
 class ParticipantBatchAddItem(BaseModel):
-    """1 คนใน Batch เพิ่มผู้เข้าร่วม — student_no คือตัวระบุ (เหมือน ActivityParticipantIn)"""
+    """1 คนใน Batch เพิ่มผู้เข้าร่วม — student_no คือตัวระบุ (เหมือน ActivityParticipantIn)
+    ถ้าไม่ส่ง earned_hours (None) → backend ใช้ base_hours ของกิจกรรมให้อัตโนมัติ"""
     student_no: int = Field(..., description="เลขที่นักเรียนในห้องนี้")
     role_type: RoleType = "participant"
     role_detail: Optional[str] = Field(None, max_length=255)
-    earned_hours: float = Field(0.0, ge=0.0)
+    earned_hours: Optional[float] = Field(None, ge=0.0)
     status: ParticipantStatus = "confirmed"
     metadata: Dict[str, Any] = Field(default_factory=dict)
 

@@ -9,7 +9,7 @@
  *  - แถวประกาศ .sr-item: SrAvatar + ไอคอนปักหมุด + ชื่อ + จุดยังไม่อ่าน + 2-line teaser + เวลา + ป้ายระดับความสำคัญ
  */
 import { computed, onMounted, ref, watch } from 'vue';
-import { RouterLink, useRoute } from 'vue-router';
+import { RouterLink, useRoute, useRouter } from 'vue-router';
 import PageIntro from '@/components/ui/PageIntro.vue';
 import AppTabs, { type AppTabItem } from '@/components/ui/AppTabs.vue';
 import SkeletonRows from '@/components/ui/SkeletonRows.vue';
@@ -26,6 +26,7 @@ const PAGE_SIZE = 20;
 
 const authStore = useAuthStore();
 const route = useRoute();
+const router = useRouter();
 const roomId = authStore.currentRoomId ?? 0;
 
 const canSend = computed(
@@ -34,13 +35,28 @@ const canSend = computed(
 
 type NewsTab = 'all' | 'unread' | 'archived';
 const activeTab = ref<NewsTab>(route.query.unread === '1' ? 'unread' : 'all');
+let ignoreNextUnreadQuery = false;
 
 watch(
   () => route.query.unread,
   (val) => {
+    if (ignoreNextUnreadQuery) {
+      ignoreNextUnreadQuery = false;
+      return;
+    }
     if (val === '1') activeTab.value = 'unread';
   },
 );
+
+const setTab = (v: string) => {
+  if (v !== 'all' && v !== 'unread' && v !== 'archived') return;
+  activeTab.value = v;
+  if (route.query.unread !== undefined) {
+    ignoreNextUnreadQuery = true;
+    const nextQuery: Record<string, string> = v === 'unread' ? { unread: '1' } : {};
+    void router.replace({ path: '/announcements', query: nextQuery });
+  }
+};
 
 const tabs: readonly AppTabItem[] = [
   { value: 'all', label: 'ทั้งหมด' },
@@ -145,7 +161,7 @@ const priorityTagClass = (p: AnnouncementItem['priority']): string => {
         :model-value="activeTab"
         :tabs="tabs"
         group-label="กรองประกาศ"
-        @update:model-value="(v) => (activeTab = v as NewsTab)"
+        @update:model-value="setTab"
       />
 
       <SkeletonRows v-if="isLoading" :rows="4" height="h-20" />

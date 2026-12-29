@@ -286,6 +286,10 @@ const handleSubmit = async () => {
 };
 
 onMounted(() => {
+  if (!canManageFinance.value) {
+    isLoading.value = false;
+    return;
+  }
   void fetchInitData();
 });
 </script>
@@ -304,7 +308,10 @@ onMounted(() => {
     </PageIntro>
 
     <!-- แถบสลับประเภทการบันทึกรายการเงิน -->
-    <div class="grid grid-cols-3 gap-2 rounded-[15px] border border-line bg-surface p-1.5">
+    <div
+      v-if="canManageFinance"
+      class="grid grid-cols-3 gap-2 rounded-[15px] border border-line bg-surface p-1.5"
+    >
       <RouterLink
         to="/finance/expense-vouchers/new"
         class="flex min-h-11 items-center justify-center gap-1.5 rounded-[11px] px-2 text-center text-sm font-bold text-ink-2 no-underline transition-colors hover:bg-canvas hover:text-ink-1"
@@ -328,16 +335,8 @@ onMounted(() => {
       </RouterLink>
     </div>
 
-    <SkeletonRows v-if="isLoading" :rows="4" height="h-24" />
     <StateBlock
-      v-else-if="hasError"
-      variant="error"
-      hint="โหลดกระเป๋า/หมวดรายรับ/ช่องทางชำระเงินไม่สำเร็จ"
-      @retry="fetchInitData"
-    />
-
-    <StateBlock
-      v-else-if="!canManageFinance"
+      v-if="!canManageFinance"
       variant="error"
       title="ไม่มีสิทธิ์บันทึกรายรับ"
       hint="ต้องมีสิทธิ์จัดการการเงิน (MANAGE_FINANCE) — ติดต่อแอดมินของห้อง"
@@ -347,6 +346,14 @@ onMounted(() => {
         กลับรายการ
       </RouterLink>
     </StateBlock>
+
+    <SkeletonRows v-else-if="isLoading" :rows="4" height="h-24" />
+    <StateBlock
+      v-else-if="hasError"
+      variant="error"
+      hint="โหลดกระเป๋า/หมวดรายรับ/ช่องทางชำระเงินไม่สำเร็จ"
+      @retry="fetchInitData"
+    />
 
     <StateBlock
       v-else-if="!accounts.length"
@@ -456,7 +463,7 @@ onMounted(() => {
               data-test="channel-wallet-warning"
             >
               <span>ช่องทางนี้ผูกกับกระเป๋าอื่น — กรุณาเลือกให้ตรงกันหรือล้างช่องทาง</span>
-              <button type="button" class="btn-ghost-ui !min-h-9 !py-1 text-xs" data-test="clear-channel" @click="clearChannel">
+              <button type="button" class="btn-ghost-ui text-xs" data-test="clear-channel" @click="clearChannel">
                 ล้างช่องทาง
               </button>
             </div>
@@ -471,7 +478,7 @@ onMounted(() => {
             <span>2. รายการรายรับ</span>
             <span class="sr-count">{{ lines.length }}</span>
           </h2>
-          <button type="button" class="btn-pale-ui !min-h-10 !px-3.5 text-sm" data-test="add-line" @click="addLine">
+          <button type="button" class="btn-pale-ui !px-3.5 text-sm" data-test="add-line" @click="addLine">
             <SrIcon name="plus" :size="17" />
             <span>เพิ่มรายการ</span>
           </button>

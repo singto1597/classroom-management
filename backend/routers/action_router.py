@@ -13,9 +13,9 @@ router = APIRouter()
 async def send_custom_message(
     req: CustomMessageRequest,
     request: Request,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     """
     ฟีเจอร์เว็บ → Discord: ผู้ใช้พิมพ์ข้อความแล้วกดส่ง ระบบจะ push event CUSTOM_MESSAGE

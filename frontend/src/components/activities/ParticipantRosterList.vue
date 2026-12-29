@@ -1,44 +1,30 @@
 <script setup lang="ts">
 /**
- * 👥 ParticipantRosterList — รายชื่อผู้เข้าร่วม/นักเรียนแบบการ์ด (ตามแบบ StudentList.vue)
- * ใช้ร่วมทั้งหน้าแก้ไขกิจกรรม (ActivityForm) และหน้ารายละเอียด (ActivityDetail)
- * - การ์ด rounded-card: badge เลขที่ + ชื่อ/status dot/ชื่อเล่น + หน้าที่/ตำแหน่ง + หมายเหตุ
- * - Search ชื่อ/เลขที่/ชื่อเล่น
- * - Toolbar: ตั้งค่าแบบกลุ่ม (เมื่อมีการติ๊ก) / เลือกทั้งหมด / ล้าง
+ * 👥 ParticipantRosterList — รายชื่อผู้เข้าร่วม/นักเรียนแบบ SyncRoom v3
+ * ใช้ร่วมทั้ง ActivityForm (selectable), ManageActivity (selectable + hideDutyEditor) และ ActivityDetail (readOnly)
  *
- * 🌟 โหมด readOnly (ActivityDetail): แสดงเฉย ๆ ไม่ให้แก้ไข
- * - ไม่มี checkbox/เลือก / ไม่มี dropdown หน้าที่ / ไม่มี toolbar
- * - คลิกที่แถวของนักเรียน = เปิดข้อมูลเพิ่มเติม (แทนปุ่ม "i" ที่เอาออก)
- * - ปุ่มติ๊ก "มาแล้ว/ยังไม่มา" เป็นปุ่มเล็กกระชับอยู่ในแถว · "นำออก" ซ่อนในเมนูจุด 3 จุด
- *
- * 📱 Mobile-friendly (StudentList-inspired):
- * - ชื่อ block เป็น flex-1 min-w-0 เสมอ → ชื่อไม่ถูกเบียดหาย แม้จอแคบ
- * - "ข้อมูลเพิ่มเติม" ย่อเป็นไอคอนล้วนบนมือถือ (w-9 h-9) คลี่เป็น icon+text บน sm+
- * - ปุ่มเช็คอินเป็น action กลางแถวล่าง ความสูง ≥36px (touch target)
- * Presentational — parent เป็นคนเก็บ state และยิง API ผ่าน emits
+ * 🔒 ความเป็นส่วนตัวในโหมด readOnly:
+ * - สมาชิกทั่วไปเห็นเฉพาะตำแหน่งสาธารณะ + สถานะเข้าร่วมของเพื่อน
+ * - บันทึกหน้าที่ (note), ชั่วโมงที่ได้รับ และปุ่มดูรายละเอียดเพิ่มเติม แสดงเฉพาะผู้จัดการหรือแถวของตนเอง
  */
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { splitDutyRole } from '@/constants/activityFields'
 import { displayName } from '@/utils/name'
 import StateBlock from '@/components/ui/StateBlock.vue'
+import SrIcon from '@/components/syncroom/SrIcon.vue'
 import type { RosterItem } from '@/types/activity'
 
 const props = defineProps<{
   items: RosterItem[]
   positions: string[]
-  /** ชุด key ที่ถูกติ๊ก — ส่ง Set ใหม่ทุกครั้งเพื่อ trigger reactivity */
   selectedKeys?: Set<string | number>
-  /** ActivityForm: ต้องติ๊กก่อนถึงจะแก้หน้าที่/ข้อมูลได้ */
   selectable?: boolean
   canManage?: boolean
-  /** ActivityDetail: แสดงปุ่มเช็คอิน/ยกเลิก */
   showStatusToggle?: boolean
-  /** ActivityDetail: แสดง "นำออก" (ในเมนูจุด 3 จุด เมื่อ readOnly) */
   showRemove?: boolean
-  /** 🌟 โหมดแสดงผลอย่างเดียว (ActivityDetail) — ซ่อนทุกการแก้ไข คงเหลือแค่ดู + เช็คอิน */
   readOnly?: boolean
-  /** 🧩 ซ่อนตัวแก้ไขหน้าที่/หมายเหตุ inline (ใช้หน้า ManageActivity — แก้ผ่าน modal ข้อมูลเพิ่มเติมแทน) */
   hideDutyEditor?: boolean
+  currentUserId?: string | number | null
   emptyText?: string
 }>()
 
@@ -72,54 +58,67 @@ const isDisabled = (item: RosterItem) => {
   return (props.selectable ?? false) && !isSelected(item)
 }
 
-/** ตำแหน่ง/หมายเหตุ ของ item นี้ (แยกจาก role_detail ด้วย ": ") */
+/** 🔒 สิทธิ์ดูรายละเอียดรายคน (บันทึกหน้าที่ / ชั่วโมง / modal ข้อมูลเพิ่มเติม) */
+const canInspectItem = (item: RosterItem): boolean => {
+  if (!props.readOnly) return !isDisabled(item)
+  if (props.canManage) return true
+  if (props.currentUserId == null || item.user_id == null) return false
+  return String(item.user_id) === String(props.currentUserId)
+}
+
 function dutyOf(item: RosterItem): { position: string; note: string } {
   return splitDutyRole(item.role_detail)
 }
 
-/** หน้าที่ที่เลือกมีอยู่ในรายการแล้วหรือไม่ (กันข้อมูลหายตอนลบตำแหน่ง) */
 function isOrphanedDuty(item: RosterItem): boolean {
   const pos = dutyOf(item).position
   if (!pos) return false
   return !props.positions.includes(pos)
 }
 
-/** ค่าป้ายสถานะ (dot สี) แบบ StudentList */
 const statusDot = (status: string) => {
   if (status === 'attended') return 'bg-ok-500'
   if (status === 'cancelled') return 'bg-danger-500'
   return 'bg-warn-500'
 }
 
-/** สไตล์ปุ่มเช็คอิน (bottom action) — ต่างจาก dot เล็ก ๆ ตรงที่ต้องการให้กดชัดเจน */
+const statusTagClass = (status: string) => {
+  if (status === 'attended') return 'ok'
+  if (status === 'cancelled') return 'danger'
+  return 'warn'
+}
+
+const statusText = (status: string) => {
+  if (status === 'attended') return 'มาแล้ว'
+  if (status === 'cancelled') return 'ยกเลิก'
+  return 'มีชื่อ · ยังไม่มา'
+}
+
 const actionClass = (status: string) => {
   if (status === 'attended') return 'bg-ok-50 text-ok-700 border-ok-200'
   if (status === 'cancelled') return 'bg-danger-50 text-danger-700 border-danger-200'
-  return 'bg-surface text-ink-3 border-line hover:border-ok-300 hover:text-ok-700'
+  return 'bg-surface text-ink-2 border-line hover:border-ok-300 hover:text-ok-700'
 }
 
-/** ป้ายปุ่มเช็คอิน — "มาแล้ว" เมื่อ attend แล้ว, "ยังไม่มา" เมื่อยังไม่เช็คอิน */
 const actionLabel = (status: string) => {
   if (status === 'attended') return 'มาแล้ว'
   if (status === 'cancelled') return 'ยกเลิก'
   return 'ยังไม่มา'
 }
 
-/** เปลี่ยนหน้าที่ (select) ของผู้เข้าร่วมคนนี้ */
 function onDutyChange(e: Event, item: RosterItem) {
   emit('changeDuty', item.key, (e.target as HTMLSelectElement).value, dutyOf(item).note)
 }
 
-/** เปลี่ยนหมายเหตุหน้าที่ (input) ของผู้เข้าร่วมคนนี้ */
 function onDutyNoteChange(e: Event, item: RosterItem) {
   emit('changeDuty', item.key, dutyOf(item).position, (e.target as HTMLInputElement).value)
 }
 
-// --- เมนูจุด 3 จุด (โหมด readOnly — "นำออก" แบบ StudentList) ---
+// --- เมนูจุด 3 จุด (โหมด readOnly) ---
 const openMenu = ref<string | number | null>(null)
 
 function toggleMenu(key: string | number, event: Event) {
-  event.stopPropagation() // ป้องกันไม่ให้คลิกทะลุไปโดน Card
+  event.stopPropagation()
   openMenu.value = openMenu.value === key ? null : key
 }
 
@@ -127,32 +126,35 @@ function closeMenu() {
   openMenu.value = null
 }
 
-/** ปุ่มในเมนู — ปิดเมนูก่อน แล้วค่อย emit ไปให้ parent จัดการ */
 function handleMenuAction(action: 'remove', key: string | number) {
   closeMenu()
   emit(action, key)
 }
 
-/**
- * 🌟 โหมด readOnly: คลิกที่แถวของนักเรียน = เปิดข้อมูลเพิ่มเติม (แทนปุ่ม "i" ที่เอาออก)
- * โหมด selectable ไม่ทำ — กันชนกับ checkbox / select หน้าที่
- */
 function onCardClick(item: RosterItem) {
-  if (props.readOnly) emit('openInfo', item.key)
+  if (props.readOnly && canInspectItem(item)) emit('openInfo', item.key)
 }
 
-/** คีย์บอร์ด: Enter/Space บนแถวที่ focus = เปิดข้อมูลเพิ่มเติม (accessibility)
- * ปล่อยให้ Enter บนปุ่ม/input ข้างใน (เช็คอิน, เมนูจุด 3 จุด) ทำงานของมันเอง */
 function onCardKeydown(e: KeyboardEvent, item: RosterItem) {
-  if (!props.readOnly || (e.key !== 'Enter' && e.key !== ' ')) return
+  if (!props.readOnly || !canInspectItem(item) || (e.key !== 'Enter' && e.key !== ' ')) return
   const target = e.target as HTMLElement | null
   if (target && target.closest('button, input, select, a, textarea')) return
   e.preventDefault()
   emit('openInfo', item.key)
 }
 
-onMounted(() => document.addEventListener('click', closeMenu))
-onUnmounted(() => document.removeEventListener('click', closeMenu))
+function onEsc(e: KeyboardEvent) {
+  if (e.key === 'Escape' && openMenu.value !== null) closeMenu()
+}
+
+onMounted(() => {
+  document.addEventListener('click', closeMenu)
+  document.addEventListener('keydown', onEsc)
+})
+onUnmounted(() => {
+  document.removeEventListener('click', closeMenu)
+  document.removeEventListener('keydown', onEsc)
+})
 </script>
 
 <template>
@@ -163,12 +165,13 @@ onUnmounted(() => document.removeEventListener('click', closeMenu))
         <span
           class="pointer-events-none absolute inset-y-0 start-0 flex items-center ps-3.5 text-ink-3"
         >
-          <i class="bi bi-search" aria-hidden="true"></i>
+          <SrIcon name="search" :size="17" />
         </span>
         <input
           v-model="searchQuery"
           type="text"
           placeholder="ค้นหาชื่อ, เลขที่, หรือชื่อเล่น..."
+          aria-label="ค้นหาผู้เข้าร่วม"
           class="field ps-10"
         />
       </div>
@@ -180,12 +183,12 @@ onUnmounted(() => document.removeEventListener('click', closeMenu))
           class="btn-primary"
           @click="emit('batch')"
         >
-          <i class="bi bi-lightning-charge-fill" aria-hidden="true"></i> ตั้งค่าแบบกลุ่ม ({{
-            selectedKeys?.size ?? 0
-          }})
+          <SrIcon name="tune" :size="17" />
+          <span>ตั้งค่าแบบกลุ่ม ({{ selectedKeys?.size ?? 0 }})</span>
         </button>
-        <button type="button" class="btn-ghost-ui" @click="emit('selectAll')">
-          <i class="bi bi-check-all" aria-hidden="true"></i> เลือกทั้งหมด
+        <button type="button" class="btn-soft-ui" @click="emit('selectAll')">
+          <SrIcon name="tick" :size="16" />
+          <span>เลือกทั้งหมด</span>
         </button>
         <button
           v-if="(selectedKeys?.size ?? 0) > 0"
@@ -193,7 +196,8 @@ onUnmounted(() => document.removeEventListener('click', closeMenu))
           class="btn-ghost-ui"
           @click="emit('clearAll')"
         >
-          <i class="bi bi-x-lg" aria-hidden="true"></i> ล้าง
+          <SrIcon name="x" :size="16" />
+          <span>ล้าง</span>
         </button>
       </div>
     </div>
@@ -209,11 +213,20 @@ onUnmounted(() => document.removeEventListener('click', closeMenu))
           ? 'ลองปรับคำค้นหา หรือสะกดชื่อให้ต่างออกไป'
           : 'เพิ่มนักเรียนเข้าร่วมกิจกรรมก่อนเพื่อเริ่มต้น'
       "
-    />
+    >
+      <button
+        v-if="searchQuery.trim()"
+        type="button"
+        class="btn-soft-ui mt-2"
+        @click="searchQuery = ''"
+      >
+        ล้างคำค้นหา
+      </button>
+    </StateBlock>
 
     <template v-else>
-      <!-- 🖥️ Desktop: ตารางเต็ม (การ์ดมือถืออยู่ด้านล่าง) -->
-      <div class="page-card hidden overflow-hidden lg:block">
+      <!-- Desktop: ตารางเต็ม -->
+      <div class="hidden overflow-hidden rounded-control border border-line bg-surface lg:block">
         <div class="overflow-x-auto">
           <table class="data-table">
             <thead>
@@ -221,11 +234,11 @@ onUnmounted(() => document.removeEventListener('click', closeMenu))
                 <th v-if="selectable && !readOnly" class="w-10"></th>
                 <th class="w-16">เลขที่</th>
                 <th>ชื่อ-นามสกุล</th>
-                <th class="w-32">สถานะ</th>
+                <th class="w-36">สถานะ</th>
                 <th>หน้าที่/ตำแหน่ง</th>
-                <th>หมายเหตุ</th>
+                <th>บันทึกหน้าที่</th>
                 <th class="w-16 text-right">ชม.</th>
-                <th class="w-52 text-right">จัดการ</th>
+                <th class="w-56 text-right">จัดการ</th>
               </tr>
             </thead>
             <tbody>
@@ -233,17 +246,17 @@ onUnmounted(() => document.removeEventListener('click', closeMenu))
                 v-for="item in filteredItems"
                 :key="item.key"
                 :class="[
-                  isSelected(item) ? 'bg-brand-50/60' : '',
+                  isSelected(item) ? 'bg-brand-tint/60' : '',
                   isDisabled(item) ? 'opacity-70' : '',
                 ]"
               >
-                <!-- Checkbox (selectable mode) — ซ่อนในโหมด readOnly -->
                 <td v-if="selectable && !readOnly">
                   <input
                     type="checkbox"
                     :checked="isSelected(item)"
+                    :aria-label="`เลือกเลขที่ ${item.student_no} ${displayName(item)}`"
+                    class="h-4 w-4 shrink-0 rounded accent-brand"
                     @change="emit('toggleSelect', item.key)"
-                    class="h-4 w-4 shrink-0 rounded accent-brand-700"
                   />
                 </td>
 
@@ -251,7 +264,7 @@ onUnmounted(() => document.removeEventListener('click', closeMenu))
 
                 <td>
                   <div class="min-w-0">
-                    <p class="truncate font-bold text-ink">
+                    <p class="truncate font-bold text-ink-1">
                       {{ displayName(item) }}
                     </p>
                     <p
@@ -264,21 +277,16 @@ onUnmounted(() => document.removeEventListener('click', closeMenu))
                 </td>
 
                 <td>
-                  <span class="chip bg-canvas text-ink-2">
-                    <span
-                      class="h-1.5 w-1.5 shrink-0 rounded-full"
-                      :class="statusDot(item.status)"
-                      aria-hidden="true"
-                    ></span>
-                    {{ actionLabel(item.status) }}
+                  <span class="sr-tag" :class="statusTagClass(item.status)">
+                    {{ statusText(item.status) }}
                   </span>
                 </td>
 
                 <!-- หน้าที่/ตำแหน่ง -->
                 <td>
                   <template v-if="readOnly || hideDutyEditor">
-                    <span v-if="dutyOf(item).position" class="chip bg-brand-50 text-brand-700">
-                      <i class="bi bi-diagram-3" aria-hidden="true"></i> {{ dutyOf(item).position }}
+                    <span v-if="dutyOf(item).position" class="sr-tag brand">
+                      {{ dutyOf(item).position }}
                     </span>
                     <span v-else class="text-ink-3">—</span>
                   </template>
@@ -286,8 +294,9 @@ onUnmounted(() => document.removeEventListener('click', closeMenu))
                     v-else
                     :value="dutyOf(item).position"
                     :disabled="isDisabled(item) || canManage === false"
-                    @change="(e: Event) => onDutyChange(e, item)"
+                    aria-label="หน้าที่/ตำแหน่ง"
                     class="field min-w-[9rem]"
+                    @change="(e: Event) => onDutyChange(e, item)"
                   >
                     <option value="">— ไม่มีหน้าที่ —</option>
                     <option
@@ -300,12 +309,12 @@ onUnmounted(() => document.removeEventListener('click', closeMenu))
                   </select>
                 </td>
 
-                <!-- หมายเหตุ -->
+                <!-- บันทึกหน้าที่ (จำกัดตามสิทธิ์ในโหมด readOnly) -->
                 <td>
                   <template v-if="readOnly || hideDutyEditor">
-                    <span v-if="dutyOf(item).note" class="text-ink-2">{{
-                      dutyOf(item).note
-                    }}</span>
+                    <span v-if="canInspectItem(item) && dutyOf(item).note" class="text-ink-2">
+                      {{ dutyOf(item).note }}
+                    </span>
                     <span v-else class="text-ink-3">—</span>
                   </template>
                   <input
@@ -313,14 +322,15 @@ onUnmounted(() => document.removeEventListener('click', closeMenu))
                     :value="dutyOf(item).note"
                     type="text"
                     placeholder="หมายเหตุ (เพิ่มเติม)"
+                    aria-label="หมายเหตุหน้าที่"
                     :disabled="isDisabled(item) || canManage === false"
-                    @change="(e: Event) => onDutyNoteChange(e, item)"
                     class="field min-w-[9rem]"
+                    @change="(e: Event) => onDutyNoteChange(e, item)"
                   />
                 </td>
 
                 <td class="num text-right font-bold text-ink-2">
-                  {{ item.earned_hours > 0 ? item.earned_hours : '—' }}
+                  {{ canInspectItem(item) && item.earned_hours > 0 ? item.earned_hours : '—' }}
                 </td>
 
                 <!-- จัดการ -->
@@ -329,37 +339,34 @@ onUnmounted(() => document.removeEventListener('click', closeMenu))
                     <button
                       v-if="showStatusToggle"
                       type="button"
-                      @click="emit('toggleStatus', item.key)"
-                      class="inline-flex shrink-0 items-center justify-center gap-1 rounded-control border px-2.5 py-1.5 text-xs font-bold transition-colors active:scale-[0.97]"
+                      class="inline-flex min-h-9 shrink-0 items-center justify-center gap-1 rounded-control border px-2.5 py-1.5 text-xs font-bold transition-colors active:scale-[0.97]"
                       :class="actionClass(item.status)"
+                      @click="emit('toggleStatus', item.key)"
                     >
-                      <i
-                        class="bi"
-                        :class="item.status === 'attended' ? 'bi-check-circle-fill' : 'bi-circle'"
-                        aria-hidden="true"
-                      ></i>
-                      {{ actionLabel(item.status) }}
+                      <SrIcon :name="item.status === 'attended' ? 'tick' : 'clock'" :size="14" />
+                      <span>{{ actionLabel(item.status) }}</span>
                     </button>
 
-                    <!-- โหมดแก้ไข: ข้อมูลเพิ่มเติม; readOnly ใช้คลิกที่แถวแทน -->
                     <button
-                      v-if="!readOnly"
+                      v-if="!readOnly || canInspectItem(item)"
                       type="button"
-                      @click="emit('openInfo', item.key)"
                       :disabled="isDisabled(item)"
-                      title="ข้อมูลเพิ่มเติม"
-                      class="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-control border border-line bg-surface px-2.5 py-1.5 text-xs font-bold text-ink-2 transition-colors hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700 disabled:pointer-events-none disabled:opacity-40 active:scale-[0.97]"
+                      :title="readOnly && !canManage ? 'ดูข้อมูลของฉัน' : 'ข้อมูลเพิ่มเติม'"
+                      class="inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-control border border-line bg-surface px-2.5 py-1.5 text-xs font-bold text-ink-2 transition-colors hover:border-brand-200 hover:bg-brand-tint hover:text-brand disabled:pointer-events-none disabled:opacity-40 active:scale-[0.97]"
+                      @click="emit('openInfo', item.key)"
                     >
-                      <i class="bi bi-info-circle" aria-hidden="true"></i> ข้อมูลเพิ่มเติม
+                      <SrIcon name="info" :size="14" />
+                      <span>{{ readOnly && !canManage ? 'ข้อมูลของฉัน' : 'ข้อมูลเพิ่มเติม' }}</span>
                     </button>
 
                     <button
                       v-if="showRemove && (!readOnly || canManage)"
                       type="button"
+                      class="inline-flex min-h-9 shrink-0 items-center justify-center gap-1 rounded-control px-2.5 py-1.5 text-xs font-bold text-ink-3 transition-colors hover:bg-danger-50 hover:text-danger-600 active:scale-[0.97]"
                       @click="emit('remove', item.key)"
-                      class="inline-flex shrink-0 items-center justify-center gap-1 rounded-control px-2.5 py-1.5 text-xs font-bold text-ink-3 transition-colors hover:bg-danger-50 hover:text-danger-600 active:scale-[0.97]"
                     >
-                      <i class="bi bi-trash3" aria-hidden="true"></i> นำออก
+                      <SrIcon name="trash" :size="14" />
+                      <span>นำออก</span>
                     </button>
                   </div>
                 </td>
@@ -369,46 +376,43 @@ onUnmounted(() => document.removeEventListener('click', closeMenu))
         </div>
       </div>
 
-      <!-- 📱 มือถือ: การ์ดเรียงแนวตั้ง (แบบ StudentList) -->
+      <!-- มือถือ: การ์ดรายแถว -->
       <div class="space-y-2.5 sm:space-y-3 lg:hidden">
         <div
           v-for="item in filteredItems"
           :key="item.key"
-          class="page-card group p-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 sm:p-4"
+          class="rounded-control border border-line bg-surface p-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 sm:p-4"
           :class="[
-            readOnly ? 'card-hover cursor-pointer' : '',
-            isSelected(item) ? 'border-brand-200 bg-brand-50/60' : '',
+            readOnly && canInspectItem(item) ? 'cursor-pointer hover:border-brand-200' : '',
+            isSelected(item) ? 'border-brand-200 bg-brand-tint/60' : '',
             isDisabled(item) ? 'opacity-70' : '',
           ]"
-          :role="readOnly ? 'button' : undefined"
-          :tabindex="readOnly ? 0 : undefined"
+          :role="readOnly && canInspectItem(item) ? 'button' : undefined"
+          :tabindex="readOnly && canInspectItem(item) ? 0 : undefined"
           @click="onCardClick(item)"
           @keydown="onCardKeydown($event, item)"
         >
-          <!-- แถวบน: เลขที่ + ชื่อ (min-w-0 → ชื่อไม่ถูกเบียดหาย) + ปุ่ม info + จุด 3 จุด -->
-          <div class="flex items-center gap-2.5 sm:gap-3.5">
-            <!-- Checkbox (selectable mode) — ซ่อนในโหมด readOnly -->
-            <input
+          <div class="flex items-center gap-2.5 sm:gap-3">
+            <label
               v-if="selectable && !readOnly"
-              type="checkbox"
-              :checked="isSelected(item)"
-              @change="emit('toggleSelect', item.key)"
-              class="h-4 w-4 shrink-0 rounded accent-brand-700 sm:h-5 sm:w-5"
-            />
+              class="flex h-11 w-11 -ms-2 shrink-0 cursor-pointer items-center justify-center"
+              @click.stop
+            >
+              <input
+                type="checkbox"
+                :checked="isSelected(item)"
+                :aria-label="`เลือกเลขที่ ${item.student_no} ${displayName(item)}`"
+                class="h-5 w-5 rounded accent-brand"
+                @change="emit('toggleSelect', item.key)"
+              />
+            </label>
 
-            <!-- เลขที่ badge (เล็กลงบนมือถือ ให้ชื่อมีที่) -->
             <div
-              class="num flex h-10 w-10 shrink-0 items-center justify-center rounded-control border border-line bg-canvas text-sm font-bold text-ink-2 transition-colors sm:h-12 sm:w-12 sm:text-lg"
-              :class="
-                readOnly
-                  ? 'group-hover:border-brand-200 group-hover:bg-brand-50 group-hover:text-brand-700'
-                  : ''
-              "
+              class="num flex h-10 w-10 shrink-0 items-center justify-center rounded-control border border-line bg-canvas text-sm font-bold text-ink-2"
             >
               {{ item.student_no }}
             </div>
 
-            <!-- ข้อมูลหลัก — flex-1 min-w-0 เสมอ -->
             <div class="min-w-0 flex-1">
               <div class="mb-0.5 flex items-center gap-1.5">
                 <span
@@ -416,101 +420,100 @@ onUnmounted(() => document.removeEventListener('click', closeMenu))
                   :class="statusDot(item.status)"
                   aria-hidden="true"
                 ></span>
-                <p class="truncate text-sm font-bold text-ink sm:text-[15px]">
+                <p class="truncate text-sm font-bold text-ink-1">
                   {{ displayName(item) }}
                 </p>
               </div>
-              <div class="flex items-center gap-1.5 text-xs text-ink-3 sm:text-xs">
-                <span v-if="item.nickname || item.nickname_en" class="truncate">{{
-                  item.nickname || item.nickname_en
-                }}</span>
-                <template v-if="item.earned_hours > 0">
-                  <span class="text-ink-3">•</span>
-                  <span class="num whitespace-nowrap font-bold text-ok-600"
-                    >{{ item.earned_hours }} ชม.</span
-                  >
+              <div class="flex flex-wrap items-center gap-1.5 text-xs text-ink-3">
+                <span v-if="item.nickname || item.nickname_en" class="truncate">
+                  {{ item.nickname || item.nickname_en }}
+                </span>
+                <template v-if="canInspectItem(item) && item.earned_hours > 0">
+                  <span>•</span>
+                  <span class="num whitespace-nowrap font-bold text-ok-600">
+                    {{ item.earned_hours }} ชม.
+                  </span>
                 </template>
               </div>
             </div>
 
-            <!-- ปุ่มเช็คอิน (readOnly) — กระชับ เล็ก ไม่กินพื้นที่ (คลิกที่แถว = ดูข้อมูล) -->
             <button
               v-if="readOnly && showStatusToggle"
               type="button"
-              @click.stop="emit('toggleStatus', item.key)"
-              class="inline-flex min-h-11 shrink-0 items-center justify-center gap-1 rounded-control border px-3 py-2 text-xs font-bold transition-colors active:scale-[0.97] sm:text-xs"
+              class="inline-flex min-h-11 shrink-0 items-center justify-center gap-1 rounded-control border px-3 py-2 text-xs font-bold transition-colors active:scale-[0.97]"
               :class="actionClass(item.status)"
+              @click.stop="emit('toggleStatus', item.key)"
             >
-              <i
-                class="bi"
-                :class="item.status === 'attended' ? 'bi-check-circle-fill' : 'bi-circle'"
-                aria-hidden="true"
-              ></i>
-              {{ actionLabel(item.status) }}
+              <SrIcon :name="item.status === 'attended' ? 'tick' : 'clock'" :size="14" />
+              <span>{{ actionLabel(item.status) }}</span>
             </button>
 
-            <!-- ปุ่มข้อมูลเพิ่มเติม — เฉพาะโหมด selectable (แก้ไข); readOnly ใช้คลิกที่แถวแทน -->
             <button
-              v-if="!readOnly"
+              v-if="!readOnly || canInspectItem(item)"
               type="button"
-              @click="emit('openInfo', item.key)"
               :disabled="isDisabled(item)"
-              title="ข้อมูลเพิ่มเติม"
-              aria-label="ข้อมูลเพิ่มเติม"
-              class="inline-flex h-11 w-11 shrink-0 items-center justify-center gap-1.5 rounded-control border border-line bg-surface text-ink-2 transition-colors hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700 disabled:pointer-events-none disabled:opacity-40 active:scale-[0.97] sm:h-auto sm:w-auto sm:px-3 sm:py-2"
+              :title="readOnly && !canManage ? 'ดูข้อมูลของฉัน' : 'ข้อมูลเพิ่มเติม'"
+              :aria-label="readOnly && !canManage ? 'ดูข้อมูลของฉัน' : 'ข้อมูลเพิ่มเติม'"
+              class="inline-flex h-11 w-11 shrink-0 items-center justify-center gap-1.5 rounded-control border border-line bg-surface text-ink-2 transition-colors hover:border-brand-200 hover:bg-brand-tint hover:text-brand disabled:pointer-events-none disabled:opacity-40 active:scale-[0.97] sm:h-auto sm:w-auto sm:min-h-11 sm:px-3 sm:py-2"
+              @click.stop="emit('openInfo', item.key)"
             >
-              <i class="bi bi-info-circle" aria-hidden="true"></i>
-              <span class="hidden text-xs font-bold sm:inline">ข้อมูลเพิ่มเติม</span>
+              <SrIcon name="info" :size="16" />
+              <span class="hidden text-xs font-bold sm:inline">
+                {{ readOnly && !canManage ? 'ข้อมูลของฉัน' : 'ข้อมูลเพิ่มเติม' }}
+              </span>
             </button>
 
-            <!-- เมนูจุด 3 จุด (readOnly: "นำออก" ซ่อนไว้ที่นี่ แบบ StudentList) -->
             <div v-if="readOnly && showRemove && canManage" class="relative shrink-0">
               <button
                 type="button"
-                @click.stop="toggleMenu(item.key, $event)"
                 class="flex h-11 w-11 items-center justify-center rounded-control text-ink-3 transition-colors hover:bg-canvas hover:text-ink-2"
                 aria-label="เมนูเพิ่มเติม"
+                @click.stop="toggleMenu(item.key, $event)"
               >
-                <i class="bi bi-three-dots-vertical" aria-hidden="true"></i>
+                <SrIcon name="more" :size="17" />
               </button>
 
               <transition name="fade">
                 <div
                   v-if="openMenu === item.key"
-                  class="absolute end-0 top-11 z-20 w-36 origin-top-right overflow-hidden rounded-control border border-line bg-surface py-1 shadow-sheet"
+                  class="absolute end-0 top-11 z-20 w-36 origin-top-right overflow-hidden rounded-control border border-line bg-surface p-1 shadow-sheet"
                 >
                   <button
                     type="button"
+                    class="flex min-h-11 w-full items-center gap-2 rounded-control px-3 py-2 text-left text-sm font-bold text-danger-600 transition-colors hover:bg-danger-50"
                     @click.stop="handleMenuAction('remove', item.key)"
-                    class="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-sm font-bold text-danger-600 transition-colors hover:bg-danger-50"
                   >
-                    <i class="bi bi-trash" aria-hidden="true"></i> นำออก
+                    <SrIcon name="trash" :size="15" />
+                    <span>นำออก</span>
                   </button>
                 </div>
               </transition>
             </div>
           </div>
 
-          <!-- Duty + note -->
-          <!-- readOnly: แสดงเป็น chip (อ่านอย่างเดียว) -->
+          <!-- หน้าที่/บันทึกหน้าที่ -->
           <div v-if="readOnly" class="mt-2.5 flex flex-wrap items-center gap-1.5">
-            <span v-if="dutyOf(item).position" class="chip bg-brand-50 text-brand-700">
-              <i class="bi bi-diagram-3" aria-hidden="true"></i> {{ dutyOf(item).position }}
+            <span v-if="!showStatusToggle" class="sr-tag" :class="statusTagClass(item.status)">
+              {{ statusText(item.status) }}
             </span>
-            <span v-if="dutyOf(item).note" class="chip bg-canvas text-ink-2">
+            <span v-if="dutyOf(item).position" class="sr-tag brand">
+              {{ dutyOf(item).position }}
+            </span>
+            <span v-if="canInspectItem(item) && dutyOf(item).note" class="sr-tag">
               {{ dutyOf(item).note }}
             </span>
           </div>
-          <!-- mode แก้ไข (ActivityForm): select หน้าที่ + input หมายเหตุ -->
+
           <div
             v-else-if="!hideDutyEditor"
-            class="mt-3 grid grid-cols-2 gap-2 sm:flex sm:flex-row sm:items-center"
+            class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2"
           >
             <select
               :value="dutyOf(item).position"
               :disabled="isDisabled(item) || canManage === false"
+              aria-label="หน้าที่/ตำแหน่ง"
+              class="field min-w-0"
               @change="(e: Event) => onDutyChange(e, item)"
-              class="field min-w-0 flex-1"
             >
               <option value="">— ไม่มีหน้าที่ —</option>
               <option
@@ -525,13 +528,13 @@ onUnmounted(() => document.removeEventListener('click', closeMenu))
               :value="dutyOf(item).note"
               type="text"
               placeholder="หมายเหตุ (เพิ่มเติม)"
+              aria-label="หมายเหตุหน้าที่"
               :disabled="isDisabled(item) || canManage === false"
+              class="field min-w-0"
               @change="(e: Event) => onDutyNoteChange(e, item)"
-              class="field min-w-0 flex-1"
             />
           </div>
 
-          <!-- Detail actions (mode แก้ไข ActivityForm: ปุ่มสถานะ + นำออก) -->
           <div
             v-if="!readOnly && (showStatusToggle || showRemove)"
             class="mt-2.5 flex items-center gap-2"
@@ -539,19 +542,20 @@ onUnmounted(() => document.removeEventListener('click', closeMenu))
             <button
               v-if="showStatusToggle"
               type="button"
-              @click="emit('toggleStatus', item.key)"
               class="min-h-11 shrink-0 rounded-control border px-3 py-2 text-xs font-bold transition-colors active:scale-[0.97]"
               :class="actionClass(item.status)"
+              @click="emit('toggleStatus', item.key)"
             >
               {{ actionLabel(item.status) }}
             </button>
             <button
               v-if="showRemove"
               type="button"
-              @click="emit('remove', item.key)"
               class="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-control px-3 py-2 text-xs font-bold text-ink-3 transition-colors hover:bg-danger-50 hover:text-danger-600 active:scale-[0.97]"
+              @click="emit('remove', item.key)"
             >
-              <i class="bi bi-trash3" aria-hidden="true"></i> นำออก
+              <SrIcon name="trash" :size="15" />
+              <span>นำออก</span>
             </button>
           </div>
         </div>
@@ -561,7 +565,6 @@ onUnmounted(() => document.removeEventListener('click', closeMenu))
 </template>
 
 <style scoped>
-/* Animation สำหรับ Dropdown ตอนเด้งขึ้นมา */
 .fade-enter-active,
 .fade-leave-active {
   transition: opacity 0.15s ease, transform 0.15s ease;

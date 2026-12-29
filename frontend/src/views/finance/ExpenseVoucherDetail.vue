@@ -1,16 +1,13 @@
 <script setup lang="ts">
 /**
- * ExpenseVoucherDetail — รายละเอียดใบสำคัญจ่าย (FIN-V2 / P4.3)
+ * ExpenseVoucherDetail — รายละเอียดใบสำคัญจ่าย (FIN-V2 / SyncRoom v3)
  * `/finance/expense-vouchers/:id`
  *
- * 🔓 อ่านเปิดให้สมาชิก (backend `require_member`) — หน้านี้ **read-only**
- *    การยกเลิกเอกสารเป็นงานของระบบยกเลิก (P6.1) ⇒ ไม่มีปุ่ม void และห้ามเรียก route ที่ยังไม่มี
- *
- * 🖨️ PDF เรียก `GET /finance/expense-vouchers/{id}/pdf` ของ P4.6 เท่านั้น
- *    — ห้ามสร้าง print view เองในหน้านี้ (จะกลายเป็นสองแหล่งความจริงของหน้าตาเอกสาร)
- *
- * ⚠️ CERT รับรองเฉพาะ **บรรทัดที่ไม่มีใบเสร็จ** ⇒ `cert_amount` ไม่เท่ากับ
- *    `total_amount` ของใบ · แสดง `cert_line_nos` ให้ตรวจย้อนได้
+ * 🔓 อ่านเปิดให้สมาชิก (backend `require_member`) · แนบ/ลบหลักฐานและยกเลิกเฉพาะ `canManageFinance`
+ * 🖨️ PDF เรียก `GET /finance/expense-vouchers/{id}/pdf` (Gotenberg)
+ * 📎 หลักฐานผูกทั้งระดับเอกสาร (`pv_receipt_id` + `include-related`) และบรรทัด (`finance_transaction_id`)
+ *    ⇒ ไฟล์ที่แนบตอนสร้างใบสำคัญจ่ายเปิดดูและดาวน์โหลดได้ทันทีในหน้านี้
+ * ⚠️ CERT รับรองเฉพาะ **บรรทัดที่ไม่มีใบเสร็จ** (`cert_amount` + `cert_line_nos`)
  */
 import { computed, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
@@ -18,7 +15,9 @@ import { useRoute } from 'vue-router';
 import PageIntro from '@/components/ui/PageIntro.vue';
 import StateBlock from '@/components/ui/StateBlock.vue';
 import SkeletonRows from '@/components/ui/SkeletonRows.vue';
+import SrIcon from '@/components/syncroom/SrIcon.vue';
 import FinanceEvidence from '@/components/finance/FinanceEvidence.vue';
+import VoidReasonModal from '@/components/finance/VoidReasonModal.vue';
 
 import { FinanceService } from '@/services/finance';
 import { apiStatus } from '@/services/api';
@@ -43,6 +42,11 @@ const hasError = ref(false);
 const isNotFound = ref(false);
 const isDownloadingPdf = ref(false);
 
+// ยกเลิกใบสำคัญจ่าย (คืนเงินเข้าทุกกระเป๋า + ยกเลิก PV & CERT)
+const isVoidOpen = ref(false);
+const isVoiding = ref(false);
+const voidError = ref('');
+
 const STATUS_LABELS: Record<string, string> = {
   active: 'ใช้งาน',
   voided: 'ยกเลิกแล้ว',
@@ -65,19 +69,47 @@ const SIGNATURE_ROLE_LABELS: Record<string, string> = {
   receiver: 'ผู้รับเงิน',
 };
 
-/** ลำดับช่องลายเซ็นบนกระดาษ — prepared · approved · receiver */
 const SIGNATURE_ROLE_ORDER = ['prepared', 'approved', 'receiver'] as const;
 
 const signatureSlots = computed(() =>
   SIGNATURE_ROLE_ORDER.map((role) => ({
     role,
     label: SIGNATURE_ROLE_LABELS[role],
-    name:
-      detail.value?.signatures.find((s) => s.role === role)?.signer_name ?? '',
+    name: detail.value?.signatures.find((s) => s.role === role)?.signer_name ?? '',
   })),
 );
 
+const canVoid = computed(
+  () => canManageFinance.value && Boolean(detail.value && detail.value.status === 'active'),
+);
+
+const pageTitle = computed(() =>
+  detail.value ? detail.value.pv_receipt_no || `ใบสำคัญจ่าย #${detail.value.id}` : 'รายละเอียดใบสำคัญจ่าย',
+);
+
+const voidSummary = computed(() => {
+  const d = detail.value;
+  if (!d) return [];
+  const rows = [
+    { label: 'เลขที่ใบสำคัญจ่าย', value: d.pv_receipt_no || `#${d.id}` },
+    { label: 'ผู้รับเงิน', value: d.payee_name },
+    { label: 'ยอดรวมที่จะคืนเข้ากระเป๋า', value: formatMoney(d.total_amount) },
+  ];
+  if (d.cert_receipt_no) {
+    rows.push({
+      label: 'ใบรับรองที่จะถูกยกเลิกพร้อมกัน',
+      value: `${d.cert_receipt_no} (${formatMoney(d.cert_amount)})`,
+    });
+  }
+  return rows;
+});
+
 const load = async () => {
+  if (!Number.isInteger(voucherId) || voucherId <= 0) {
+    isNotFound.value = true;
+    isLoading.value = false;
+    return;
+  }
   isLoading.value = true;
   hasError.value = false;
   isNotFound.value = false;
@@ -104,7 +136,6 @@ const downloadPdf = async () => {
       : `expense-voucher-${detail.value.id}.pdf`;
     downloadBlob(blob, filename);
   } catch (error: unknown) {
-    // 502 = Gotenberg ล่ม (backend แปลเป็นข้อความไทยแล้ว)
     void dialog.alert(
       'สร้างไฟล์ PDF ไม่สำเร็จ',
       error instanceof Error ? error.message : 'กรุณาลองใหม่อีกครั้ง',
@@ -115,6 +146,27 @@ const downloadPdf = async () => {
   }
 };
 
+const openVoid = () => {
+  voidError.value = '';
+  isVoidOpen.value = true;
+};
+
+const confirmVoid = async (reason: string) => {
+  if (!detail.value || isVoiding.value) return;
+  isVoiding.value = true;
+  voidError.value = '';
+  try {
+    await FinanceService.voidExpenseVoucher(currentRoomId, detail.value.id, { reason });
+    isVoidOpen.value = false;
+    dialog.notify('ยกเลิกใบสำคัญจ่ายแล้ว — เงินถูกคืนเข้ากระเป๋า');
+    await load();
+  } catch (error: unknown) {
+    voidError.value = error instanceof Error ? error.message : 'ยกเลิกใบสำคัญจ่ายไม่สำเร็จ';
+  } finally {
+    isVoiding.value = false;
+  }
+};
+
 onMounted(() => {
   void load();
 });
@@ -122,12 +174,30 @@ onMounted(() => {
 
 <template>
   <div class="space-y-4 sm:space-y-5">
-    <PageIntro description="รายละเอียดใบสำคัญจ่าย — บรรทัด กระเป๋า และเลขเอกสารที่ออกให้แล้ว">
+    <PageIntro
+      :title="pageTitle"
+      :description="
+        detail
+          ? `วันที่ ${formatThaiDate(detail.voucher_date)} · ผู้รับเงิน ${detail.payee_name}`
+          : 'รายละเอียดใบสำคัญจ่าย — รายการ กระเป๋า และเอกสารที่ออกให้แล้ว'
+      "
+    >
       <template #actions>
-        <RouterLink to="/finance/expense-vouchers" class="btn-ghost-ui">
-          <i class="bi bi-arrow-left" aria-hidden="true"></i>
-          กลับรายการ
+        <RouterLink to="/finance/expense-vouchers" class="btn-soft-ui">
+          <SrIcon name="arrow-left" :size="17" />
+          <span>กลับรายการ</span>
         </RouterLink>
+        <button
+          v-if="canVoid"
+          type="button"
+          class="btn-danger"
+          :disabled="isVoiding"
+          data-test="void-voucher"
+          @click="openVoid"
+        >
+          <SrIcon name="x" :size="16" />
+          <span>ยกเลิกใบสำคัญจ่าย</span>
+        </button>
         <button
           v-if="detail"
           type="button"
@@ -136,12 +206,8 @@ onMounted(() => {
           data-test="download-pdf"
           @click="downloadPdf"
         >
-          <i
-            class="bi"
-            :class="isDownloadingPdf ? 'bi-hourglass-split' : 'bi-printer'"
-            aria-hidden="true"
-          ></i>
-          {{ isDownloadingPdf ? 'กำลังสร้าง…' : 'ดาวน์โหลด PDF' }}
+          <SrIcon name="print" :size="18" />
+          <span>{{ isDownloadingPdf ? 'กำลังสร้าง PDF…' : 'ดาวน์โหลด PDF' }}</span>
         </button>
       </template>
     </PageIntro>
@@ -150,7 +216,7 @@ onMounted(() => {
     <StateBlock
       v-else-if="hasError"
       variant="error"
-      hint="โหลดรายละเอียดใบสำคัญจ่ายไม่สำเร็จ"
+      title="โหลดรายละเอียดใบสำคัญจ่ายไม่สำเร็จ"
       @retry="load"
     />
     <StateBlock
@@ -160,113 +226,179 @@ onMounted(() => {
       hint="อาจถูกลบ ออกเอกสารจากห้องอื่น หรือลิงก์ไม่ถูกต้อง"
       icon="bi-file-earmark-x"
     >
-      <RouterLink to="/finance/expense-vouchers" class="btn-ghost-ui mt-2">
-        กลับรายการ
+      <RouterLink to="/finance/expense-vouchers" class="btn-soft-ui mt-2">
+        กลับรายการใบสำคัญจ่าย
       </RouterLink>
     </StateBlock>
 
     <template v-else>
-      <!-- ① หัวใบ -->
-      <div class="page-card overflow-hidden">
-        <div class="flex flex-wrap items-start justify-between gap-3 p-4 sm:p-5">
+      <!-- ป้ายสถานะยกเลิก -->
+      <div
+        v-if="detail.status === 'voided'"
+        class="sr-card !border-danger-200 !bg-danger-50 !p-4 text-sm text-danger-700"
+        role="alert"
+      >
+        <p class="flex items-center gap-2 font-bold">
+          <SrIcon name="alert" :size="18" />
+          <span>ใบสำคัญจ่ายนี้ถูกยกเลิกแล้ว — เงินถูกคืนเข้ากระเป๋าและเอกสารที่เกี่ยวข้องถูกยกเลิก</span>
+        </p>
+      </div>
+
+      <!-- ① สรุปยอดรวมและข้อมูลผู้รับเงิน -->
+      <section class="sr-card space-y-4">
+        <div class="flex flex-wrap items-start justify-between gap-3">
           <div class="min-w-0">
-            <p class="text-xs font-bold text-ink-3">ใบสำคัญจ่ายเลขที่</p>
-            <p class="num text-xl font-bold text-ink-1">
-              {{ detail.pv_receipt_no || `#${detail.id}` }}
+            <span
+              class="sr-tag"
+              :class="detail.status === 'voided' ? 'danger' : 'ok'"
+            >
+              {{ STATUS_LABELS[detail.status] ?? detail.status }}
+            </span>
+            <p class="mt-2 break-words text-base font-bold text-ink-1">
+              ผู้รับเงิน: {{ detail.payee_name }}
             </p>
-            <p class="mt-1 text-sm text-ink-3">
-              วันที่ {{ formatThaiDate(detail.voucher_date) }}
-              <span class="mx-1">·</span>
-              ผู้รับเงิน <span class="font-bold text-ink-2">{{ detail.payee_name }}</span>
+            <p class="num mt-0.5 text-sm text-ink-3">
+              วันที่จ่าย {{ formatThaiDate(detail.voucher_date) }} · บันทึกเมื่อ
+              {{ formatThaiDateTime(detail.created_at) }}
             </p>
           </div>
           <div class="text-right">
             <p class="text-xs font-bold text-ink-3">ยอดรวมทั้งใบ</p>
-            <p class="num text-2xl font-bold text-ink-1">{{ formatMoney(detail.total_amount) }}</p>
-            <span
-              class="chip mt-1 inline-block"
-              :class="
-                detail.status === 'voided'
-                  ? 'bg-danger-50 text-danger-700'
-                  : 'bg-ok-50 text-ok-700'
-              "
-            >
-              {{ STATUS_LABELS[detail.status] ?? detail.status }}
-            </span>
+            <p class="font-display num text-2xl font-bold text-brand">
+              {{ formatMoney(detail.total_amount) }}
+            </p>
+            <p class="num text-xs text-ink-3">{{ detail.lines.length }} รายการ</p>
           </div>
         </div>
 
-        <div class="border-t border-line bg-canvas px-4 py-3 text-sm sm:px-5">
-          <div class="flex flex-wrap gap-x-6 gap-y-1 text-ink-3">
-            <p>
-              บรรทัด
-              <span class="num font-bold text-ink-2">{{ detail.lines.length }}</span>
-            </p>
-            <p>
-              สร้างเมื่อ
-              <span class="font-bold text-ink-2">{{ formatThaiDateTime(detail.created_at) }}</span>
-            </p>
-            <p v-if="detail.pv_receipt_no">
-              <RouterLink
-                :to="`/finance/documents/by-no/${encodeURIComponent(detail.pv_receipt_no)}`"
-                class="font-bold text-brand-700 hover:underline"
-              >
-                เปิดเอกสาร PV ในทะเบียน
-              </RouterLink>
-            </p>
-          </div>
-          <p v-if="detail.note" class="mt-2 text-ink-2">หมายเหตุ: {{ detail.note }}</p>
+        <div class="flex flex-wrap items-center gap-3 border-t border-line pt-3 text-sm">
+          <RouterLink
+            v-if="detail.pv_receipt_id"
+            :to="{
+              name: 'finance-document-detail',
+              params: { docType: 'payment_voucher', docId: detail.pv_receipt_id },
+            }"
+            class="sr-link"
+          >
+            <SrIcon name="doc" :size="16" />
+            <span>เปิดเอกสาร PV ในทะเบียน</span>
+          </RouterLink>
+          <RouterLink
+            v-else-if="detail.pv_receipt_no"
+            :to="`/finance/documents/by-no/${encodeURIComponent(detail.pv_receipt_no)}`"
+            class="sr-link"
+          >
+            <SrIcon name="doc" :size="16" />
+            <span>เปิดเอกสาร PV ในทะเบียน</span>
+          </RouterLink>
         </div>
-      </div>
 
-      <!-- ② CERT -->
-      <div class="page-card overflow-hidden">
-        <div class="border-b border-line bg-canvas px-4 py-3 sm:px-5">
-          <h2 class="section-title flex items-center gap-2">
-            <i class="bi bi-patch-check text-brand-700" aria-hidden="true"></i>
-            ใบรับรองแทนใบเสร็จ (CERT)
-          </h2>
+        <p v-if="detail.note" class="rounded-control bg-canvas px-3.5 py-2.5 text-sm text-ink-2">
+          หมายเหตุ: {{ detail.note }}
+        </p>
+      </section>
+
+      <!-- ② ใบรับรองแทนใบเสร็จ (CERT) -->
+      <section class="sr-card space-y-3" data-test="cert-section">
+        <div class="sr-section !mb-0">
+          <h2>ใบรับรองแทนใบเสร็จ (CERT)</h2>
         </div>
-        <div v-if="detail.cert_receipt_no" class="p-4 sm:p-5">
+
+        <div v-if="detail.cert_receipt_no" class="space-y-2">
           <div class="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p class="num font-bold text-ink-1">{{ detail.cert_receipt_no }}</p>
-              <p class="mt-1 text-sm text-ink-3">
+            <div class="min-w-0">
+              <p class="num text-base font-bold text-ink-1">{{ detail.cert_receipt_no }}</p>
+              <p class="mt-0.5 text-sm text-ink-3">
                 รับรองบรรทัดที่
-                <span class="num font-bold text-ink-2">
+                <span class="num font-bold text-ink-1">
                   {{ detail.cert_line_nos.length ? detail.cert_line_nos.join(', ') : '—' }}
                 </span>
                 <span class="mx-1">·</span>
                 ยอด CERT
-                <span class="num font-bold text-ink-2">{{ formatMoney(detail.cert_amount) }}</span>
+                <span class="num font-bold text-ink-1">{{ formatMoney(detail.cert_amount) }}</span>
               </p>
             </div>
             <RouterLink
-              :to="`/finance/documents/by-no/${encodeURIComponent(detail.cert_receipt_no)}`"
-              class="btn-ghost-ui"
+              :to="
+                detail.cert_receipt_id
+                  ? {
+                      name: 'finance-document-detail',
+                      params: { docType: 'certificate', docId: detail.cert_receipt_id },
+                    }
+                  : `/finance/documents/by-no/${encodeURIComponent(detail.cert_receipt_no)}`
+              "
+              class="btn-soft-ui"
+              data-test="open-cert-doc"
             >
-              <i class="bi bi-arrow-right-circle" aria-hidden="true"></i>
-              เปิดเอกสาร CERT
+              <SrIcon name="doc" :size="16" />
+              <span>เปิดเอกสาร CERT</span>
             </RouterLink>
           </div>
-          <p class="mt-2 text-xs text-ink-3">
-            ยอด CERT คำนวณจากเฉพาะบรรทัดที่ไม่มีใบเสร็จ จึงไม่เท่ากับยอดรวมทั้งใบเสมอ
+          <p class="text-xs text-ink-3">
+            ยอด CERT คำนวณจากเฉพาะบรรทัดที่ไม่มีใบเสร็จ จึงอาจต่างจากยอดรวมทั้งใบ
           </p>
         </div>
-        <p v-else class="p-4 text-sm text-ink-3 sm:p-5">
+        <p v-else class="text-sm text-ink-3">
           ไม่มีรายการที่ต้องออกใบรับรอง — ทุกบรรทัดมีหลักฐานการรับเงิน
         </p>
-      </div>
+      </section>
 
-      <!-- ③ บรรทัด -->
-      <div class="page-card overflow-hidden">
-        <div class="border-b border-line bg-canvas px-4 py-3 sm:px-5">
-          <h2 class="section-title flex items-center gap-2">
-            <i class="bi bi-list-ul text-brand-700" aria-hidden="true"></i>
-            รายการเบิกจ่าย
+      <!-- ③ รายการเบิกจ่าย -->
+      <section class="sr-card space-y-3">
+        <div class="sr-section !mb-0">
+          <h2>
+            <span>รายการเบิกจ่าย</span>
+            <span class="sr-count">{{ detail.lines.length }}</span>
           </h2>
         </div>
-        <div class="overflow-x-auto">
+
+        <!-- มือถือ: การ์ดรายบรรทัด -->
+        <div class="space-y-2.5 md:hidden">
+          <article
+            v-for="line in detail.lines"
+            :key="line.line_no"
+            class="rounded-[14px] border border-line bg-canvas/70 p-3.5"
+          >
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <p class="break-words text-sm font-bold text-ink-1">
+                  <span class="num text-ink-3">#{{ line.line_no }}</span> {{ line.description }}
+                </p>
+                <p class="mt-0.5 text-xs text-ink-3">
+                  {{ line.category_name || 'ไม่ระบุหมวด' }} · {{ line.wallet_name || '—' }}
+                </p>
+              </div>
+              <p class="num shrink-0 text-sm font-bold text-ink-1">
+                {{ formatMoney(line.amount) }}
+              </p>
+            </div>
+            <div class="mt-2 flex flex-wrap items-center gap-1.5">
+              <span
+                class="sr-tag"
+                :class="line.receipt_status === 'none' ? 'warn' : ''"
+              >
+                {{ RECEIPT_STATUS_LABELS[line.receipt_status] ?? line.receipt_status }}
+              </span>
+              <span class="sr-tag">
+                {{ FUNDING_SOURCE_LABELS[line.funding_source] ?? line.funding_source }}
+              </span>
+              <span v-if="line.budget_label" class="sr-tag">{{ line.budget_label }}</span>
+              <span v-if="line.paper_bill_count > 0" class="sr-tag num">
+                บิลกระดาษ {{ line.paper_bill_count }} ใบ
+              </span>
+            </div>
+            <p v-if="line.attachment_placeholder" class="mt-1.5 text-xs text-ink-3">
+              หมายเหตุใบเสร็จ: {{ line.attachment_placeholder }}
+            </p>
+          </article>
+          <div class="flex items-center justify-between rounded-control bg-brand-tint/45 px-3.5 py-2.5 text-sm font-bold">
+            <span class="text-ink-1">รวมทั้งสิ้น</span>
+            <span class="num text-brand">{{ formatMoney(detail.total_amount) }}</span>
+          </div>
+        </div>
+
+        <!-- เดสก์ท็อป: ตาราง -->
+        <div class="hidden overflow-x-auto md:block">
           <table class="data-table">
             <thead>
               <tr>
@@ -283,42 +415,28 @@ onMounted(() => {
             <tbody>
               <tr v-for="line in detail.lines" :key="line.line_no">
                 <td class="num text-ink-3">{{ line.line_no }}</td>
-                <td class="min-w-[12rem]">
-                  {{ line.description }}
+                <td class="min-w-[12rem] break-words">
+                  <span class="font-semibold text-ink-1">{{ line.description }}</span>
                   <span v-if="line.attachment_placeholder" class="block text-xs text-ink-3">
-                    แนบ: {{ line.attachment_placeholder }}
+                    หมายเหตุใบเสร็จ: {{ line.attachment_placeholder }}
                   </span>
                 </td>
-                <td class="text-ink-3">{{ line.category_name || '—' }}</td>
+                <td class="text-ink-2">{{ line.category_name || '—' }}</td>
                 <td class="text-ink-3">{{ line.budget_label || '—' }}</td>
-                <td class="text-ink-3">{{ line.wallet_name || '—' }}</td>
+                <td class="text-ink-2">{{ line.wallet_name || '—' }}</td>
                 <td>
                   <span
-                    class="chip"
-                    :class="
-                      line.receipt_status === 'none'
-                        ? 'bg-warn-50 text-warn-700'
-                        : 'bg-canvas text-ink-2'
-                    "
+                    class="sr-tag"
+                    :class="line.receipt_status === 'none' ? 'warn' : ''"
                   >
                     {{ RECEIPT_STATUS_LABELS[line.receipt_status] ?? line.receipt_status }}
                   </span>
                   <span class="mt-1 block text-xs text-ink-3">
                     {{ FUNDING_SOURCE_LABELS[line.funding_source] ?? line.funding_source }}
                   </span>
-                  <!-- 📎 ไฟล์หลักฐานของบรรทัดนี้ (ผูกกับ finance_transactions ของบรรทัด) -->
-                  <FinanceEvidence
-                    v-if="line.finance_transaction_id"
-                    class="mt-2"
-                    owner-type="transaction"
-                    :owner-id="line.finance_transaction_id"
-                    :can-manage="canManageFinance"
-                    kind="withdrawal_evidence"
-                    compact
-                  />
                 </td>
                 <td class="num text-right text-ink-3">{{ line.paper_bill_count }}</td>
-                <td class="num whitespace-nowrap text-right font-bold text-ink">
+                <td class="num whitespace-nowrap text-right font-bold text-ink-1">
                   {{ formatMoney(line.amount) }}
                 </td>
               </tr>
@@ -326,26 +444,39 @@ onMounted(() => {
             <tfoot>
               <tr>
                 <td colspan="7" class="text-right font-bold text-ink-2">รวมทั้งสิ้น</td>
-                <td class="num whitespace-nowrap text-right font-bold text-ink-1">
+                <td class="num whitespace-nowrap text-right font-bold text-brand">
                   {{ formatMoney(detail.total_amount) }}
                 </td>
               </tr>
             </tfoot>
           </table>
         </div>
-      </div>
+      </section>
 
-      <!-- ④ ลายเซ็น -->
-      <div class="page-card p-4 sm:p-5">
-        <h2 class="section-title mb-3 flex items-center gap-2">
-          <i class="bi bi-pen text-brand-700" aria-hidden="true"></i>
-          ลายเซ็นบนเอกสาร
-        </h2>
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
+      <!-- ④ ไฟล์หลักฐานของใบสำคัญจ่าย (รวมไฟล์ที่แนบตอนสร้าง + ไฟล์รายบรรทัด) -->
+      <section v-if="detail.pv_receipt_id" class="sr-card space-y-3" data-test="voucher-evidence">
+        <div class="sr-section !mb-0">
+          <h2>ไฟล์หลักฐาน / ใบเสร็จรับเงิน</h2>
+        </div>
+        <FinanceEvidence
+          owner-type="receipt"
+          :owner-id="detail.pv_receipt_id"
+          :can-manage="canManageFinance"
+          kind="expense_evidence"
+          include-related
+        />
+      </section>
+
+      <!-- ⑤ ลายเซ็น -->
+      <section class="sr-card space-y-3">
+        <div class="sr-section !mb-0">
+          <h2>ผู้ลงนามบนเอกสาร</h2>
+        </div>
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div
             v-for="slot in signatureSlots"
             :key="slot.role"
-            class="rounded-control bg-canvas p-3 text-center"
+            class="rounded-control bg-canvas p-3.5 text-center"
           >
             <p class="min-h-[1.25rem] text-sm font-bold text-ink-1">
               {{ slot.name || '—' }}
@@ -353,15 +484,19 @@ onMounted(() => {
             <p class="mt-1 text-xs text-ink-3">{{ slot.label }}</p>
           </div>
         </div>
-      </div>
-
-      <!-- ⑤ void — ยังไม่มีในรอบนี้ -->
-      <div class="page-card p-4 text-sm text-ink-3 sm:p-5">
-        <p class="flex items-start gap-2">
-          <i class="bi bi-lock mt-0.5 shrink-0" aria-hidden="true"></i>
-          <span>การยกเลิกเอกสารเป็นงานของระบบยกเลิก (P6.1) — หน้านี้แสดงข้อมูลเท่านั้น</span>
-        </p>
-      </div>
+      </section>
     </template>
+
+    <VoidReasonModal
+      :open="isVoidOpen"
+      title="ยกเลิกใบสำคัญจ่าย"
+      description="ระบบจะคืนเงินเข้าทุกกระเป๋าที่จ่ายไป และยกเลิกใบรับรองแทนใบเสร็จที่ออกคู่กัน (ถ้ามี) — ย้อนกลับไม่ได้"
+      :summary="voidSummary"
+      confirm-text="ยืนยันยกเลิกใบสำคัญจ่าย"
+      :busy="isVoiding"
+      :error-message="voidError"
+      @close="isVoidOpen = false"
+      @confirm="confirmVoid"
+    />
   </div>
 </template>

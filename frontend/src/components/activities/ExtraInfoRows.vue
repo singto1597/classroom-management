@@ -1,22 +1,16 @@
 <script setup lang="ts">
 /**
- * 📝 ExtraInfoRows — ตัวแก้ "ข้อมูลเพิ่มเติม" แบบ User-Friendly (หัวข้อ + ค่า)
+ * 📝 ExtraInfoRows — ตัวแก้ "ข้อมูลเพิ่มเติม" แบบ User-Friendly (หัวข้อ + ค่า) · SyncRoom v3
  * ใช้ร่วมทั้งข้อมูลเพิ่มเติมของกิจกรรม (ActivityForm) และของนักเรียน (ParticipantInfoModal)
- * - Row = หัวข้อ input + ค่า input + ปุ่มลบ
- * - ปุ่ม "เพิ่มข้อมูล" + chips quick-add (กดแล้วเพิ่มแถวที่เติมหัวข้อให้อัตโนมัติ)
- * Presentational — emit update:rows ให้ parent เป็นคนเก็บ state
- *
- * 🌟 readOnly: แสดงเป็น text (หัวข้อ : ค่า) ไม่ให้แก้ไข
  */
 import type { CustomFieldEntry } from '@/constants/activityFields'
+import SrIcon from '@/components/syncroom/SrIcon.vue'
 
 const props = defineProps<{
   rows: CustomFieldEntry[]
   quickAdd?: Array<{ label: string; key: string; placeholder: string }>
-  /** จำกัดจำนวนบรรทัด (placeholder ของช่องค่า) */
   compact?: boolean
   placeholder?: string
-  /** 🌟 โหมดแสดงผลอย่างเดียว — ไม่มี input/ปุ่มเพิ่ม/ลบ */
   readOnly?: boolean
 }>()
 
@@ -43,7 +37,7 @@ function removeRow(index: number) {
 
 <template>
   <div>
-    <!-- 🌟 readOnly: แสดงเป็น text (หัวข้อ : ค่า) -->
+    <!-- readOnly -->
     <template v-if="readOnly">
       <div
         v-if="rows.length === 0"
@@ -57,28 +51,27 @@ function removeRow(index: number) {
           :key="index"
           class="flex flex-col gap-x-2 gap-y-0.5 rounded-control border border-line bg-canvas px-3 py-2 text-sm sm:flex-row sm:items-baseline"
         >
-          <span v-if="row.label" class="shrink-0 text-xs font-bold text-brand-700">{{ row.label }}:</span>
+          <span v-if="row.label" class="shrink-0 text-xs font-bold text-brand">{{ row.label }}:</span>
           <span class="min-w-0 break-words text-ink-2">{{ row.value }}</span>
         </div>
       </div>
     </template>
 
-    <!-- 🔧 โหมดแก้ไข -->
+    <!-- โหมดแก้ไข -->
     <template v-else>
-      <!-- Quick-add chips -->
       <div v-if="quickAdd && quickAdd.length > 0" class="mb-3 flex flex-wrap gap-2">
         <button
           v-for="q in quickAdd"
           :key="q.key"
           type="button"
+          class="inline-flex min-h-11 items-center gap-1.5 rounded-[10px] bg-brand-tint px-3.5 text-xs font-bold text-brand transition-colors hover:bg-brand-100 active:scale-[0.97]"
           @click="addRow({ label: q.label, value: '' })"
-          class="chip min-h-11 bg-brand-50 px-3.5 text-xs text-brand-700 transition-colors hover:bg-brand-100 active:scale-[0.97]"
         >
-          <i class="bi bi-plus-lg" aria-hidden="true"></i> {{ q.label }}
+          <SrIcon name="plus" :size="14" />
+          <span>{{ q.label }}</span>
         </button>
       </div>
 
-      <!-- Rows -->
       <div
         v-if="rows.length === 0"
         class="rounded-control border border-line bg-canvas py-5 text-center text-xs text-ink-3"
@@ -96,39 +89,39 @@ function removeRow(index: number) {
             <input
               :value="row.label"
               type="text"
-              :placeholder="compact ? 'หัวข้อ' : 'หัวข้อ (เช่น อาหารที่แพ้, ไซส์รองเท้า)'"
+              :placeholder="compact ? 'หัวข้อ' : 'หัวข้อ (เช่น สถานที่, อาหารที่แพ้)'"
               aria-label="หัวข้อ"
-              @input="(e: Event) => updateRow(index, { label: (e.target as HTMLInputElement).value })"
               class="field min-w-0 flex-1"
+              @input="(e: Event) => updateRow(index, { label: (e.target as HTMLInputElement).value })"
             />
             <input
               :value="row.value"
               type="text"
               :placeholder="placeholder || 'ค่า'"
               aria-label="ค่า"
-              @input="(e: Event) => updateRow(index, { value: (e.target as HTMLInputElement).value })"
               class="field min-w-0 flex-1"
+              @input="(e: Event) => updateRow(index, { value: (e.target as HTMLInputElement).value })"
             />
           </div>
           <button
             type="button"
-            @click="removeRow(index)"
-            class="flex h-11 w-11 shrink-0 items-center justify-center rounded-control text-ink-3 transition-colors hover:bg-danger-50 hover:text-danger-600 sm:h-9 sm:w-9"
+            class="flex h-11 w-11 shrink-0 items-center justify-center rounded-control text-ink-3 transition-colors hover:bg-danger-50 hover:text-danger-600"
             title="ลบข้อมูลนี้"
             aria-label="ลบข้อมูลนี้"
+            @click="removeRow(index)"
           >
-            <i class="bi bi-x-lg" aria-hidden="true"></i>
+            <SrIcon name="x" :size="16" />
           </button>
         </div>
       </div>
 
-      <!-- เพิ่มข้อมูล -->
       <button
         type="button"
+        class="btn-soft-ui mt-3 w-full sm:w-auto"
         @click="addRow()"
-        class="btn-ghost-ui mt-3 w-full sm:w-auto"
       >
-        <i class="bi bi-plus-lg" aria-hidden="true"></i> เพิ่มข้อมูล
+        <SrIcon name="plus" :size="16" />
+        <span>เพิ่มข้อมูล</span>
       </button>
     </template>
   </div>

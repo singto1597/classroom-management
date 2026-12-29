@@ -42,9 +42,9 @@ async def _require_member(pool: asyncpg.Pool, room_id: int, user_id: int) -> Non
     summary="ประกาศของห้อง (ปักหมุด + ใหม่สุดก่อน, แบ่งหน้าด้วย before_id)",
 )
 async def list_announcements(
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
     limit: int = Query(
         notification_service.DEFAULT_PAGE_SIZE, ge=1, le=notification_service.MAX_PAGE_SIZE
     ),
@@ -83,9 +83,9 @@ async def list_announcements(
 async def create_announcement(
     payload: AnnouncementCreate,
     request: Request,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     client_source, actor = get_audit_context(request, user_ctx)
     try:
@@ -118,9 +118,9 @@ async def create_announcement(
 )
 async def get_announcement(
     announcement_id: int,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     user_id = int(user_ctx["user_id"])
     try:
@@ -146,9 +146,9 @@ async def update_announcement(
     announcement_id: int,
     payload: AnnouncementUpdate,
     request: Request,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     client_source, actor = get_audit_context(request, user_ctx)
     try:
@@ -177,9 +177,9 @@ async def archive_announcement(
     announcement_id: int,
     request: Request,
     archived: bool = Query(True, description="false = เอากลับมาเป็นประกาศปกติ"),
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     client_source, actor = get_audit_context(request, user_ctx)
     try:
@@ -206,9 +206,9 @@ async def archive_announcement(
 )
 async def mark_announcement_read(
     announcement_id: int,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     user_id = int(user_ctx["user_id"])
     try:

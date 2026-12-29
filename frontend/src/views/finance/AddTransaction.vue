@@ -1,22 +1,29 @@
 <script setup lang="ts">
+/**
+ * 💸 บันทึกรายการเงิน (รายจ่าย / รายรับ / โอนระหว่างกระเป๋า) — SyncRoom v3 (ข้อ 46)
+ *
+ * - แถบเลือกโหมดชุดเดียว (ซิงก์ `?tab=transfer|income|expense`)
+ * - โหมดโอนเงินแสดงยอดคงเหลือทั้งต้นทางและปลายทาง + ตัวอย่างยอดก่อน/หลังโอน + เงินรวมคงที่
+ * - ตรวจต้นทาง ≠ ปลายทาง, ยอด > 0, ไม่เกินยอดต้นทาง ทั้งแบบสดและก่อนส่ง พร้อม idempotency_key
+ */
 import { ref, onMounted, computed, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { FinanceService } from '@/services/finance';
-import type { Account, Category } from '@/types/finance';
+import type { Account, Category, FinanceAttachmentKind } from '@/types/finance';
 import { useAuthStore } from '@/stores/auth';
 import { downloadBlob } from '@/utils/download';
+import { formatMoney, newIdempotencyKey, roundMoney } from '@/utils/money';
+import { uploadFinanceFilesWithProgress } from '@/utils/financeAttachmentUpload';
 
 import PageIntro from '@/components/ui/PageIntro.vue';
 import StateBlock from '@/components/ui/StateBlock.vue';
 import SkeletonRows from '@/components/ui/SkeletonRows.vue';
 import AppTabs from '@/components/ui/AppTabs.vue';
 import AppButton from '@/components/ui/AppButton.vue';
+import SrIcon from '@/components/syncroom/SrIcon.vue';
 import FinanceFileUploader from '@/components/finance/FinanceFileUploader.vue';
 import type { AppTabItem } from '@/components/ui/AppTabs.vue';
 import { useDialog } from '@/composables/useDialog';
-import { newIdempotencyKey } from '@/utils/money';
-import { uploadFinanceFilesWithProgress } from '@/utils/financeAttachmentUpload';
-import type { FinanceAttachmentKind } from '@/types/finance';
 
 const authStore = useAuthStore();
 const route = useRoute();
@@ -25,23 +32,19 @@ const dialog = useDialog();
 
 const currentServerId = authStore.currentRoomId!;
 const currentUserName = authStore.currentUserName!;
+const canManageFinance = computed(() => authStore.canManageFinance);
 
 const accounts = ref<Account[]>([]);
 const categories = ref<Category[]>([]);
+
 const parseQueryTab = (raw: unknown): 'expense' | 'income' | 'transfer' =>
   raw === 'income' || raw === 'transfer' || raw === 'expense' ? raw : 'expense';
-const activeTab = ref<'expense' | 'income' | 'transfer'>(parseQueryTab(route.query.tab));
-watch(
-  () => route.query.tab,
-  (val) => {
-    const next = parseQueryTab(val);
-    if (next !== activeTab.value) switchTab(next);
-  },
-);
-const isLoading = ref(true);
-const isSubmitting = ref(false);
 
-// รายการแท็บสำหรับ segmented control (พิมพ์ type ไว้ให้ template รู้จัก union โดยไม่ต้อง cast)
+const activeTab = ref<'expense' | 'income' | 'transfer'>(parseQueryTab(route.query.tab));
+const isLoading = ref(canManageFinance.value);
+const isSubmitting = ref(false);
+const hasError = ref(false);
+
 const TAB_VALUES: readonly ('expense' | 'income' | 'transfer')[] = ['expense', 'income', 'transfer'];
 const tabs: AppTabItem[] = [
   { value: 'expense', label: 'รายจ่าย' },
@@ -49,23 +52,17 @@ const tabs: AppTabItem[] = [
   { value: 'transfer', label: 'โอนเงิน' },
 ];
 
-// สถานะผิดพลาดสำหรับ StateBlock (แสดงผลเท่านั้น ไม่กระทบการเรียก API)
-const hasError = ref(false);
-
-// Form States
 const form = ref({
-  amount: 0,
+  amount: 0 as number | '',
   account_id: '',
   category_id: '',
   description: '',
   from_account_id: '',
   to_account_id: '',
-  // 🧾 [F6] ข้อมูลที่พิมพ์ลงบน "ใบสำคัญจ่าย" / "ใบรับเงิน"
   payee_name: '',
-  approver_name: ''
+  approver_name: '',
 });
 
-/** 📎 ไฟล์หลักฐานที่เลือกไว้ก่อนบันทึก — อัปโหลดหลังรายการถูกสร้าง (มี transaction_id) */
 const evidenceFiles = ref<File[]>([]);
 const transferIdempotencyKey = ref<string>(newIdempotencyKey());
 const pendingRetryTxId = ref<number | null>(null);
@@ -74,12 +71,16 @@ const pendingRetryFiles = ref<File[]>([]);
 const isRetryingAttachments = ref(false);
 
 const fetchInitData = async () => {
+  if (!canManageFinance.value) {
+    isLoading.value = false;
+    return;
+  }
   isLoading.value = true;
   hasError.value = false;
   try {
     const [accRes, catRes] = await Promise.all([
       FinanceService.getAccounts(currentServerId),
-      FinanceService.getCategories(currentServerId)
+      FinanceService.getCategories(currentServerId),
     ]);
     accounts.value = accRes;
     categories.value = catRes;
@@ -93,34 +94,77 @@ const fetchInitData = async () => {
 
 const filteredCategories = computed(() => {
   if (activeTab.value === 'transfer') return [];
-  return categories.value.filter(c => c.category_type === activeTab.value);
+  return categories.value.filter((c) => c.category_type === activeTab.value);
 });
 
-// ข้อความบนปุ่มยืนยัน — แยกออกมาเพื่อให้คง accessible name ไว้ระหว่างส่งข้อมูล
+const numericAmount = computed(() => {
+  const n = Number(form.value.amount);
+  return Number.isFinite(n) ? roundMoney(n) : 0;
+});
+
+const fromAccount = computed(() =>
+  accounts.value.find((a) => String(a.id) === String(form.value.from_account_id)) ?? null,
+);
+const toAccount = computed(() =>
+  accounts.value.find((a) => String(a.id) === String(form.value.to_account_id)) ?? null,
+);
+
+const isSameTransferAccount = computed(
+  () =>
+    activeTab.value === 'transfer' &&
+    Boolean(form.value.from_account_id) &&
+    String(form.value.from_account_id) === String(form.value.to_account_id),
+);
+
+const isOverSourceBalance = computed(
+  () =>
+    activeTab.value === 'transfer' &&
+    fromAccount.value !== null &&
+    numericAmount.value > roundMoney(Number(fromAccount.value.balance)),
+);
+
+const transferPreview = computed(() => {
+  if (
+    activeTab.value !== 'transfer' ||
+    !fromAccount.value ||
+    !toAccount.value ||
+    isSameTransferAccount.value ||
+    numericAmount.value <= 0
+  ) {
+    return null;
+  }
+  const fromBefore = roundMoney(Number(fromAccount.value.balance));
+  const toBefore = roundMoney(Number(toAccount.value.balance));
+  const amt = numericAmount.value;
+  return {
+    fromName: fromAccount.value.account_name,
+    toName: toAccount.value.account_name,
+    fromAfter: roundMoney(fromBefore - amt),
+    toAfter: roundMoney(toBefore + amt),
+    pairTotal: roundMoney(fromBefore + toBefore),
+  };
+});
+
 const submitLabel = computed(() =>
-  activeTab.value === 'expense' ? 'บันทึกรายจ่าย' : activeTab.value === 'income' ? 'บันทึกรายรับ' : 'ยืนยันการโอนเงิน'
+  activeTab.value === 'expense'
+    ? 'บันทึกรายจ่าย'
+    : activeTab.value === 'income'
+      ? 'บันทึกรายรับ'
+      : 'ยืนยันการโอนเงิน',
 );
 
-// จัดรูปแบบเงินให้ตรงกับหน้าอื่นในระบบ (ทศนิยม 2 ตำแหน่งเสมอ)
-const formatMoney = (num: number) => {
-  return new Intl.NumberFormat('th-TH', { minimumFractionDigits: 2 }).format(num);
-};
-
-/**
- * 🧾 ป้ายของช่อง "อีกฝ่าย" ของรายการ
- *
- * 🔴 ชื่อเดียวกันแต่ความหมายกลับกันตามชนิดรายการ — และ **บังคับทั้งสองฝั่ง** เพราะ
- *    ทั้งใบสำคัญจ่าย (`PV-`) และใบรับเงิน (`INC-`) พิมพ์ชื่อนั้นลงบนกระดาษที่แจกจริง
- *    ⇒ ไม่มีคำตอบที่ถูกสำหรับ "ปล่อยว่าง" (ฝั่ง backend ตอบ 400 ถ้าว่าง — ดู
- *    `FinanceService.add_transaction`)
- */
 const payeeLabel = computed(() =>
-  activeTab.value === 'income' ? 'ผู้จ่ายเงิน/แหล่งที่มา' : 'ผู้เบิก/ผู้รับเงิน'
+  activeTab.value === 'income' ? 'ผู้จ่ายเงิน/แหล่งที่มา' : 'ผู้เบิก/ผู้รับเงิน',
 );
 
-// 🔄 เมื่อสลับแท็บ ให้เคลียร์ค่าที่เลือกไว้ เพื่อไม่ให้ส่ง id ค้างจาก tab ก่อน
-//    ⚠️ `payee_name` ต้องเคลียร์ด้วย — ชื่อที่กรอกในแท็บรายจ่าย ("ผู้เบิก") จะกลายเป็น
-//       "ผู้จ่ายเงิน" ทันทีที่สลับแท็บ ซึ่งเป็นคนละคนกันได้
+const pageTitle = computed(() =>
+  activeTab.value === 'transfer'
+    ? 'โอนเงินระหว่างกระเป๋า'
+    : activeTab.value === 'income'
+      ? 'บันทึกรายรับ'
+      : 'บันทึกรายจ่าย',
+);
+
 const switchTab = (tab: 'expense' | 'income' | 'transfer') => {
   activeTab.value = tab;
   form.value.account_id = '';
@@ -135,36 +179,42 @@ const switchTab = (tab: 'expense' | 'income' | 'transfer') => {
   }
 };
 
+watch(
+  () => route.query.tab,
+  (val) => {
+    const next = parseQueryTab(val);
+    if (next !== activeTab.value) switchTab(next);
+  },
+);
+
 const setTab = (value: string) => {
   if (!TAB_VALUES.includes(value as 'expense' | 'income' | 'transfer')) return;
-  switchTab(value as 'expense' | 'income' | 'transfer');
+  const next = value as 'expense' | 'income' | 'transfer';
+  switchTab(next);
+  if (route.query.tab !== next) {
+    void router.replace({ query: { ...route.query, tab: next } });
+  }
 };
 
-/**
- * 🖨️ แจ้งผลสำเร็จ + เสนอโหลด PDF ของเอกสารที่เพิ่งออกให้
- *
- * ถ้าไม่มีเลขเอกสาร (เช่นเส้นทางที่ไม่ได้ออกเอกสาร) จะถอยไปใช้กล่องสำเร็จแบบเดิม
- * ⚠️ ข้อความใช้ `text` ไม่ใช่ `html` — เลขที่เอกสารมาจากเซิร์ฟเวอร์ อย่าให้มันกลายเป็นมาร์กอัป
- */
 const offerDocumentDownload = async (
   receiptNo: string | null,
   docType: string | null,
-  docTypeLabel: string | null
+  docTypeLabel: string | null,
 ) => {
   if (!receiptNo) {
     await dialog.fire({
       icon: 'success',
-      title: 'บันทึกสำเร็จ!',
+      title: 'บันทึกสำเร็จแล้ว',
       text: 'รายการของคุณถูกบันทึกเรียบร้อยแล้ว',
-      timer: 1500
+      timer: 1500,
     });
     return;
   }
 
   const answer = await dialog.confirm(
-    'บันทึกสำเร็จ!',
+    'บันทึกสำเร็จแล้ว',
     `ออก${docTypeLabel ?? 'เอกสาร'} เลขที่ ${receiptNo} แล้ว`,
-    { icon: 'success', confirmButtonText: 'ดาวน์โหลด PDF', cancelButtonText: 'ปิด' }
+    { icon: 'success', confirmButtonText: 'ดาวน์โหลด PDF', cancelButtonText: 'ปิด' },
   );
 
   if (!answer.isConfirmed) return;
@@ -173,37 +223,52 @@ const offerDocumentDownload = async (
     const blob = await FinanceService.downloadReceiptPdf(currentServerId, receiptNo);
     downloadBlob(blob, `${docType ?? 'document'}-${receiptNo}.pdf`);
   } catch (error: unknown) {
-    // 502 = Gotenberg ล่ม (ไม่ใช่ 500 ของโค้ดเรา) — service แปลงเป็นข้อความไทยให้แล้ว
-    // 🔑 รายการถูกบันทึกไปแล้ว ⇒ ต้องบอกให้ชัด ไม่งั้นผู้ใช้จะกดบันทึกซ้ำ
     void dialog.alert(
       'สร้างไฟล์ PDF ไม่สำเร็จ',
       `${error instanceof Error ? error.message : 'กรุณาลองใหม่อีกครั้ง'} — รายการถูกบันทึกแล้ว สามารถโหลดเอกสารซ้ำได้ที่ทะเบียนเอกสาร`,
-      'error'
+      'error',
     );
   }
 };
 
 const handleSubmit = async () => {
-  if (activeTab.value === 'transfer') {
-    if (form.value.from_account_id === form.value.to_account_id) {
-      void dialog.alert('ห๊ะ!', 'จะโอนเข้ากระเป๋าตัวเองทำไมครับพี่!', 'warning');
-      return;
-    }
+  if (!canManageFinance.value) {
+    void dialog.alert('ไม่มีสิทธิ์', 'ต้องมีสิทธิ์จัดการการเงิน (MANAGE_FINANCE) จึงจะบันทึกรายการได้', 'error');
+    return;
   }
 
-  // ✅ ป้องกันกรอกจำนวนเงินติดลบ / ศูนย์
-  if (!form.value.amount || Number(form.value.amount) <= 0) {
+  if (!numericAmount.value || numericAmount.value <= 0) {
     void dialog.alert('ตรวจสอบจำนวนเงิน', 'กรุณากรอกจำนวนเงินที่มากกว่า 0', 'warning');
     return;
   }
 
-  // 🧾 ตรวจ "อีกฝ่าย" ที่ฝั่งจอก่อน เพื่อให้ได้ข้อความที่บอกทางออกทันที
-  //    (backend บังคับซ้ำที่ชั้น service — ด่านนี้ไม่ใช่ด่านเดียว)
-  if (activeTab.value !== 'transfer' && !form.value.payee_name.trim()) {
+  if (!form.value.description.trim()) {
+    void dialog.alert('ตรวจสอบรายละเอียด', 'กรุณาระบุรายละเอียดของรายการ', 'warning');
+    return;
+  }
+
+  if (activeTab.value === 'transfer') {
+    if (!form.value.from_account_id || !form.value.to_account_id) {
+      void dialog.alert('เลือกบัญชีไม่ครบ', 'กรุณาเลือกทั้งกระเป๋าต้นทางและกระเป๋าปลายทาง', 'warning');
+      return;
+    }
+    if (isSameTransferAccount.value) {
+      void dialog.alert('เลือกบัญชีไม่ถูกต้อง', 'บัญชีต้นทางและปลายทางต้องเป็นคนละกระเป๋า', 'warning');
+      return;
+    }
+    if (isOverSourceBalance.value && fromAccount.value) {
+      void dialog.alert(
+        'ยอดเงินต้นทางไม่เพียงพอ',
+        `กระเป๋า "${fromAccount.value.account_name}" มียอดคงเหลือ ${formatMoney(fromAccount.value.balance)}`,
+        'warning',
+      );
+      return;
+    }
+  } else if (!form.value.payee_name.trim()) {
     void dialog.alert(
       `ตรวจสอบ${payeeLabel.value}`,
       'กรุณาระบุชื่อคู่กรณี เพราะชื่อนี้พิมพ์ลงบนเอกสารที่ออกให้',
-      'warning'
+      'warning',
     );
     return;
   }
@@ -214,8 +279,8 @@ const handleSubmit = async () => {
       const transferRes = await FinanceService.transferMoney(currentServerId, {
         from_account_id: Number(form.value.from_account_id),
         to_account_id: Number(form.value.to_account_id),
-        amount: form.value.amount,
-        description: form.value.description,
+        amount: numericAmount.value,
+        description: form.value.description.trim(),
         user_name: currentUserName,
         idempotency_key: transferIdempotencyKey.value,
       });
@@ -240,27 +305,23 @@ const handleSubmit = async () => {
       transferIdempotencyKey.value = newIdempotencyKey();
       await dialog.fire({
         icon: 'success',
-        title: 'บันทึกสำเร็จ!',
-        text: 'รายการโอนเงินของคุณถูกบันทึกเรียบร้อยแล้ว',
-        timer: 1500
+        title: 'โอนเงินสำเร็จแล้ว',
+        text: 'ยอดเงินระหว่างกระเป๋าถูกอัปเดตเรียบร้อยแล้ว',
+        timer: 1500,
       });
     } else {
       const result = await FinanceService.addTransaction(currentServerId, {
         account_id: Number(form.value.account_id),
         category_id: Number(form.value.category_id),
-        amount: form.value.amount,
-        description: form.value.description,
+        amount: numericAmount.value,
+        description: form.value.description.trim(),
         transaction_type: activeTab.value,
         payee_name: form.value.payee_name.trim(),
-        // 🖊️ ผู้อนุมัติ/เอกสารแนบเป็นเรื่องของ "ใบสำคัญจ่าย" ⇒ แท็บรายรับไม่ส่งไป
         approver_name: activeTab.value === 'expense' ? form.value.approver_name.trim() || null : null,
-        // 📎 จำนวนเอกสารแนบ = จำนวนไฟล์ที่ผู้ใช้เลือก (ไม่ต้องกรอกเอง)
-        //    ค่านี้ถูก snapshot ลงเอกสารที่ออกตอนสร้าง ⇒ แก้ย้อนหลังไม่ได้โดยเจตนา
         attachment_count: evidenceFiles.value.length,
-        user_name: currentUserName
+        user_name: currentUserName,
       });
 
-      // 📎 อัปโหลดหลักฐานที่เลือกไว้ (ถ้ามี) — **หลัง**รายการถูกสร้างแล้วเท่านั้น
       const transactionId = result.transaction_id ?? null;
       if (transactionId != null && evidenceFiles.value.length) {
         const kind: FinanceAttachmentKind =
@@ -280,16 +341,18 @@ const handleSubmit = async () => {
         }
       }
 
-      // 🖨️ เสนอทางโหลดเอกสารที่เพิ่งออก — ใช้เส้นทาง PDF เดิมของทะเบียนเอกสาร
-      //    (ไม่เขียนเส้นทางใหม่ · ถ้า Gotenberg ล่ม ผู้ใช้ยังบันทึกสำเร็จไปแล้ว)
-      await offerDocumentDownload(result.receipt_no ?? null, result.doc_type ?? null, result.doc_type_label ?? null);
+      await offerDocumentDownload(
+        result.receipt_no ?? null,
+        result.doc_type ?? null,
+        result.doc_type_label ?? null,
+      );
     }
 
-    router.push('/finance/documents');
+    await router.push('/finance/documents');
   } catch (error: unknown) {
     void dialog.alert(
-      'พัง!',
-      error instanceof Error ? error.message : 'บันทึกรายการไม่สำเร็จ',
+      'บันทึกรายการไม่สำเร็จ',
+      error instanceof Error ? error.message : 'ไม่สามารถบันทึกรายการได้ กรุณาลองใหม่อีกครั้ง',
       'error',
     );
   } finally {
@@ -313,25 +376,37 @@ const retryPendingAttachments = async () => {
     if (!pendingRetryFiles.value.length) {
       pendingRetryTxId.value = null;
       dialog.notify('แนบไฟล์หลักฐานครบแล้ว');
-      router.push('/finance/documents');
+      await router.push('/finance/documents');
     }
   } finally {
     isRetryingAttachments.value = false;
   }
 };
 
-onMounted(() => {
-  fetchInitData();
-});
+onMounted(fetchInitData);
 </script>
 
 <template>
-  <div class="space-y-4 sm:space-y-5">
-    <PageIntro></PageIntro>
+  <div class="space-y-4">
+    <PageIntro :title="pageTitle" />
 
-    <!-- สถานะโหลด / ผิดพลาด / ยังไม่มีกระเป๋าเงิน -->
-    <SkeletonRows v-if="isLoading" :rows="4" height="h-14" />
+    <StateBlock
+      v-if="!canManageFinance"
+      variant="error"
+      icon="bi-shield-lock"
+      title="ไม่มีสิทธิ์บันทึกรายการเงิน"
+      hint="ต้องมีสิทธิ์จัดการการเงิน (MANAGE_FINANCE) — ติดต่อผู้ดูแลห้องหากจำเป็น"
+    >
+      <RouterLink to="/finance" class="btn-ghost-ui mt-1.5">
+        <SrIcon name="arrow-left" :size="17" />
+        <span>กลับหน้าการเงิน</span>
+      </RouterLink>
+    </StateBlock>
+
+    <SkeletonRows v-else-if="isLoading" :rows="4" height="h-14" />
+
     <StateBlock v-else-if="hasError" variant="error" @retry="fetchInitData" />
+
     <StateBlock
       v-else-if="!accounts.length"
       variant="empty"
@@ -340,7 +415,7 @@ onMounted(() => {
     />
 
     <template v-else>
-      <!-- เลือกประเภท: segmented ขอบบาง -->
+      <!-- แถบเลือกโหมดชุดเดียว (ไม่ซ้ำซ้อน) -->
       <AppTabs
         :model-value="activeTab"
         :tabs="tabs"
@@ -349,9 +424,9 @@ onMounted(() => {
         @update:model-value="setTab"
       />
 
-      <div
+      <section
         v-if="pendingRetryTxId !== null && pendingRetryFiles.length"
-        class="page-card space-y-3 border-warn-200 bg-warn-50 p-4 text-sm text-warn-700 sm:p-5"
+        class="sr-card space-y-3 border-warn-200 bg-warn-50 text-sm text-warn-700"
       >
         <p class="font-bold">
           บันทึกรายการเงินสำเร็จแล้ว แต่แนบไฟล์ไม่สำเร็จ {{ pendingRetryFiles.length }} ไฟล์
@@ -366,8 +441,7 @@ onMounted(() => {
             :loading="isRetryingAttachments"
             @click="retryPendingAttachments"
           >
-            <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
-            ลองแนบ {{ pendingRetryFiles.length }} ไฟล์ใหม่
+            <span>ลองแนบ {{ pendingRetryFiles.length }} ไฟล์ใหม่</span>
           </AppButton>
           <AppButton
             variant="secondary"
@@ -377,11 +451,10 @@ onMounted(() => {
             ข้ามไปหน้าเอกสาร
           </AppButton>
         </div>
-      </div>
+      </section>
 
-      <div v-else class="page-card p-4 sm:p-6">
+      <section v-else class="sr-card">
         <form class="space-y-4" @submit.prevent="handleSubmit">
-          <!-- จำนวนเงิน -->
           <div>
             <label class="field-label" for="amount">จำนวนเงิน (฿)</label>
             <input
@@ -390,6 +463,7 @@ onMounted(() => {
               class="field num text-right !text-xl font-bold"
               type="number"
               inputmode="decimal"
+              min="0.01"
               step="0.01"
               placeholder="0.00"
               required
@@ -397,36 +471,65 @@ onMounted(() => {
             />
           </div>
 
-          <!-- บัญชีปลายทาง (ไม่ใช่โอน) -->
           <div v-if="activeTab !== 'transfer'">
             <label class="field-label" for="accountId">บัญชี/กระเป๋าเงิน</label>
             <select id="accountId" v-model="form.account_id" class="field" required>
               <option value="" disabled>-- เลือกบัญชี --</option>
               <option v-for="acc in accounts" :key="acc.id" :value="acc.id">
-                {{ acc.account_name }} (เหลือ ฿{{ formatMoney(acc.balance) }})
+                {{ acc.account_name }} (เหลือ {{ formatMoney(acc.balance) }})
               </option>
             </select>
           </div>
 
-          <!-- บัญชีต้นทาง/ปลายทาง (โอนเงิน) -->
-          <div v-if="activeTab === 'transfer'" class="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
-            <div>
-              <label class="field-label" for="fromAccountId">โอนจาก</label>
-              <select id="fromAccountId" v-model="form.from_account_id" class="field" required>
-                <option value="" disabled>-- ต้นทาง --</option>
-                <option v-for="acc in accounts" :key="acc.id" :value="acc.id">{{ acc.account_name }}</option>
-              </select>
+          <div v-if="activeTab === 'transfer'" class="space-y-3">
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
+              <div>
+                <label class="field-label" for="fromAccountId">โอนจาก (ต้นทาง)</label>
+                <select id="fromAccountId" v-model="form.from_account_id" class="field" required>
+                  <option value="" disabled>-- เลือกกระเป๋าต้นทาง --</option>
+                  <option v-for="acc in accounts" :key="acc.id" :value="acc.id">
+                    {{ acc.account_name }} (เหลือ {{ formatMoney(acc.balance) }})
+                  </option>
+                </select>
+              </div>
+              <div>
+                <label class="field-label" for="toAccountId">เข้าสู่ (ปลายทาง)</label>
+                <select id="toAccountId" v-model="form.to_account_id" class="field" required>
+                  <option value="" disabled>-- เลือกกระเป๋าปลายทาง --</option>
+                  <option v-for="acc in accounts" :key="acc.id" :value="acc.id">
+                    {{ acc.account_name }} (เหลือ {{ formatMoney(acc.balance) }})
+                  </option>
+                </select>
+              </div>
             </div>
-            <div>
-              <label class="field-label" for="toAccountId">เข้าสู่</label>
-              <select id="toAccountId" v-model="form.to_account_id" class="field" required>
-                <option value="" disabled>-- ปลายทาง --</option>
-                <option v-for="acc in accounts" :key="acc.id" :value="acc.id">{{ acc.account_name }}</option>
-              </select>
+
+            <p v-if="isSameTransferAccount" class="text-xs font-semibold text-danger-600">
+              บัญชีต้นทางและปลายทางต้องเป็นคนละกระเป๋า
+            </p>
+            <p v-else-if="isOverSourceBalance && fromAccount" class="text-xs font-semibold text-danger-600">
+              ยอดโอนเกินเงินคงเหลือในกระเป๋าต้นทาง ({{ formatMoney(fromAccount.balance) }})
+            </p>
+
+            <!-- สรุปผลหลังโอน (ยืนยันเงินรวมเท่าเดิม) -->
+            <div
+              v-if="transferPreview && !isOverSourceBalance"
+              class="rounded-[14px] border border-line bg-canvas px-4 py-3 text-xs text-ink-2 space-y-1.5"
+            >
+              <div class="flex items-center justify-between gap-2">
+                <span>{{ transferPreview.fromName }} หลังโอน</span>
+                <b class="num text-ink-1">{{ formatMoney(transferPreview.fromAfter) }}</b>
+              </div>
+              <div class="flex items-center justify-between gap-2">
+                <span>{{ transferPreview.toName }} หลังโอน</span>
+                <b class="num text-ok-700">{{ formatMoney(transferPreview.toAfter) }}</b>
+              </div>
+              <div class="flex items-center justify-between gap-2 border-t border-line pt-1.5 font-semibold text-ink-1">
+                <span>ยอดรวมทั้งสองกระเป๋า (คงที่)</span>
+                <b class="num">{{ formatMoney(transferPreview.pairTotal) }}</b>
+              </div>
             </div>
           </div>
 
-          <!-- หมวดหมู่ (ไม่ใช่โอน) -->
           <div v-if="activeTab !== 'transfer'">
             <label class="field-label" for="categoryId">หมวดหมู่</label>
             <select id="categoryId" v-model="form.category_id" class="field" required>
@@ -437,7 +540,6 @@ onMounted(() => {
             </select>
           </div>
 
-          <!-- รายละเอียด -->
           <div>
             <label class="field-label" for="description">รายละเอียด (บันทึกช่วยจำ)</label>
             <input
@@ -445,12 +547,15 @@ onMounted(() => {
               v-model="form.description"
               class="field"
               type="text"
-              placeholder="เช่น ซื้อเครื่องเขียน, ค่าขนมเพื่อน..."
+              :placeholder="
+                activeTab === 'transfer'
+                  ? 'เช่น นำฝากเงินสดเข้าบัญชีธนาคารห้อง'
+                  : 'เช่น ซื้อเครื่องเขียน, ค่าอุปกรณ์กิจกรรม'
+              "
               required
             />
           </div>
 
-          <!-- 🧾 คู่กรณีของรายการ — พิมพ์ลงบนใบสำคัญจ่าย/ใบรับเงิน (บังคับ) -->
           <div v-if="activeTab !== 'transfer'">
             <label class="field-label" for="payeeName">
               {{ payeeLabel }} <span class="text-danger-600">*</span>
@@ -462,7 +567,7 @@ onMounted(() => {
               type="text"
               maxlength="150"
               :placeholder="
-                activeTab === 'income' ? 'เช่น ผู้ปกครองนายสมชาย / งานวันเกิด' : 'เช่น นายสมชาย ใจดี'
+                activeTab === 'income' ? 'เช่น ผู้ปกครองนายสมชาย / งานโรงเรียน' : 'เช่น นายสมชาย ใจดี'
               "
               required
             />
@@ -471,7 +576,6 @@ onMounted(() => {
             </p>
           </div>
 
-          <!-- 🖊️ ผู้อนุมัติ + เอกสารแนบ — เฉพาะใบสำคัญจ่าย (ฝั่งรายรับไม่มีช่องนี้บนกระดาษ) -->
           <div v-if="activeTab === 'expense'" class="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
             <div>
               <label class="field-label" for="approverName">ผู้อนุมัติ (ถ้ามี)</label>
@@ -486,7 +590,6 @@ onMounted(() => {
             </div>
           </div>
 
-          <!-- 📎 หลักฐาน (ไม่บังคับ) — รูปภาพหรือ PDF, รองรับทุกแท็บรวมถึงโอนเงิน -->
           <div>
             <label class="field-label">ไฟล์หลักฐาน / สลิป (ไม่บังคับ)</label>
             <FinanceFileUploader
@@ -507,17 +610,17 @@ onMounted(() => {
           </div>
 
           <div class="border-t border-line pt-3 sm:pt-4">
-            <button type="submit" class="btn-primary w-full py-3" :disabled="isSubmitting">
-              <span
-                v-if="isSubmitting"
-                class="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white"
-                aria-hidden="true"
-              ></span>
-              <span>{{ isSubmitting ? 'กำลังบันทึก...' : submitLabel }}</span>
+            <button
+              type="submit"
+              class="btn-primary w-full py-3"
+              :disabled="isSubmitting || isSameTransferAccount || isOverSourceBalance"
+            >
+              <SrIcon v-if="!isSubmitting" name="swap" :size="18" />
+              <span>{{ isSubmitting ? 'กำลังบันทึก…' : submitLabel }}</span>
             </button>
           </div>
         </form>
-      </div>
+      </section>
     </template>
   </div>
 </template>

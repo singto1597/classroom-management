@@ -1,24 +1,26 @@
 /**
- * 🎨 สีสำหรับโค้ด JavaScript — SweetAlert2, Chart.js, Canvas Pixel-Art และ SVG ของ SyncRoom v2
+ * 🎨 สีสำหรับโค้ด JavaScript — SweetAlert2, Chart.js, Canvas Pixel-Art และ SVG ของ SyncRoom v3
  *
  * ⚠️ ไฟล์นี้เป็นหนึ่งในสองที่อนุญาตให้มี hex (อีกที่คือ `src/assets/main.css`)
  *    ด่าน `npm run lint:colors` ตรวจ — อย่าเพิ่ม hex ที่อื่น
  */
 
 export const UI_COLOR = {
-  // ── SyncRoom v2 Neutrals ──────────────────────────────────────────────
+  // ── SyncRoom v3 Neutrals ──────────────────────────────────────────────
   canvas: '#f6f7fa',
   line: '#e6e8ee',
   ink1: '#202432',
   ink2: '#525969',
-  ink3: '#686e7e',
+  ink3: '#636a7a',
 
-  // ── แบรนด์ (น้ำเงินเข้มของระบบ #1D4ED8) ─────────────────────────────────
-  brand: '#1d4ed8',
-  brandStrong: '#1e40af',
-  brandMid: '#2563eb',
-  brandLight: '#3b82f6',
-  brandSoft: '#eff6ff',
+  // ── แบรนด์ (SyncRoom v3 #BA203B / #FCECEF) ─────────────────────────────
+  brand: '#ba203b',
+  brandStrong: '#981831',
+  brandMid: '#c93b56',
+  brandLight: '#d6667d',
+  brandSoft: '#fcecef',
+  brandRing: '#efbdc7',
+  focus: '#477cb4',
 
   // ── สถานะ ─────────────────────────────────────────────────────────────
   ok: '#0a795d',
@@ -26,15 +28,15 @@ export const UI_COLOR = {
   okBorder: '#a7f3d0',
 
   warn: '#935711',
-  danger: '#ba203b',
-  dangerStrong: '#a5172f',
+  danger: '#ad2038',
+  dangerStrong: '#8f172c',
   dangerSoft: '#fcecef',
   dangerBorder: '#fecaca',
 
   // ── กลาง ──────────────────────────────────────────────────────────────
   ink: '#202432',
   neutral: '#525969',
-  subtle: '#686e7e',
+  subtle: '#636a7a',
   border: '#e6e8ee',
   surface: '#f6f7fa',
   paper: '#f6f7fa',
@@ -46,13 +48,20 @@ export const PROVIDER_COLOR = {
   discord: '#5865f2',
 } as const;
 
+export const GOOGLE_LOGO_COLOR = {
+  blue: '#4285F4',
+  green: '#34A853',
+  yellow: '#FBBC05',
+  red: '#EA4335',
+} as const;
+
 export const CHART_COLORS = [
   UI_COLOR.brand,
-  '#3b82f6',
+  '#477cb4',
   '#0a795d',
   '#d97706',
   '#7c3aed',
-  '#686e7e',
+  '#636a7a',
   '#94a3b8',
 ] as const;
 
@@ -113,21 +122,21 @@ export const CAMPUS_PALETTE = {
   stepEven: '#ffe4c0',
   studentShadow: '#6ba453',
   studentPants: '#293958',
-  studentShirtAccent: '#1d4ed8',
+  studentShirtAccent: '#ba203b',
   studentShirtWhite: '#fffdf7',
   studentSkin: '#ffb587',
   studentHair: '#392e3c',
   bird: '#45617a',
   flagRope: '#42617c',
-  flags: ['#1d4ed8', '#ffd056', '#fff8eb', '#458cce'] as const,
+  flags: ['#ba203b', '#ffd056', '#fff8eb', '#458cce'] as const,
   sunRay: '#f29c1f',
   sunCore: '#ffc643',
 } as const;
 
-/** พาเลตต์ภาพกระเป๋าเงิน + เหรียญใน SrWalletArt.vue (ปรับโทนน้ำเงินเข้าธีมระบบ #1D4ED8) */
+/** พาเลตต์ภาพกระเป๋าเงิน + เหรียญใน SrWalletArt.vue (ตรงกับ SyncRoom-Full-v3.html) */
 export const WALLET_PALETTE = {
-  shadow: '#cfdcf2',
-  backDark: '#17378a',
+  shadow: '#efd6cf',
+  backDark: '#8f203b',
   billBackFill: '#acd8ca',
   billBackStroke: '#559b8b',
   billBackInner: '#f5fff2',
@@ -135,10 +144,10 @@ export const WALLET_PALETTE = {
   billFrontStroke: '#318579',
   billFrontInner: '#d5eed4',
   billSeal: '#bfddaf',
-  bodyBase: '#1d4ed8',
-  bodyFace: '#2563eb',
-  stitch: '#93c5fd',
-  clasp: '#1e40af',
+  bodyBase: '#bc2941',
+  bodyFace: '#e65559',
+  stitch: '#ffac94',
+  clasp: '#a42039',
   claspButton: '#ffca64',
   coinEdge: '#e29639',
   coinBody: '#f8b548',

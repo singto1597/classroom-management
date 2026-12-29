@@ -320,6 +320,10 @@ const handleSubmit = async () => {
 };
 
 onMounted(() => {
+  if (!canManageFinance.value) {
+    isLoading.value = false;
+    return;
+  }
   void fetchInitData();
 });
 </script>
@@ -338,7 +342,10 @@ onMounted(() => {
     </PageIntro>
 
     <!-- แถบสลับประเภทการบันทึกรายการเงิน — หาง่าย ไม่สับสนระหว่างรายจ่าย / รายรับ / โอนเงิน -->
-    <div class="grid grid-cols-3 gap-2 rounded-[15px] border border-line bg-surface p-1.5">
+    <div
+      v-if="canManageFinance"
+      class="grid grid-cols-3 gap-2 rounded-[15px] border border-line bg-surface p-1.5"
+    >
       <RouterLink
         to="/finance/expense-vouchers/new"
         class="flex min-h-11 items-center justify-center gap-1.5 rounded-[11px] bg-brand px-2 text-center text-sm font-bold text-white no-underline"
@@ -362,16 +369,8 @@ onMounted(() => {
       </RouterLink>
     </div>
 
-    <SkeletonRows v-if="isLoading" :rows="4" height="h-24" />
     <StateBlock
-      v-else-if="hasError"
-      variant="error"
-      hint="โหลดกระเป๋า/หมวดรายจ่าย/งบประมาณไม่สำเร็จ"
-      @retry="fetchInitData"
-    />
-
-    <StateBlock
-      v-else-if="!canManageFinance"
+      v-if="!canManageFinance"
       variant="error"
       title="ไม่มีสิทธิ์บันทึกรายจ่าย"
       hint="ต้องมีสิทธิ์จัดการการเงิน (MANAGE_FINANCE) — ติดต่อแอดมินของห้อง"
@@ -381,6 +380,14 @@ onMounted(() => {
         กลับรายการ
       </RouterLink>
     </StateBlock>
+
+    <SkeletonRows v-else-if="isLoading" :rows="4" height="h-24" />
+    <StateBlock
+      v-else-if="hasError"
+      variant="error"
+      hint="โหลดกระเป๋า/หมวดรายจ่าย/งบประมาณไม่สำเร็จ"
+      @retry="fetchInitData"
+    />
 
     <StateBlock
       v-else-if="!accounts.length"
@@ -462,7 +469,7 @@ onMounted(() => {
             <span>2. รายการที่จ่าย</span>
             <span class="sr-count">{{ lines.length }}</span>
           </h2>
-          <button type="button" class="btn-pale-ui !min-h-10 !px-3.5 text-sm" data-test="add-line" @click="addLine">
+          <button type="button" class="btn-pale-ui !px-3.5 text-sm" data-test="add-line" @click="addLine">
             <SrIcon name="plus" :size="17" />
             <span>เพิ่มรายการ</span>
           </button>
@@ -535,7 +542,7 @@ onMounted(() => {
         </div>
 
         <details class="border-t border-line pt-3">
-          <summary class="cursor-pointer select-none text-sm font-bold text-ink-2 hover:text-brand">
+          <summary class="flex min-h-11 cursor-pointer select-none items-center text-sm font-bold text-ink-2 hover:text-brand">
             ชื่อผู้จัดทำและผู้อนุมัติบนเอกสาร
           </summary>
           <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -572,16 +579,20 @@ onMounted(() => {
       <!-- คำเตือนเงินไม่พอ / 409 -->
       <div
         v-if="insufficientWallets.length"
-        class="sr-quiet warn flex items-start gap-2"
+        class="sr-quiet warn flex items-start gap-2.5"
+        role="alert"
         data-test="insufficient-warning"
       >
-        <SrIcon name="flag" :size="18" class="mt-0.5 shrink-0" />
-        <span>
-          เงินในกระเป๋าอาจไม่พอ:
-          <span v-for="row in insufficientWallets" :key="row.accountId" class="font-bold">
-            {{ row.name }} ต้องจ่าย {{ formatMoney(row.amount) }} แต่คงเหลือ {{ formatMoney(row.balance) }}
-          </span>
-        </span>
+        <SrIcon name="alert" :size="18" class="mt-0.5 shrink-0" />
+        <div class="min-w-0 space-y-1">
+          <p class="font-bold">เงินในกระเป๋าไม่พอสำหรับรายการนี้ (ระบบจะไม่ตัดกระเป๋าใดหากยอดไม่พอ)</p>
+          <ul class="space-y-0.5 text-xs">
+            <li v-for="row in insufficientWallets" :key="row.accountId" class="break-words">
+              {{ row.name }}: ต้องจ่าย <b class="num">{{ formatMoney(row.amount) }}</b> แต่คงเหลือ
+              <b class="num">{{ formatMoney(row.balance) }}</b>
+            </li>
+          </ul>
+        </div>
       </div>
 
       <div

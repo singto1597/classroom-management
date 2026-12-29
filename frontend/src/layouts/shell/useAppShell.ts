@@ -29,6 +29,7 @@ export function useAppShell() {
 
   const isSidebarCollapsed = ref(false);
   const activeDropdown = ref<ShellMenu | null>(null);
+  let lastMenuTrigger: HTMLElement | null = null;
   const dropdownStyle = ref<{ top: string; left: string; bottom?: string }>({
     top: '0px',
     left: '0px',
@@ -64,20 +65,27 @@ export function useAppShell() {
     }
   };
 
-  const closeDropdowns = () => {
+  const closeDropdowns = (restoreFocus?: boolean | Event) => {
+    const shouldRestore = restoreFocus === true;
+    const wasOpen = activeDropdown.value !== null;
     activeDropdown.value = null;
+    if (wasOpen && shouldRestore && lastMenuTrigger?.isConnected) {
+      lastMenuTrigger.focus();
+    }
+    if (wasOpen) lastMenuTrigger = null;
   };
 
   /** เปิด/ปิด dropdown และวางตำแหน่งให้ไม่ล้นจอ */
   const toggleDropdown = (event: MouseEvent, menu: ShellMenu) => {
     if (activeDropdown.value === menu) {
-      closeDropdowns();
+      closeDropdowns(true);
       return;
     }
 
     activeDropdown.value = menu;
 
     const trigger = event.currentTarget as HTMLElement;
+    lastMenuTrigger = trigger;
     const rect = trigger.getBoundingClientRect();
     const panelWidth = 240;
     const panelHeight = 240;

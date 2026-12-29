@@ -244,6 +244,10 @@ class StudentPaymentDetail(BaseModel):
 
 class CollectionStatusResponse(BaseModel):
     collection_id: int
+    title: Optional[str] = None
+    amount: Optional[float] = None
+    due_date: Optional[date] = None
+    status: Optional[str] = None
     summary: StudentPaymentSummary
     students: List[StudentPaymentDetail]
 
@@ -291,6 +295,9 @@ class StudentDebtItem(BaseModel):
     collection_id: int
     title: str
     amount: float
+    original_amount: Optional[float] = None
+    paid_amount: float = 0.0
+    written_off_amount: float = 0.0
     due_date: Optional[date] = None
     collection_status: str
     # ⚖️ [P5] บิลค่าปรับ: frontend ต้องพาไป `/finance/fines/{fine_id}` ไม่ใช่หน้าโปรเจกต์ซ่อน
@@ -316,6 +323,9 @@ class FeeCollectionResponse(BaseModel):
     late_fee_mode: str = "none"
     late_fee_amount: float = 0.0
     late_fee_grace_days: int = 0
+    total_students: int = 0
+    paid_students: int = 0
+    has_payments: bool = False
 
 class FeeCollectionUpdate(BaseModel):
     title: Optional[str] = None

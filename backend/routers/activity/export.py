@@ -55,9 +55,9 @@ router = APIRouter()
 async def compare_activities(
     req: ActivityCompareRequest,
     request: Request,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     """
     POST /api/classroom/{room_id}/activities/compare
@@ -92,9 +92,9 @@ async def compare_activities(
 async def export_activities_combined_excel(
     req: CombinedExportRequest,
     request: Request,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     """
     POST /api/classroom/{room_id}/activities/export/combined
@@ -142,9 +142,9 @@ async def export_activities_combined_excel(
 async def export_activity_excel(
     req: ActivityExportRequest,
     request: Request,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     """
     POST /api/classroom/{room_id}/activities/export

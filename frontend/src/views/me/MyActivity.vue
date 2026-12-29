@@ -1,32 +1,23 @@
 <script setup lang="ts">
 /**
- * 👤 "ของฉัน" — ไทม์ไลน์ส่วนตัว · สถิติ · รายการที่บันทึกไว้ (P3.3 + P3.4)
+ * 👤 "ของฉัน" — ไทม์ไลน์ส่วนตัว · สถิติ · รายการที่บันทึกไว้ (SyncRoom v3)
  *
- * ═══════════════════════════════════════════════════════════════════════════
- * กฎที่ฝังไว้
- * ═══════════════════════════════════════════════════════════════════════════
- *  1. **ตัวเลขของห้องต้องมีป้าย "ของห้อง"** — `room_tasks_*` มาจาก backend ที่
- *     ตั้งชื่อแยกไว้แล้ว หน้าจอห้ามตัด `room_` ออกตอนแสดงผล ไม่งั้นผู้ใช้จะอ่าน
- *     งานทั้งห้องเป็นงานของตัวเอง
- *  2. **ไม่มีโปรไฟล์นักเรียน ≠ ไม่มีข้อมูล** — `has_profile: false` มีคำอธิบายของ
- *     ตัวเอง ไม่ใช่จอว่างและไม่ใช่ 0 ลอย ๆ
- *  3. แท็บ "บันทึกไว้" โหลดเมื่อเปิดครั้งแรก (lazy) — ไม่ยิงคำขอที่ผู้ใช้อาจไม่ดู
+ * กฎที่ฝังไว้:
+ *  1. ตัวเลขของห้องต้องมีป้าย "ของห้อง" (`room_tasks_*`)
+ *  2. ไม่มีโปรไฟล์นักเรียน (`has_profile: false`) มีคำอธิบายของตัวเอง
+ *  3. แท็บ "บันทึกไว้" โหลดเมื่อเปิดครั้งแรก (lazy)
  *  4. รายการที่เป้าหมายถูกลบแล้ว (`available: false`) แสดงเป็นข้อความ ไม่ใช่ลิงก์
- *     ที่กดแล้วไปเจอ 404
- *  5. 🗓️ **ตัวกรองปี/เทอม (P5) มีผลกับการ์ดสถิติเท่านั้น** — ฟีดด้านล่างเป็น
- *     ไทม์ไลน์ทั้งหมดเสมอ หน้าจอจึงต้องเขียนบอกตรง ๆ ไม่งั้นผู้ใช้จะคิดว่ารายการ
- *     ที่เห็นถูกกรองไปด้วยแล้ว (และหาว่า "ทำไมกิจกรรมเมื่อวานหาย")
+ *  5. ตัวกรองปี/เทอมมีผลกับ "การ์ดสถิติ" เท่านั้น (ฟีดด้านล่างเป็นทั้งหมด)
  *  6. ไม่ส่ง `year_id`/`term_id` เลย = ให้ backend ใช้ปี/เทอมปัจจุบันของห้อง
- *     ⇒ ห้ามส่งค่าปลอม (0) แทน "อัตโนมัติ"
  */
 import { computed, onMounted, ref, watch } from 'vue';
 import { RouterLink } from 'vue-router';
 import PageIntro from '@/components/ui/PageIntro.vue';
 import AppTabs from '@/components/ui/AppTabs.vue';
-import AppButton from '@/components/ui/AppButton.vue';
 import AppEmptyState from '@/components/ui/AppEmptyState.vue';
 import SkeletonRows from '@/components/ui/SkeletonRows.vue';
 import StateBlock from '@/components/ui/StateBlock.vue';
+import SrIcon from '@/components/syncroom/SrIcon.vue';
 import { MeService } from '@/services/me';
 import { AcademicService } from '@/services/academic';
 import { BookmarkService } from '@/services/bookmark';
@@ -41,8 +32,6 @@ import type { MeActivityItem, MeStats } from '@/types/me';
 import type { AcademicPeriods } from '@/types/academic';
 
 type TabValue = 'feed' | 'saved';
-
-/** ตรงกับ DEFAULT_PAGE_SIZE ฝั่ง backend */
 const PAGE_SIZE = 20;
 
 const dialog = useDialog();
@@ -65,21 +54,17 @@ const statsRefreshing = ref(false);
 const statsError = ref<string | null>(null);
 let statsSeq = 0;
 
-/** ตัวกรองที่ผู้ใช้เลือกเอง — `null` = ให้ backend ใช้ปี/เทอมปัจจุบันของห้อง */
 const filterYearId = ref<number | null>(null);
 const filterTermId = ref<number | null>(null);
 
 const statsParams = (): { year_id?: number; term_id?: number } => {
   if (filterYearId.value === null) return {};
-  // เลือกปีอย่างเดียว = "ทั้งปี" (backend ตีความเป็นช่วงของปี ไม่ใช่ทั้งระบบ)
   if (filterTermId.value === null) return { year_id: filterYearId.value };
   return { year_id: filterYearId.value, term_id: filterTermId.value };
 };
 
 const loadStats = async () => {
   const mySeq = ++statsSeq;
-  // สเกเลตันเฉพาะครั้งแรก — เปลี่ยนตัวกรองแล้วให้ตัวเลขเดิมค้างไว้จนของใหม่มา
-  // (กระพริบเป็น skeleton ทุกครั้งที่เปลี่ยนปีอ่านยากกว่า)
   statsLoading.value = stats.value === null;
   statsRefreshing.value = stats.value !== null;
   statsError.value = null;
@@ -98,8 +83,6 @@ const loadStats = async () => {
   }
 };
 
-// ── ปฏิทินของห้อง (สำหรับตัวเลือกปี/เทอม) ─────────────────────────────────
-// โหลดล้มเหลว = ซ่อนตัวเลือกเฉย ๆ ไม่ใช่ error ของหน้า — สถิติยังดูได้
 const academic = ref<AcademicPeriods | null>(null);
 
 const loadAcademic = async () => {
@@ -121,7 +104,7 @@ const hasAnyFilter = computed(() => filterYearId.value !== null);
 const setYear = (event: Event) => {
   const raw = (event.target as HTMLSelectElement).value;
   filterYearId.value = raw === '' ? null : Number(raw);
-  filterTermId.value = null; // เปลี่ยนปีแล้วเทอมเดิมไม่มีความหมาย
+  filterTermId.value = null;
   void loadStats();
 };
 
@@ -137,10 +120,6 @@ const resetFilter = () => {
   void loadStats();
 };
 
-/**
- * คำอธิบายว่าตัวเลขชุดนี้ครอบช่วงไหน
- * `stats.term === null` = ห้องยังไม่มีปีปัจจุบัน ⇒ ไม่กรอง (ไม่ใช่ 0 และไม่ใช่ error)
- */
 const statsPeriodLabel = computed(() => {
   const term = stats.value?.term;
   if (!term) return 'ทั้งหมด (ห้องนี้ยังไม่ได้ตั้งปีปัจจุบัน)';
@@ -148,7 +127,9 @@ const statsPeriodLabel = computed(() => {
   return `ปีการศึกษา ${term.year_be}${suffix}`;
 });
 
-const statsPeriodSource = computed<'explicit' | 'current' | null>(() => stats.value?.term?.source ?? null);
+const statsPeriodSource = computed<'explicit' | 'current' | null>(
+  () => stats.value?.term?.source ?? null,
+);
 
 // ── ฟีด ────────────────────────────────────────────────────────────────────
 const feedItems = ref<MeActivityItem[]>([]);
@@ -189,7 +170,7 @@ const loadFeed = async (reset: boolean) => {
   }
 };
 
-// ── บันทึกไว้ (โหลดเมื่อเปิดแท็บครั้งแรก) ──────────────────────────────────
+// ── บันทึกไว้ ───────────────────────────────────────────────────────────────
 const savedItems = ref<BookmarkItem[]>([]);
 const savedCursor = ref<string | null>(null);
 const savedHasMore = ref(false);
@@ -228,9 +209,6 @@ const loadSaved = async (reset: boolean) => {
   }
 };
 
-// AppTabs ส่งค่าออกมาเป็น `string` — แคบกลับเป็น union ที่เรารู้จักเท่านั้น
-// (ใช้ `:model-value` + handler แทน `v-model` เพราะ `v-model` จะพยายามเขียน
-//  `string` ลง `Ref<TabValue>` ซึ่ง vue-tsc ไม่ยอม)
 const setTab = (value: string) => {
   if (value !== 'feed' && value !== 'saved') return;
   tab.value = value;
@@ -274,12 +252,6 @@ const removeSaved = async (item: BookmarkItem) => {
   }
 };
 
-const feedIcon = (item: MeActivityItem): string =>
-  item.kind === 'payment' ? 'bi-receipt' : 'bi-calendar-heart';
-
-const feedIconClass = (item: MeActivityItem): string =>
-  item.kind === 'payment' ? 'bg-ok-50 text-ok-700' : 'bg-brand-50 text-brand-700';
-
 const feedWhen = (item: MeActivityItem): string =>
   item.kind === 'payment'
     ? formatThaiDateTime(item.happened_at)
@@ -290,9 +262,7 @@ const hasNoStats = computed(() => stats.value !== null && !stats.value.has_profi
 
 <template>
   <div class="space-y-4 sm:space-y-5">
-    <PageIntro
-      description="ไทม์ไลน์ส่วนตัว · สถิติ · รายการที่บันทึกไว้"
-    />
+    <PageIntro title="ของฉัน" description="ไทม์ไลน์ส่วนตัว · สถิติ · รายการที่บันทึกไว้" />
 
     <AppTabs
       :model-value="tab"
@@ -301,7 +271,7 @@ const hasNoStats = computed(() => stats.value !== null && !stats.value.has_profi
       @update:model-value="setTab"
     />
 
-    <!-- ── กิจกรรมของฉัน ────────────────────────────────────────────────── -->
+    <!-- กิจกรรมของฉัน -->
     <section v-if="tab === 'feed'" class="space-y-4" aria-label="กิจกรรมของฉัน">
       <SkeletonRows v-if="statsLoading" :rows="1" height="h-24" />
       <StateBlock
@@ -311,29 +281,20 @@ const hasNoStats = computed(() => stats.value !== null && !stats.value.has_profi
         :hint="statsError"
         @retry="loadStats"
       />
-      <div v-else-if="stats" class="space-y-2" :aria-busy="statsRefreshing">
-        <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-          <h2 class="text-xs font-bold text-ink-3">สถิติของฉัน</h2>
-          <p class="text-xs font-bold text-ink-3">
-            ช่วงที่ใช้: {{ statsPeriodLabel }}
-            <span v-if="statsPeriodSource === 'current'" class="font-normal text-ink-3">
-              (ระบบเลือกให้)
-            </span>
-          </p>
+      <div v-else-if="stats" class="sr-card space-y-4" :aria-busy="statsRefreshing">
+        <div class="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 class="font-display text-base font-bold text-ink-1">สถิติของฉัน</h2>
+          <span class="sr-tag">
+            {{ statsPeriodLabel }}
+            <template v-if="statsPeriodSource === 'current'"> (อัตโนมัติ)</template>
+          </span>
         </div>
 
-        <!-- 🗓️ ตัวกรองปี/เทอม — มีผลกับ "การ์ดสถิติ" เท่านั้น -->
-        <div
-          v-if="yearOptions.length > 0"
-          class="flex flex-wrap items-end gap-2 rounded-card border border-line bg-surface p-3"
-        >
+        <!-- ตัวกรองปี/เทอม -->
+        <div v-if="yearOptions.length > 0" class="flex flex-wrap items-end gap-2.5">
           <label class="min-w-[10rem] flex-1">
-            <span class="text-xs font-bold text-ink-2">ดูสถิติตามปี</span>
-            <select
-              :value="filterYearId ?? ''"
-              class="mt-1 min-h-11 w-full rounded-control border border-line bg-surface px-3 text-sm"
-              @change="setYear"
-            >
+            <span class="field-label">ดูสถิติตามปี</span>
+            <select :value="filterYearId ?? ''" class="field" @change="setYear">
               <option value="">อัตโนมัติ (ปี/เทอมปัจจุบัน)</option>
               <option v-for="year in yearOptions" :key="year.id" :value="year.id">
                 ปีการศึกษา {{ year.year_be }}
@@ -342,12 +303,8 @@ const hasNoStats = computed(() => stats.value !== null && !stats.value.has_profi
           </label>
 
           <label v-if="selectedYear" class="min-w-[10rem] flex-1">
-            <span class="text-xs font-bold text-ink-2">เทอม</span>
-            <select
-              :value="filterTermId ?? ''"
-              class="mt-1 min-h-11 w-full rounded-control border border-line bg-surface px-3 text-sm"
-              @change="setTerm"
-            >
+            <span class="field-label">เทอม</span>
+            <select :value="filterTermId ?? ''" class="field" @change="setTerm">
               <option value="">ทั้งปี</option>
               <option v-for="term in selectedYear.terms" :key="term.id" :value="term.id">
                 {{ term.name }}
@@ -355,59 +312,62 @@ const hasNoStats = computed(() => stats.value !== null && !stats.value.has_profi
             </select>
           </label>
 
-          <AppButton v-if="hasAnyFilter" variant="quiet" @click="resetFilter">
+          <button v-if="hasAnyFilter" type="button" class="btn-soft-ui" @click="resetFilter">
             กลับเป็นอัตโนมัติ
-          </AppButton>
+          </button>
         </div>
 
         <div
           class="grid grid-cols-2 gap-3 transition-opacity lg:grid-cols-4"
           :class="statsRefreshing ? 'opacity-60' : ''"
         >
-          <div class="rounded-card border border-line bg-surface p-4">
+          <div class="rounded-control border border-line bg-canvas p-3.5">
             <p class="text-xs font-bold text-ink-3">กิจกรรมที่เข้าร่วม</p>
-            <p class="num mt-1 break-words text-xl font-black text-ink">{{ stats.activities_joined }}</p>
-            <p class="text-xs font-bold text-ink-3">กิจกรรม</p>
+            <p class="num mt-1 break-words text-xl font-black text-ink-1">
+              {{ stats.activities_joined }}
+            </p>
+            <p class="text-xs text-ink-3">กิจกรรม</p>
           </div>
-          <div class="rounded-card border border-line bg-surface p-4">
+          <div class="rounded-control border border-line bg-canvas p-3.5">
             <p class="text-xs font-bold text-ink-3">ชั่วโมงกิจกรรม</p>
-            <p class="num mt-1 break-words text-xl font-black text-ink">{{ stats.activity_hours }}</p>
-            <p class="text-xs font-bold text-ink-3">ชั่วโมง</p>
+            <p class="num mt-1 break-words text-xl font-black text-ink-1">
+              {{ stats.activity_hours }}
+            </p>
+            <p class="text-xs text-ink-3">ชั่วโมง (ยืนยันแล้ว)</p>
           </div>
-          <div class="rounded-card border border-line bg-surface p-4">
-            <p class="text-xs font-bold text-ink-3">จ่ายแล้ว</p>
-            <p class="num mt-1 break-words text-xl font-black text-ok-700">{{ formatMoney(stats.paid_total) }}</p>
-            <p class="text-xs font-bold text-ink-3">จากใบเสร็จที่ยังใช้งาน</p>
+          <div class="rounded-control border border-line bg-canvas p-3.5">
+            <p class="text-xs font-bold text-ink-3">จ่ายแล้วในงวด</p>
+            <p class="num mt-1 break-words text-xl font-black text-ok-700">
+              {{ formatMoney(stats.paid_total) }}
+            </p>
+            <p class="text-xs text-ink-3">จากใบเสร็จที่ยังใช้งาน</p>
           </div>
-          <div class="rounded-card border border-line bg-surface p-4">
-            <p class="text-xs font-bold text-ink-3">ค้างชำระ</p>
+          <div class="rounded-control border border-line bg-canvas p-3.5">
+            <p class="text-xs font-bold text-ink-3">ยอดค้างปัจจุบัน</p>
             <p
               class="num mt-1 break-words text-xl font-black"
-              :class="stats.outstanding > 0 ? 'text-danger-700' : 'text-ink'"
+              :class="stats.outstanding > 0 ? 'text-danger-700' : 'text-ink-1'"
             >
               {{ formatMoney(stats.outstanding) }}
             </p>
-            <p class="text-xs font-bold text-ink-3">{{ stats.unpaid_bills }} บิล</p>
+            <p class="text-xs text-ink-3">{{ stats.unpaid_bills }} บิล</p>
           </div>
         </div>
 
-        <p
-          v-if="hasNoStats"
-          class="rounded-control border border-info-200 bg-info-50 px-3 py-2 text-xs font-bold text-info-800"
-          role="status"
-        >
+        <p v-if="hasNoStats" class="sr-quiet text-xs font-bold text-info-800" role="status">
           บัญชีนี้ยังไม่ได้ผูกกับรายชื่อนักเรียนในห้อง — ตัวเลขส่วนตัวจึงเป็น 0
         </p>
 
-        <p class="text-xs font-bold text-ink-3">
-          งานของห้อง: เสร็จ {{ stats.room_tasks_done }} · ค้าง {{ stats.room_tasks_pending }}
-          (นับทั้งห้อง ไม่ใช่ของฉัน)
-        </p>
-
-        <p class="text-xs leading-relaxed text-ink-3">
-          ตัวกรองปี/เทอมมีผลกับ <span class="font-bold">การ์ดสถิติด้านบนเท่านั้น</span> —
-          รายการด้านล่างยังเป็นทั้งหมด · ยอดค้างชำระและงานของห้องคือสถานะปัจจุบัน ไม่ขึ้นกับช่วงที่เลือก
-        </p>
+        <div class="space-y-1 border-t border-line pt-3 text-xs text-ink-3">
+          <p class="font-bold text-ink-2">
+            งานของห้อง: เสร็จ {{ stats.room_tasks_done }} · ค้าง {{ stats.room_tasks_pending }}
+            (นับทั้งห้อง ไม่ใช่ของฉัน)
+          </p>
+          <p class="leading-relaxed">
+            ตัวกรองปี/เทอมมีผลกับ <b class="text-ink-2">การ์ดสถิติด้านบนเท่านั้น</b> —
+            รายการด้านล่างยังเป็นทั้งหมด · ยอดค้างปัจจุบันและงานของห้องไม่ขึ้นกับช่วงที่เลือก
+          </p>
+        </div>
       </div>
 
       <SkeletonRows v-if="feedLoading && !feedLoaded" :rows="4" height="h-20" />
@@ -426,72 +386,72 @@ const hasNoStats = computed(() => stats.value !== null && !stats.value.has_profi
         title="ยังไม่มีกิจกรรมของฉัน"
         hint="เมื่อจ่ายเงินหรือเข้าร่วมกิจกรรม รายการจะขึ้นที่นี่"
       >
-        <AppButton variant="secondary" to="/activities">ดูกิจกรรมของห้อง</AppButton>
+        <RouterLink to="/activities" class="btn-soft-ui">ดูกิจกรรมของห้อง</RouterLink>
       </AppEmptyState>
 
-      <div v-else-if="feedLoaded" class="space-y-3">
-        <p
-          v-if="feedError"
-          class="rounded-control border border-danger-200 bg-danger-50 px-3 py-2 text-xs font-bold text-danger-800"
-          role="status"
-        >
+      <section v-else-if="feedLoaded" class="sr-card space-y-3">
+        <div class="sr-section !mb-0">
+          <h2>
+            <SrIcon name="clock" :size="20" class="text-brand" />
+            <span>ไทม์ไลน์ของฉัน</span>
+          </h2>
+        </div>
+
+        <p v-if="feedError" class="sr-quiet warn text-xs font-bold" role="status">
           อัปเดตล่าสุดไม่สำเร็จ — ข้อมูลที่เห็นอาจไม่ใช่ล่าสุด
         </p>
 
-        <ul class="space-y-2">
-          <li v-for="item in feedItems" :key="`${item.kind}-${item.entity_id}`">
-            <RouterLink
-              :to="item.url"
-              class="flex gap-3 rounded-card border border-line bg-surface p-4 transition-colors hover:bg-canvas"
-            >
-              <span
-                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-control"
-                :class="feedIconClass(item)"
-              >
-                <i :class="['bi', feedIcon(item)]" aria-hidden="true"></i>
-              </span>
-              <div class="min-w-0 flex-1">
-                <div class="flex items-start justify-between gap-2">
-                  <p class="break-words text-sm font-bold text-ink">{{ item.title }}</p>
-                  <span
-                    v-if="item.kind === 'payment' && item.amount !== null"
-                    class="shrink-0 text-sm font-black text-ok-700"
-                  >
-                    {{ formatMoney(item.amount) }}
-                  </span>
-                </div>
-                <p
-                  v-if="item.detail"
-                  class="mt-1 line-clamp-2 break-words text-xs leading-relaxed text-ink-2"
+        <div class="sr-list">
+          <RouterLink
+            v-for="item in feedItems"
+            :key="`${item.kind}-${item.entity_id}`"
+            :to="item.url"
+            class="sr-item items-start py-3.5"
+          >
+            <span class="sr-badge" :class="item.kind === 'payment' ? 'tint' : ''">
+              <SrIcon :name="item.kind === 'payment' ? 'doc' : 'activity'" :size="20" />
+            </span>
+            <div class="min-w-0 flex-1">
+              <div class="flex items-start justify-between gap-2">
+                <p class="break-words text-sm font-bold text-ink-1">{{ item.title }}</p>
+                <span
+                  v-if="item.kind === 'payment' && item.amount !== null"
+                  class="num shrink-0 text-sm font-black text-ok-700"
                 >
-                  {{ item.detail }}
-                </p>
-                <p class="mt-1 text-xs font-bold text-ink-3">
-                  {{ feedWhen(item) }}
-                  <span v-if="item.reference"> · {{ item.reference }}</span>
-                  <span v-if="item.kind === 'activity' && item.activity_date">
-                    · จัด {{ formatThaiDate(item.activity_date) }}
-                  </span>
-                </p>
+                  {{ formatMoney(item.amount) }}
+                </span>
               </div>
-            </RouterLink>
-          </li>
-        </ul>
+              <p
+                v-if="item.detail"
+                class="mt-1 line-clamp-2 break-words text-xs leading-relaxed text-ink-2"
+              >
+                {{ item.detail }}
+              </p>
+              <p class="mt-1 text-xs text-ink-3">
+                {{ feedWhen(item) }}
+                <span v-if="item.reference"> · {{ item.reference }}</span>
+                <span v-if="item.kind === 'activity' && item.activity_date">
+                  · จัด {{ formatThaiDate(item.activity_date) }}
+                </span>
+              </p>
+            </div>
+            <SrIcon name="chev" :size="17" class="mt-1 shrink-0 text-ink-3" />
+          </RouterLink>
+        </div>
 
-        <AppButton
+        <button
           v-if="feedHasMore"
-          variant="secondary"
-          block
-          :loading="feedLoadingMore"
+          type="button"
+          class="btn-soft-ui w-full"
+          :disabled="feedLoadingMore"
           @click="loadFeed(false)"
         >
-          <i class="bi bi-chevron-down" aria-hidden="true"></i>
-          โหลดเพิ่ม
-        </AppButton>
-      </div>
+          {{ feedLoadingMore ? 'กำลังโหลด...' : 'โหลดเพิ่ม' }}
+        </button>
+      </section>
     </section>
 
-    <!-- ── บันทึกไว้ ─────────────────────────────────────────────────────── -->
+    <!-- บันทึกไว้ -->
     <section v-else class="space-y-3" aria-label="บันทึกไว้">
       <SkeletonRows v-if="savedLoading && !savedLoaded" :rows="4" height="h-20" />
 
@@ -507,43 +467,32 @@ const hasNoStats = computed(() => stats.value !== null && !stats.value.has_profi
         v-else-if="savedLoaded && savedItems.length === 0"
         icon="bi-bookmark"
         title="ยังไม่มีรายการที่บันทึกไว้"
-        hint="กดไอคอนบุ๊กมาร์กในหน้าประกาศหรือกิจกรรมเพื่อเก็บไว้ดูทีหลัง"
+        hint="กดปุ่มบันทึกไว้ในหน้าประกาศหรือกิจกรรมเพื่อเก็บไว้ดูทีหลัง"
       >
-        <AppButton variant="secondary" to="/announcements">ดูประกาศของห้อง</AppButton>
+        <RouterLink to="/announcements" class="btn-soft-ui">ดูประกาศของห้อง</RouterLink>
       </AppEmptyState>
 
-      <div v-else-if="savedLoaded" class="space-y-3">
-        <p
-          v-if="savedError"
-          class="rounded-control border border-danger-200 bg-danger-50 px-3 py-2 text-xs font-bold text-danger-800"
-          role="status"
-        >
+      <section v-else-if="savedLoaded" class="sr-card space-y-3">
+        <p v-if="savedError" class="sr-quiet warn text-xs font-bold" role="status">
           อัปเดตล่าสุดไม่สำเร็จ — ข้อมูลที่เห็นอาจไม่ใช่ล่าสุด
         </p>
 
-        <ul class="space-y-2">
-          <li
+        <div class="sr-list">
+          <div
             v-for="item in savedItems"
             :key="item.bookmark_id"
-            class="flex gap-3 rounded-card border border-line bg-surface p-4"
+            class="flex items-start gap-3 py-3.5"
           >
             <div class="min-w-0 flex-1">
               <div class="mb-1 flex flex-wrap items-center gap-1.5">
-                <span class="rounded-full bg-canvas px-2 py-0.5 text-xs font-bold text-ink-2">
-                  {{ BOOKMARK_ENTITY_LABELS[item.entity_type] }}
-                </span>
-                <span
-                  v-if="!item.available"
-                  class="rounded-full bg-danger-50 px-2 py-0.5 text-xs font-bold text-danger-700"
-                >
-                  ถูกลบแล้ว
-                </span>
+                <span class="sr-tag">{{ BOOKMARK_ENTITY_LABELS[item.entity_type] }}</span>
+                <span v-if="!item.available" class="sr-tag danger">ถูกลบแล้ว</span>
               </div>
 
               <RouterLink
                 v-if="item.available"
                 :to="item.url"
-                class="break-words text-sm font-bold text-brand-700 hover:underline"
+                class="break-words text-sm font-bold text-brand hover:underline"
               >
                 {{ item.title }}
               </RouterLink>
@@ -555,7 +504,7 @@ const hasNoStats = computed(() => stats.value !== null && !stats.value.has_profi
               >
                 {{ item.snippet }}
               </p>
-              <p class="mt-1 text-xs font-bold text-ink-3">
+              <p class="mt-1 text-xs text-ink-3">
                 <span v-if="item.occurred_on">{{ formatThaiDate(item.occurred_on) }} · </span>
                 บันทึกเมื่อ {{ formatThaiDateTime(item.created_at) }}
               </p>
@@ -563,27 +512,26 @@ const hasNoStats = computed(() => stats.value !== null && !stats.value.has_profi
 
             <button
               type="button"
-              class="flex h-11 w-11 shrink-0 items-center justify-center rounded-control text-ink-3 transition-colors hover:bg-danger-50 hover:text-danger-700"
+              class="sr-icon-btn shrink-0 text-ink-3 hover:bg-danger-50 hover:text-danger-700"
               aria-label="เลิกบันทึกไว้"
               title="เลิกบันทึกไว้"
               @click="removeSaved(item)"
             >
-              <i class="bi bi-bookmark-x text-base" aria-hidden="true"></i>
+              <SrIcon name="x" :size="18" />
             </button>
-          </li>
-        </ul>
+          </div>
+        </div>
 
-        <AppButton
+        <button
           v-if="savedHasMore"
-          variant="secondary"
-          block
-          :loading="savedLoadingMore"
+          type="button"
+          class="btn-soft-ui w-full"
+          :disabled="savedLoadingMore"
           @click="loadSaved(false)"
         >
-          <i class="bi bi-chevron-down" aria-hidden="true"></i>
-          โหลดเพิ่ม
-        </AppButton>
-      </div>
+          {{ savedLoadingMore ? 'กำลังโหลด...' : 'โหลดเพิ่ม' }}
+        </button>
+      </section>
     </section>
   </div>
 </template>

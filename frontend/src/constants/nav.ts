@@ -74,7 +74,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   // 🔍 P6.2 — บันทึกกิจกรรม: หน้าแสดงสำหรับทุกคน แต่เนื้อหาจะบอกเองว่าต้องมีสิทธิ์
   //    (backend ตอบ 403) ⇒ ไม่ซ่อนเมนู ไม่ให้ผู้ใช้เดาว่ามีฟีเจอร์นี้หรือไม่
   { name: 'บันทึกกิจกรรม', path: '/settings/audit-logs', icon: 'bi-journal-text' },
-  { name: 'แผนผังห้องเรียน', path: '/roadmap', icon: 'bi-map' },
+  { name: 'หน้าที่ในห้อง', path: '/roadmap', icon: 'bi-map' },
 ];
 
 /**
@@ -122,7 +122,7 @@ export const MORE_NAV_GROUPS: readonly NavGroup[] = [
     items: [
       { name: 'นักเรียน', path: '/students', icon: 'bi-people' },
       { name: 'ของฉัน', path: '/me/activity', icon: 'bi-bookmark-star' },
-      { name: 'แผนผังห้องเรียน', path: '/roadmap', icon: 'bi-map' },
+      { name: 'หน้าที่ในห้อง', path: '/roadmap', icon: 'bi-map' },
     ],
   },
   {
@@ -188,7 +188,7 @@ export const routeTitles = {
   // ── หน้าหลัก ────────────────────────────────────────────────────────────
   dashboard: 'หน้าแรก',
   more: 'เพิ่มเติม',
-  roadmap: 'แผนผังห้องเรียน',
+  roadmap: 'หน้าที่ในห้อง',
   schedules: 'ตารางเรียน',
 
   // ── นักเรียน ───────────────────────────────────────────────────────────

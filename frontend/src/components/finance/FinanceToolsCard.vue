@@ -14,6 +14,10 @@ const props = withDefaults(
   { overBudgetCount: 0 },
 );
 
+const emit = defineEmits<{
+  navigate: [];
+}>();
+
 interface ToolLink {
   label: string;
   to: string;
@@ -88,6 +92,7 @@ const currentLinks = computed<readonly ToolLink[]>(() => {
         :key="item.to"
         :to="item.to"
         class="sr-item !py-3"
+        @click="emit('navigate')"
       >
         <SrIcon :name="item.icon" :size="20" class="shrink-0 text-ink-3" />
         <span class="min-w-0 flex-1 truncate text-[0.94rem] font-normal text-ink-1">

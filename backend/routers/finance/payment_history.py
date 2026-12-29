@@ -50,9 +50,9 @@ async def list_payment_history(
     has_attachments: Optional[bool] = Query(None, description="กรองเฉพาะรายการที่มี/ไม่มีไฟล์แนบ"),
     cursor: Optional[str] = Query(None, description="cursor ของหน้าถัดไป"),
     limit: int = Query(30, description="จำนวนต่อหน้า (1–100)"),
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     """ไทม์ไลน์เงินเข้า (event) + การส่งมอบเงินสด — เรียงใหม่→เก่า"""
     try:

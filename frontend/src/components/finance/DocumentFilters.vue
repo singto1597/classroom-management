@@ -90,6 +90,16 @@ const toggleGroup = (types: readonly DocumentType[]) => {
   patch({ doc_types: [...next] });
 };
 
+const isAllTypesAndStatus = computed(
+  () =>
+    (!props.modelValue.doc_types || props.modelValue.doc_types.length === 0) &&
+    props.modelValue.status === 'all',
+);
+
+const selectAllTypesAndStatus = () => {
+  patch({ doc_types: undefined, status: 'all' });
+};
+
 const isDefaultSelection = computed(() => {
   const selected = new Set(selectedTypes.value);
   return (
@@ -269,10 +279,24 @@ onBeforeUnmount(() => {
           <i class="bi bi-arrow-up-right-circle" aria-hidden="true"></i>
           รายจ่าย
         </button>
-        <span v-if="isDefaultSelection" class="chip bg-canvas text-ink-3">ค่าเริ่มต้น</span>
+        <button
+          type="button"
+          class="inline-flex min-h-11 items-center gap-2 rounded-control border px-3 py-2 text-sm font-bold transition-colors"
+          :class="
+            isAllTypesAndStatus
+              ? 'border-transparent bg-brand-tint text-brand'
+              : 'border-line text-ink-3 hover:bg-canvas'
+          "
+          :aria-pressed="isAllTypesAndStatus"
+          data-test="filter-all-docs"
+          @click="selectAllTypesAndStatus"
+        >
+          ทุกชนิด · ทุกสถานะ
+        </button>
+        <span v-if="isDefaultSelection" class="sr-tag">ค่าเริ่มต้น (5 ชนิด)</span>
       </div>
       <p class="mt-1 text-caption text-ink-3">
-        ค่าเริ่มต้นเลือกทั้งรายรับและรายจ่าย — อยากเห็นทุกชนิดให้ติ๊กเพิ่มด้านล่าง
+        ค่าเริ่มต้นเลือกเอกสารเงินเข้าและออก (5 ชนิด) — กด “ทุกชนิด · ทุกสถานะ” เพื่อดูครบทั้ง 8 ชนิดรวมรายการยกเลิก
       </p>
     </div>
 
@@ -447,9 +471,8 @@ onBeforeUnmount(() => {
         />
       </label>
       <div class="flex shrink-0 items-center gap-2">
-        <button type="button" class="btn-ghost-ui" @click="clearFilters">
-          <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
-          ล้างตัวกรอง
+        <button type="button" class="btn-soft-ui" @click="clearFilters">
+          รีเซ็ตค่าเริ่มต้น
         </button>
         <button type="button" class="btn-primary" @click="emit('submit')">
           <i class="bi bi-funnel-fill" aria-hidden="true"></i>

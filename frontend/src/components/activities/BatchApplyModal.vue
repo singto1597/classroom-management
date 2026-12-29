@@ -1,40 +1,38 @@
 <script setup lang="ts">
 /**
- * 🎯 BatchApplyModal — ตั้งค่าแบบกลุ่ม (คลุมดำ) ให้ผู้เข้าร่วมที่ถูกติ๊กพร้อมกัน
- * - หน้าที่/ตำแหน่ง (role_detail) ตั้งเป็นชุดได้ + เตือนว่าจะแทนที่หน้าที่เดิมทั้งหมด
- * - ฟิลด์ Type B (รถบัส/ห้องพัก ฯลฯ) ตามที่เลือกใน Required Data
- * - 🌟 ขยาย (ManageActivity): role_type / status / earned_hours / dynamic fields (df_<n>)
- * Presentational — parent เป็นคนยิง API / จัดการ local draft
+ * 🎯 BatchApplyModal — ตั้งค่าแบบกลุ่มให้ผู้เข้าร่วมที่ถูกติ๊กพร้อมกัน (SyncRoom v3)
+ * - ตรวจค่าชั่วโมงจิตอาสาไม่ให้ติดลบ (inline error + ปิดปุ่มบันทึก)
+ * - เตือนชัดเจนก่อนแทนที่หน้าที่เดิมของทุกคนที่เลือก
  */
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { ActivityField } from '@/constants/activityFields'
 import ActivityFieldControl from '@/components/activities/ActivityFieldControl.vue'
 import AppSheet from '@/components/ui/AppSheet.vue'
+import SrIcon from '@/components/syncroom/SrIcon.vue'
 
 const props = defineProps<{
   open: boolean
   positions: string[]
   typeBFields: ActivityField[]
   count: number
-  /** 🌟 แสดงส่วน role_type (participant/staff/leader) — ใช้หน้า ManageActivity */
   showRoleType?: boolean
-  /** 🌟 แสดงส่วน status (confirmed/cancelled/attended) — ใช้หน้า ManageActivity */
   showStatus?: boolean
-  /** 🌟 แสดงส่วน earned_hours — ใช้หน้า ManageActivity */
   showEarnedHours?: boolean
-  /** 🌟 Dynamic Fields (df_<n>) — render เป็น ActivityFieldControl ในส่วน "ฟิลด์เพิ่มเติม" */
   dynamicFields?: ActivityField[]
 }>()
 
 const emit = defineEmits<{
   (e: 'close'): void
-  (e: 'apply', payload: {
-    dutyPosition: string
-    typeB: Record<string, unknown>
-    roleType: string
-    status: string
-    earnedHours: string
-  }): void
+  (
+    e: 'apply',
+    payload: {
+      dutyPosition: string
+      typeB: Record<string, unknown>
+      roleType: string
+      status: string
+      earnedHours: string
+    },
+  ): void
 }>()
 
 const dutyPosition = ref('')
@@ -68,18 +66,28 @@ const STATUS_OPTIONS = [
   { value: 'attended', label: 'มาแล้ว' },
 ]
 
-const hasSomethingToSet = () => {
+const earnedHoursError = computed(() => {
+  const raw = String(earnedHours.value ?? '').trim()
+  if (raw === '') return ''
+  const num = Number(raw)
+  if (!Number.isFinite(num) || num < 0) return 'ชั่วโมงจิตอาสาต้องไม่ติดลบ'
+  return ''
+})
+
+const hasSomethingToSet = computed(() => {
   return (
     dutyPosition.value !== '' ||
     roleType.value !== '' ||
     status.value !== '' ||
-    earnedHours.value !== '' ||
+    String(earnedHours.value ?? '').trim() !== '' ||
     Object.values(typeBValues.value).some((v) => v !== '' && v !== null && v !== undefined)
   )
-}
+})
+
+const canSubmit = computed(() => hasSomethingToSet.value && !earnedHoursError.value)
 
 function handleApply() {
-  if (!hasSomethingToSet()) return
+  if (!canSubmit.value) return
   const filled: Record<string, unknown> = {}
   for (const [k, v] of Object.entries(typeBValues.value)) {
     if (v !== '' && v !== null && v !== undefined) filled[k] = v
@@ -89,7 +97,7 @@ function handleApply() {
     typeB: filled,
     roleType: roleType.value,
     status: status.value,
-    earnedHours: earnedHours.value,
+    earnedHours: String(earnedHours.value ?? '').trim(),
   })
 }
 </script>
@@ -106,18 +114,19 @@ function handleApply() {
     <!-- หน้าที่/ตำแหน่ง -->
     <div v-if="positions.length > 0" class="mb-4">
       <div class="mb-2 flex items-center gap-1.5 border-b border-line pb-1.5 text-sm font-bold text-ink-1">
-        <i class="bi bi-diagram-3 text-ink-3" aria-hidden="true"></i> หน้าที่/ตำแหน่ง
+        <SrIcon name="branch" :size="16" class="text-ink-3" />
+        <span>หน้าที่/ตำแหน่ง</span>
       </div>
       <select v-model="dutyPosition" aria-label="หน้าที่/ตำแหน่ง" class="field">
-        <option value="">— ตั้งหน้าที่ทั้งหมด —</option>
+        <option value="">— ไม่เปลี่ยน —</option>
         <option v-for="pos in positions" :key="pos" :value="pos">{{ pos }}</option>
       </select>
       <p
         v-if="dutyPosition"
         class="mt-1.5 flex items-start gap-1 text-xs font-semibold leading-relaxed text-warn-700"
       >
-        <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i> จะแทนที่หน้าที่เดิมทั้งหมดของ
-        {{ count }} คนนี้
+        <SrIcon name="alert" :size="15" class="mt-0.5 shrink-0" />
+        <span>จะแทนที่หน้าที่เดิมทั้งหมดของ {{ count }} คนนี้</span>
       </p>
     </div>
 
@@ -148,20 +157,25 @@ function handleApply() {
         <label class="field-label" for="batch-hours">ชั่วโมงจิตอาสา</label>
         <input
           id="batch-hours"
-          v-model.number="earnedHours"
+          v-model="earnedHours"
           type="number"
           min="0"
           step="0.5"
           placeholder="ไม่เปลี่ยน"
+          :aria-invalid="!!earnedHoursError"
           class="field num"
         />
+        <p v-if="earnedHoursError" class="mt-1 text-xs font-bold text-danger-600" role="alert">
+          {{ earnedHoursError }}
+        </p>
       </div>
     </div>
 
     <!-- Dynamic Fields -->
     <div v-if="dynamicFields && dynamicFields.length > 0" class="mb-4">
       <div class="mb-2 flex items-center gap-1.5 border-b border-line pb-1.5 text-sm font-bold text-ink-1">
-        <i class="bi bi-puzzle text-ink-3" aria-hidden="true"></i> ฟิลด์เพิ่มเติม
+        <SrIcon name="tune" :size="16" class="text-ink-3" />
+        <span>ฟิลด์เพิ่มเติม</span>
       </div>
       <div class="space-y-3">
         <div v-for="field in dynamicFields" :key="field.key">
@@ -170,11 +184,7 @@ function handleApply() {
             :field="field"
             :aria-label="field.label"
             :model-value="typeBValues[field.key]"
-            @update:model-value="
-              (v: unknown) => {
-                typeBValues[field.key] = v
-              }
-            "
+            @update:model-value="(v: unknown) => (typeBValues[field.key] = v)"
           />
         </div>
       </div>
@@ -183,27 +193,20 @@ function handleApply() {
     <!-- Type B fields -->
     <div v-if="typeBFields.length > 0">
       <div class="mb-2 flex items-center gap-1.5 border-b border-line pb-1.5 text-sm font-bold text-ink-1">
-        <i class="bi bi-list-check text-ink-3" aria-hidden="true"></i> ข้อมูลที่จัดเก็บ
+        <SrIcon name="list" :size="16" class="text-ink-3" />
+        <span>ข้อมูลที่จัดเก็บ</span>
       </div>
       <div class="space-y-3">
         <div v-for="field in typeBFields" :key="field.key">
           <div class="field-label flex items-center gap-1.5">
-            <i
-              class="bi text-ink-3"
-              :class="field.type === 'boolean' ? 'bi-check-circle' : 'bi-pencil'"
-              aria-hidden="true"
-            ></i>
-            {{ field.label }}
+            <SrIcon :name="field.type === 'boolean' ? 'tick' : 'edit'" :size="14" class="text-ink-3" />
+            <span>{{ field.label }}</span>
           </div>
           <ActivityFieldControl
             :field="field"
             :aria-label="field.label"
             :model-value="typeBValues[field.key]"
-            @update:model-value="
-              (v: unknown) => {
-                typeBValues[field.key] = v
-              }
-            "
+            @update:model-value="(v: unknown) => (typeBValues[field.key] = v)"
           />
         </div>
       </div>
@@ -220,7 +223,7 @@ function handleApply() {
       "
       class="rounded-control border border-line bg-canvas p-4 text-center text-sm leading-relaxed text-ink-3"
     >
-      ยังไม่มีค่าที่ตั้งค่าแบบกลุ่มได้ — เพิ่มตำแหน่ง/หน้าที่ หรือเลือกฟิลด์ในส่วน Required Data ก่อน
+      ยังไม่มีค่าที่ตั้งค่าแบบกลุ่มได้ — เพิ่มตำแหน่ง/หน้าที่ หรือเลือกฟิลด์ที่เก็บก่อน
     </div>
 
     <template #footer>
@@ -229,11 +232,11 @@ function handleApply() {
         <button
           type="button"
           class="btn-primary sm:flex-[2]"
-          :disabled="!hasSomethingToSet()"
+          :disabled="!canSubmit"
           @click="handleApply"
         >
-          <i class="bi bi-lightning-charge-fill" aria-hidden="true"></i>
-          ใช้ค่ากับ {{ count }} คน
+          <SrIcon name="tune" :size="17" />
+          <span>ใช้ค่ากับ {{ count }} คน</span>
         </button>
       </div>
     </template>

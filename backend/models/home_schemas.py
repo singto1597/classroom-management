@@ -17,6 +17,7 @@ class HomeTaskItem(BaseModel):
     task_name: str
     due_date: date
     status: str
+    my_completed: bool = False
 
 
 class HomeTaskSummary(BaseModel):

@@ -35,7 +35,6 @@ import type { Account, CustodyItem, CustodyMovement, FinancePerson } from '@/typ
 
 import AppSheet from '@/components/ui/AppSheet.vue'
 import AppButton from '@/components/ui/AppButton.vue'
-import AppChip from '@/components/ui/AppChip.vue'
 import SkeletonRows from '@/components/ui/SkeletonRows.vue'
 import StateBlock from '@/components/ui/StateBlock.vue'
 import FinanceFileUploader from '@/components/finance/FinanceFileUploader.vue'
@@ -139,12 +138,23 @@ const amountNumber = computed(() => {
   return Number.isFinite(n) ? roundMoney(n) : 0
 })
 
+const selectedMainAccount = computed(
+  () => props.accounts.find((a) => a.id === selectedAccountId.value) ?? null,
+)
+
 const amountError = computed(() => {
   if (!amountText.value) return ''
   if (!Number.isFinite(Number(amountText.value))) return 'จำนวนเงินไม่ถูกต้อง'
   if (amountNumber.value <= 0) return 'จำนวนเงินต้องมากกว่าศูนย์'
   if (direction.value === 'out' && props.item && amountNumber.value > props.item.balance) {
     return 'จำนวนเงินมากกว่ายอดที่ผู้ถือมีอยู่'
+  }
+  if (
+    direction.value === 'in' &&
+    selectedMainAccount.value &&
+    amountNumber.value > selectedMainAccount.value.balance
+  ) {
+    return 'จำนวนเงินมากกว่ายอดคงเหลือในกระเป๋าต้นทาง'
   }
   return ''
 })
@@ -414,7 +424,7 @@ const sheetDescription = computed(() =>
           >
             <option :value="null">— เลือกกระเป๋าหลัก —</option>
             <option v-for="acc in accounts" :key="acc.id" :value="acc.id">
-              {{ acc.account_name }}
+              {{ acc.account_name }} (คงเหลือ {{ formatMoney(acc.balance) }})
             </option>
           </select>
           <p v-else class="field bg-canvas text-ink-2">{{ sourceLabel }}</p>
@@ -431,7 +441,7 @@ const sheetDescription = computed(() =>
           >
             <option :value="null">— เลือกกระเป๋าหลัก —</option>
             <option v-for="acc in accounts" :key="acc.id" :value="acc.id">
-              {{ acc.account_name }}
+              {{ acc.account_name }} (คงเหลือ {{ formatMoney(acc.balance) }})
             </option>
           </select>
           <p v-else class="field bg-canvas text-ink-2">{{ destinationLabel }}</p>
@@ -514,6 +524,10 @@ const sheetDescription = computed(() =>
         />
       </div>
 
+      <div class="rounded-control border border-line bg-canvas px-3.5 py-2.5 text-xs text-ink-2">
+        โอนย้ายระหว่างกระเป๋าเท่านั้น — ยอดเงินรวมของห้องไม่เปลี่ยนและไม่นับเป็นรายรับซ้ำ
+      </div>
+
       <p v-if="!idempotencyKey" class="text-sm text-danger-700">
         เบราว์เซอร์นี้สร้างรหัสกันบันทึกซ้ำไม่ได้ — กรุณาอัปเดตเบราว์เซอร์ก่อนทำรายการเงิน
       </p>
@@ -587,7 +601,13 @@ const sheetDescription = computed(() =>
             >
               ยกเลิกการส่งมอบ
             </AppButton>
-            <AppChip v-if="isHandoverKind(m.kind)" tone="brand">ยังไม่นำส่ง</AppChip>
+            <span
+              v-if="isHandoverKind(m.kind)"
+              class="sr-tag"
+              :class="m.kind === 'handover_out' ? 'ok' : 'brand'"
+            >
+              {{ m.kind === 'handover_out' ? 'นำส่งแล้ว' : 'รับมอบเข้ามือ' }}
+            </span>
           </div>
         </li>
       </ul>

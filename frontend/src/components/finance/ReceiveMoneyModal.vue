@@ -97,6 +97,7 @@ let isSyncingAmount = false
 
 const useCredit = ref(false)
 const excessToCredit = ref(true)
+const giveChange = ref(false)
 const billSelection = ref<BillSelection>('auto')
 const selectedBillIds = ref<number[]>([])
 const walletAccountId = ref<number | null>(null)
@@ -159,10 +160,28 @@ const suggestedCashStang = computed(() =>
 
 const suggestedCash = computed(() => fromSatang(suggestedCashStang.value))
 
+/** เงินที่นักเรียนยื่นให้ (สตางค์) */
+const tenderedCashStang = computed(() => toSatang(amount.value ?? 0))
+
+/** เงินทอนคืนผู้จ่ายเมื่อเปิดโหมด "ทอนเงินคืน" และเงินที่ยื่นให้มากกว่ายอดที่ต้องเก็บสุทธิ */
+const changeAmountStang = computed(() => {
+  if (!giveChange.value || selectedOutstandingStang.value <= 0) return 0
+  return Math.max(0, tenderedCashStang.value - suggestedCashStang.value)
+})
+
+const changeAmount = computed(() => fromSatang(changeAmountStang.value))
+
+/** เงินสดสุทธิที่นำเข้ากระเป๋าจริง (หักเงินทอนออกแล้ว) */
+const netCashReceivedStang = computed(() =>
+  Math.max(0, tenderedCashStang.value - changeAmountStang.value),
+)
+
+const netCashReceived = computed(() => fromSatang(netCashReceivedStang.value))
+
 /** เครดิตล้วน (เงินสดรับ = 0 และใช้เครดิตได้) ⇒ ซ่อนช่องเลือกกระเป๋า */
 const isCreditOnly = computed(
   () =>
-    toSatang(amount.value ?? 0) === 0 &&
+    netCashReceivedStang.value === 0 &&
     useCredit.value &&
     toSatang(creditBalance.value) > 0,
 )
@@ -263,6 +282,7 @@ const resetForm = () => {
   hasUserEditedAmount.value = false
   useCredit.value = false
   excessToCredit.value = true
+  giveChange.value = false
   billSelection.value = 'auto'
   selectedBillIds.value = []
   note.value = ''
@@ -350,9 +370,10 @@ const refreshAccount = async () => {
 // ───────────────────────────────────────────────────── preview
 const buildPreviewPayload = () => ({
   student_id: props.studentId,
-  amount_received: roundMoney(amount.value ?? 0).toFixed(2),
+  amount_received: roundMoney(netCashReceived.value).toFixed(2),
   use_credit: useCredit.value,
-  excess_action: excessToCredit.value ? ('credit' as const) : ('none' as const),
+  excess_action:
+    !giveChange.value && excessToCredit.value ? ('credit' as const) : ('none' as const),
   bill_selection: billSelection.value,
   bill_ids: billSelection.value === 'manual' ? [...selectedBillIds.value] : [],
   channel_id: props.channelId ?? null,
@@ -414,8 +435,16 @@ watch(
   { deep: true },
 )
 
+watch(excessToCredit, (val) => {
+  if (val && giveChange.value) giveChange.value = false
+})
+
+watch(giveChange, (val) => {
+  if (val && excessToCredit.value) excessToCredit.value = false
+})
+
 watch(
-  [amount, useCredit, excessToCredit, billSelection, selectedBillIds],
+  [amount, useCredit, excessToCredit, giveChange, billSelection, selectedBillIds],
   schedulePreview,
   { deep: true },
 )
@@ -670,7 +699,9 @@ onBeforeUnmount(() => {
       :wallet-name="isCreditOnly ? null : selectedWalletName"
       :outstanding-before="selectedOutstanding"
       :credit-before="creditBalance"
-      :amount-received="roundMoney(amount ?? 0)"
+      :amount-received="roundMoney(netCashReceived)"
+      :amount-tendered="roundMoney(amount ?? 0)"
+      :change-amount="changeAmount"
       :preview="preview"
       :note="note.trim() || undefined"
       :evidence-count="evidenceFiles.length"
@@ -765,6 +796,18 @@ onBeforeUnmount(() => {
           <label class="flex min-h-11 cursor-pointer items-center gap-2.5 text-sm">
             <input v-model="excessToCredit" type="checkbox" class="h-5 w-5 shrink-0 accent-brand" />
             <span>เงินเกิน: เก็บเป็นเครดิตของนักเรียน (ไม่ติ๊ก = ปฏิเสธยอดเกิน)</span>
+          </label>
+          <label
+            v-if="selectedOutstandingStang > 0"
+            class="flex min-h-11 cursor-pointer items-center gap-2.5 text-sm"
+          >
+            <input v-model="giveChange" type="checkbox" class="h-5 w-5 shrink-0 accent-brand" />
+            <span>
+              เงินเกิน: ทอนเงินคืนผู้จ่าย
+              <strong v-if="changeAmount > 0" class="num ms-1 text-brand-700">
+                (ทอน {{ formatMoney(changeAmount) }} · เข้ากระเป๋า {{ formatMoney(netCashReceived) }})
+              </strong>
+            </span>
           </label>
         </div>
 

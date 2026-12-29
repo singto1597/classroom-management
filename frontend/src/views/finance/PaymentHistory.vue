@@ -32,6 +32,7 @@ import type {
 import PageIntro from '@/components/ui/PageIntro.vue'
 import AppButton from '@/components/ui/AppButton.vue'
 import AppChip from '@/components/ui/AppChip.vue'
+import SrIcon from '@/components/syncroom/SrIcon.vue'
 import PeriodPicker from '@/components/finance/PeriodPicker.vue'
 import VoidReasonModal from '@/components/finance/VoidReasonModal.vue'
 import FinanceEvidenceModal from '@/components/finance/FinanceEvidenceModal.vue'
@@ -346,11 +347,12 @@ const confirmVoid = async (reason: string) => {
 <template>
   <div class="space-y-4">
     <PageIntro
-      description="เหตุการณ์รับเงินและการส่งมอบเงินสด เรียงจากใหม่ไปเก่า — อ่านอย่างเดียว"
+      title="ประวัติการรับเงิน"
+      description="เหตุการณ์รับเงินและการส่งมอบเงินสด เรียงจากใหม่ไปเก่า"
     />
 
     <!-- ══════════════════════ ตัวกรอง ══════════════════════ -->
-    <div class="space-y-3">
+    <section class="sr-card space-y-3">
       <PeriodPicker v-model="period" :modes="['range', 'month']" label="ช่วงวันที่" />
 
       <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
@@ -380,23 +382,22 @@ const confirmVoid = async (reason: string) => {
           class="inline-flex min-h-11 items-center gap-1.5 rounded-control border px-3 text-sm font-bold transition-colors"
           :class="
             hasAttachmentsOnly
-              ? 'border-brand-700 bg-brand-700 text-white'
+              ? 'border-brand bg-brand text-white'
               : 'border-line bg-surface text-ink-2 hover:bg-canvas'
           "
           :aria-pressed="hasAttachmentsOnly"
           data-testid="filter-has-attachments"
           @click="hasAttachmentsOnly = !hasAttachmentsOnly"
         >
-          <i class="bi bi-paperclip" aria-hidden="true"></i>
-          มีรูปหลักฐาน
+          <SrIcon name="photo" :size="16" />
+          <span>มีรูปหลักฐาน</span>
         </button>
 
         <AppButton variant="secondary" :disabled="!hasFilters" @click="clearFilters">
-          <i class="bi bi-eraser" aria-hidden="true"></i>
-          ล้างตัวกรอง
+          <span>ล้างตัวกรอง</span>
         </AppButton>
       </div>
-    </div>
+    </section>
 
     <SkeletonRows v-if="isLoading" :rows="5" height="h-24" />
 
@@ -416,17 +417,17 @@ const confirmVoid = async (reason: string) => {
     />
 
     <template v-else>
-      <section v-for="group in groups" :key="group.key" class="space-y-2">
+      <section v-for="group in groups" :key="group.key" class="space-y-2.5">
         <h2 class="flex items-center gap-2 pt-1 text-sm font-bold text-ink-2">
-          <i class="bi bi-calendar3 text-brand-700" aria-hidden="true"></i>
-          {{ group.label }}
+          <SrIcon name="cal" :size="17" class="text-brand" />
+          <span>{{ group.label }}</span>
           <span class="num text-caption font-normal text-ink-3">({{ group.items.length }})</span>
         </h2>
 
         <article
           v-for="item in group.items"
           :key="`${item.kind}-${item.id}`"
-          class="page-card p-3.5 sm:p-4"
+          class="sr-card !p-4"
         >
           <!-- ───────────── รับเงิน (payment event) ───────────── -->
           <template v-if="item.event">

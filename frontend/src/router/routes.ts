@@ -258,6 +258,10 @@ export const routes: RouteRecordRaw[] = [
         redirect: '/finance/documents',
       },
       {
+        path: '/finance/transactions-legacy',
+        redirect: '/finance/documents',
+      },
+      {
         path: '/finance/collections',
         name: 'finance-collections',
         component: () => import('@/views/finance/CollectionList.vue'),

@@ -553,6 +553,36 @@ async def list_attachments(
                    ORDER BY created_at, id""",
                 owner_id, room_id,
             )
+        elif owner_type == "receipt" and include_related:
+            from services.finance.document_attachments import _fetch_attachments, _refs_for_receipt
+
+            refs = await _refs_for_receipt(conn, int(owner_id), set())
+            rows = await _fetch_attachments(conn, refs)
+        elif owner_type == "student_payment" and include_related:
+            rows = await conn.fetch(
+                """SELECT * FROM finance_attachments
+                   WHERE deleted_at IS NULL
+                     AND ((owner_type = 'student_payment' AND owner_id = $1)
+                          OR (owner_type = 'payment_event' AND owner_id IN (
+                              SELECT DISTINCT L.event_id
+                              FROM finance_payment_event_lines L
+                              JOIN finance_payment_events E ON E.id = L.event_id
+                              WHERE L.student_payment_id = $1 AND E.room_id = $2
+                          ))
+                          OR (owner_type = 'receipt' AND owner_id IN (
+                              SELECT id FROM finance_receipts
+                              WHERE room_id = $2 AND deleted_at IS NULL
+                                AND (student_payment_id = $1
+                                     OR payment_event_id IN (
+                                         SELECT DISTINCT L.event_id
+                                         FROM finance_payment_event_lines L
+                                         JOIN finance_payment_events E ON E.id = L.event_id
+                                         WHERE L.student_payment_id = $1 AND E.room_id = $2
+                                     ))
+                          )))
+                   ORDER BY created_at, id""",
+                owner_id, room_id,
+            )
         else:
             rows = await conn.fetch(
                 """SELECT * FROM finance_attachments

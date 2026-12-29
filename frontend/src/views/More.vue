@@ -91,13 +91,15 @@ const settingsEntries = computed<MenuEntry[]>(() => {
       subtitle: 'บอทประจำห้องและการผูกบัญชี',
       to: '/discord-connect',
     },
-    {
+  ];
+  if (authStore.hasPermission('VIEW_AUDIT_LOGS')) {
+    list.push({
       icon: 'list',
       title: 'ประวัติการแก้ไข',
       subtitle: 'ดูว่าใครเปลี่ยนข้อมูลอะไรในห้อง',
       to: '/settings/audit-logs',
-    },
-  ];
+    });
+  }
   if (authStore.canManageFinance) {
     list.push({
       icon: 'wallet',

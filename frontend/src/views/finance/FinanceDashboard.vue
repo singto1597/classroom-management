@@ -12,7 +12,7 @@
  *  - การ์ดยอดเงินห้องแสดงเฉพาะ **เงินห้องทั้งหมด (`total_cash`)** และ **ลูกหนี้ (`receivable_total`)**
  *    พร้อมปุ่ม `(i)` เปิดดูแยกรายกระเป๋าและผู้ถือเงิน
  */
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 import { FinanceService } from '@/services/finance';
 import { apiStatus } from '@/services/api';
@@ -37,6 +37,7 @@ import RoomBalanceCard from '@/components/finance/RoomBalanceCard.vue';
 import PayerRowItem from '@/components/finance/PayerRowItem.vue';
 import FinanceToolsCard from '@/components/finance/FinanceToolsCard.vue';
 import ReceiveMoneyModal from '@/components/finance/ReceiveMoneyModal.vue';
+import MyBillDetailSheet from '@/components/finance/MyBillDetailSheet.vue';
 import SrIcon from '@/components/syncroom/SrIcon.vue';
 import SrAvatar from '@/components/syncroom/SrAvatar.vue';
 import SrWalletArt from '@/components/syncroom/SrWalletArt.vue';
@@ -90,6 +91,61 @@ const myStudentName = ref('');
 const myNotLinked = ref(false);
 const paymentChannels = ref<PaymentChannel[]>([]);
 const isChannelsSheetOpen = ref(false);
+const selectedMyBill = ref<StudentDebtItem | null>(null);
+const isMyBillSheetOpen = ref(false);
+
+// PromptPay QR จริงสำหรับหน้าวิธีชำระเงิน (revoke object URL เมื่อปิด/เปลี่ยน)
+const channelQrId = ref<number | null>(null);
+const channelQrUrl = ref<string | null>(null);
+const channelQrLoading = ref(false);
+const channelQrError = ref('');
+
+const revokeChannelQr = () => {
+  if (channelQrUrl.value) {
+    URL.revokeObjectURL(channelQrUrl.value);
+    channelQrUrl.value = null;
+  }
+  channelQrId.value = null;
+  channelQrError.value = '';
+};
+
+const isPromptPayChannel = (ch: PaymentChannel): boolean =>
+  ch.channel_type === 'promptpay' || Boolean(ch.promptpay_id_masked);
+
+const toggleChannelQr = async (ch: PaymentChannel) => {
+  if (channelQrId.value === ch.id && channelQrUrl.value) {
+    revokeChannelQr();
+    return;
+  }
+  revokeChannelQr();
+  channelQrId.value = ch.id;
+  channelQrLoading.value = true;
+  channelQrError.value = '';
+  try {
+    const amountForQr =
+      ch.qr_mode === 'fixed' && myRemainingAfterCredit.value > 0
+        ? myRemainingAfterCredit.value
+        : undefined;
+    const blob = await FinanceService.getPaymentChannelQr(currentRoomId, ch.id, amountForQr);
+    channelQrUrl.value = URL.createObjectURL(blob);
+  } catch (err) {
+    channelQrError.value =
+      err instanceof Error && err.message ? err.message : 'ไม่สามารถสร้าง QR พร้อมเพย์ได้';
+  } finally {
+    channelQrLoading.value = false;
+  }
+};
+
+const openMyBill = (item: StudentDebtItem) => {
+  selectedMyBill.value = item;
+  isMyBillSheetOpen.value = true;
+};
+
+watch(isChannelsSheetOpen, (open) => {
+  if (!open) revokeChannelQr();
+});
+
+onBeforeUnmount(revokeChannelQr);
 
 const isLoadingPersonal = ref(false);
 const hasPersonalError = ref(false);
@@ -273,8 +329,8 @@ const dueBadge = (item: StudentDebtItem): { text: string; classes: string } | nu
   return { text: `ครบกำหนด${relative}`, classes: 'bg-warn-50 text-warn-800' };
 };
 
-const billLink = (item: StudentDebtItem) =>
-  item.fine_id ? `/finance/fines/${item.fine_id}` : `/finance/collections/${item.collection_id}`;
+const isFineDebt = (item: StudentDebtItem) =>
+  item.collection_kind === 'fine' || !!item.fine_id;
 
 // ── แถวรายการล่าสุด ────────────────────────────────────────────────────────
 const historyTitle = (item: PaymentHistoryItem): string => {
@@ -470,14 +526,15 @@ watch([selectedMonth, selectedYear], () => {
           </div>
 
           <div v-else class="sr-list">
-            <RouterLink
+            <button
               v-for="item in myDebts"
               :key="item.payment_id"
-              :to="billLink(item)"
-              class="sr-item"
+              type="button"
+              class="sr-item w-full text-left"
+              @click="openMyBill(item)"
             >
-              <span class="sr-badge">
-                <SrIcon :name="item.collection_kind === 'fine' || item.fine_id ? 'flag' : 'doc'" :size="20" />
+              <span class="sr-badge" :class="isFineDebt(item) ? 'tint' : ''">
+                <SrIcon :name="isFineDebt(item) ? 'flag' : 'doc'" :size="20" />
               </span>
               <span class="min-w-0 flex-1">
                 <b class="block break-words text-[0.96rem] font-bold text-ink-1">
@@ -491,7 +548,7 @@ watch([selectedMonth, selectedYear], () => {
               <b class="num shrink-0 text-[1.02rem] font-bold text-ink-1">
                 {{ formatMoney(item.amount) }}
               </b>
-            </RouterLink>
+            </button>
           </div>
         </section>
 
@@ -554,28 +611,6 @@ watch([selectedMonth, selectedYear], () => {
     <!-- มุมมอง 2: การเงินห้อง (ตรงกับ overview() ในพรีวิว)                  -->
     <!-- ═══════════════════════════════════════════════════════════════════ -->
     <template v-else>
-      <!-- แบนเนอร์เตือนเกินงบ -->
-      <RouterLink
-        v-if="!isLoadingBudget && !isBudgetError && (budgetOverview?.over_count ?? 0) > 0"
-        :to="{ path: '/finance/budgets', query: { over: '1', month: selectedMonth, year: selectedYear } }"
-        :aria-label="`ดูงบที่ใช้เกิน ${budgetOverview?.over_count ?? 0} หมวดของเดือนนี้`"
-        class="sr-card mb-5 flex items-center gap-3 border-l-4 border-l-danger-500 !py-3.5 transition-colors hover:bg-danger-50/40"
-      >
-        <span class="sr-badge !bg-danger-50 !text-danger-600">
-          <SrIcon name="flag" :size="20" />
-        </span>
-        <span class="min-w-0 flex-1">
-          <b class="block text-sm font-bold text-danger-700">
-            มี {{ budgetOverview?.over_count }} หมวดที่ใช้เกินงบเดือนนี้
-          </b>
-          <small class="block truncate text-xs text-ink-3">
-            ใช้ไป {{ formatMoney(budgetOverview?.total_used ?? 0) }} จากงบ
-            {{ formatMoney(budgetOverview?.total_budget ?? 0) }}
-          </small>
-        </span>
-        <SrIcon name="chev" :size="18" class="shrink-0 text-danger-500" />
-      </RouterLink>
-
       <!-- สถานะโหลด / ผิดพลาด -->
       <SkeletonRows v-if="isLoadingRoom" :rows="4" height="h-24" />
       <StateBlock
@@ -587,7 +622,7 @@ watch([selectedMonth, selectedYear], () => {
       />
 
       <div v-else class="sr-money-grid">
-        <!-- คอลัมน์ซ้าย (.moneyMain): Balance + Quick Actions + รอรับเงิน + รายการล่าสุด -->
+        <!-- คอลัมน์ซ้าย (.moneyMain): Balance + Quick Actions + แจ้งเตือนงบ + รอรับเงิน + รายการล่าสุด -->
         <div class="sr-flow">
           <div class="space-y-3.5">
             <RoomBalanceCard :ownership="ownership" :accounts="accounts" :is-loading="false" />
@@ -617,13 +652,30 @@ watch([selectedMonth, selectedYear], () => {
               </RouterLink>
 
               <RouterLink
-                to="/finance/individual-accounts?status=outstanding"
+                to="/finance/income-batches/new"
                 class="btn-ghost-ui"
               >
-                <SrIcon name="more" :size="18" />
-                <span>รับหลายคน</span>
+                <SrIcon name="plus" :size="18" />
+                <span>รายรับอื่น</span>
               </RouterLink>
             </div>
+
+            <!-- แบนเนอร์เตือนเกินงบ (วางใต้ยอดเงินและปุ่มหลัก ตามลำดับความสำคัญ v3) -->
+            <RouterLink
+              v-if="!isLoadingBudget && !isBudgetError && (budgetOverview?.over_count ?? 0) > 0"
+              :to="{ path: '/finance/budgets', query: { over: '1', month: selectedMonth, year: selectedYear } }"
+              :aria-label="`ดูงบที่ใช้เกิน ${budgetOverview?.over_count ?? 0} หมวดของเดือนนี้`"
+              class="sr-soft-warning no-underline"
+            >
+              <SrIcon name="flag" :size="19" class="shrink-0" />
+              <span class="min-w-0 flex-1">
+                <b class="font-bold">มี {{ budgetOverview?.over_count }} หมวดที่ใช้เกินงบเดือนนี้</b>
+                <span class="ml-1.5 text-xs opacity-90">
+                  (ใช้ไป {{ formatMoney(budgetOverview?.total_used ?? 0) }} / {{ formatMoney(budgetOverview?.total_budget ?? 0) }})
+                </span>
+              </span>
+              <SrIcon name="chev" :size="17" class="shrink-0" />
+            </RouterLink>
           </div>
 
           <!-- รอรับเงิน [N] -->
@@ -798,7 +850,7 @@ watch([selectedMonth, selectedYear], () => {
 
                 <div
                   v-if="isExportMenuOpen"
-                  class="absolute end-0 top-full z-30 mt-1 w-72 max-w-[calc(100vw-2rem)] overflow-hidden rounded-card border border-line bg-surface shadow-lg"
+                  class="absolute end-0 top-full z-30 mt-1 w-72 max-w-[calc(100vw_-_2rem)] overflow-hidden rounded-card border border-line bg-surface shadow-lg"
                 >
                   <button
                     type="button"
@@ -939,6 +991,7 @@ watch([selectedMonth, selectedYear], () => {
       <FinanceToolsCard
         :can-manage-finance="canManageFinance"
         :over-budget-count="budgetOverview?.over_count ?? 0"
+        @navigate="isToolsSheetOpen = false"
       />
     </AppSheet>
 
@@ -1037,9 +1090,54 @@ watch([selectedMonth, selectedYear], () => {
           <p v-if="ch.promptpay_id_masked" class="num mt-0.5 text-xs text-ink-3">
             พร้อมเพย์ {{ ch.promptpay_id_masked }}
           </p>
+          <div v-if="isPromptPayChannel(ch)" class="mt-2.5">
+            <button
+              type="button"
+              class="btn-soft-ui !min-h-11 text-xs"
+              :disabled="channelQrLoading && channelQrId === ch.id"
+              @click="toggleChannelQr(ch)"
+            >
+              <SrIcon name="wallet" :size="16" />
+              <span>
+                {{
+                  channelQrId === ch.id && channelQrUrl
+                    ? 'ซ่อน PromptPay QR'
+                    : channelQrLoading && channelQrId === ch.id
+                      ? 'กำลังสร้าง QR…'
+                      : 'แสดง PromptPay QR'
+                }}
+              </span>
+            </button>
+            <p
+              v-if="channelQrId === ch.id && channelQrError"
+              class="mt-2 text-xs font-medium text-danger-600"
+            >
+              {{ channelQrError }}
+            </p>
+            <div
+              v-if="channelQrId === ch.id && channelQrUrl"
+              class="mt-3 flex flex-col items-center gap-2 rounded-[12px] border border-line bg-surface p-3"
+            >
+              <img
+                :src="channelQrUrl"
+                :alt="`PromptPay QR สำหรับ ${ch.label}`"
+                class="h-48 w-48 rounded-lg bg-white p-2"
+              />
+            </div>
+          </div>
         </li>
       </ul>
     </AppSheet>
+
+    <!-- แผ่นรายละเอียดบิลส่วนตัว (มุมสมาชิก) -->
+    <MyBillDetailSheet
+      :open="isMyBillSheetOpen"
+      :room-id="currentRoomId"
+      :bill="selectedMyBill"
+      :credit-balance="myCreditBalance"
+      :channels="paymentChannels"
+      @close="isMyBillSheetOpen = false"
+    />
 
     <!-- โมดัลรับเงินเดิม (คงกระบวนการจริงไว้จนกว่าเฟส 2 จะตรวจผ่าน) -->
     <ReceiveMoneyModal

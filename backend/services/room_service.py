@@ -389,6 +389,14 @@ class RoomManagementService:
                     if old_student["added_by"] is not None:
                         raise HTTPException(status_code=400, detail="คำเชิญนี้รอการยืนยันจากนักเรียน (ให้นักเรียนกดรับคำเชิญก่อน)")
 
+                    # 🛡️ กันเลขที่ซ้ำกับสมาชิกที่กำลังเรียนอยู่ในห้องก่อนอนุมัติ
+                    dup_active = await conn.fetchval(
+                        "SELECT 1 FROM students WHERE room_id = $1 AND student_no = $2 AND status = 'active' AND id != $3 AND deleted_at IS NULL",
+                        room_id, student_no, old_student["id"],
+                    )
+                    if dup_active:
+                        raise HTTPException(status_code=400, detail=f"เลขที่ {student_no} ซ้ำกับสมาชิกปัจจุบันในห้อง กรุณาตรวจสอบรายชื่อก่อนอนุมัติ")
+
                     res = await conn.execute("""
                         UPDATE students SET status = 'active', identity_claimed = TRUE,
                                claim_meta = '{}'::jsonb, updated_at = CURRENT_TIMESTAMP

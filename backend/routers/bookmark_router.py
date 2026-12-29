@@ -34,9 +34,9 @@ router = APIRouter()
     summary="รายการที่ฉันบันทึกไว้ (ใหม่สุดก่อน, แบ่งหน้าด้วย cursor)",
 )
 async def list_my_bookmarks(
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
     entity_type: str | None = Query(None, description="กรองเฉพาะ announcement หรือ activity"),
     limit: int = Query(
         bookmarks_service.DEFAULT_PAGE_SIZE,
@@ -72,9 +72,9 @@ async def create_bookmark(
     payload: BookmarkCreateRequest,
     request: Request,
     response: Response,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     client_source, actor_identifier = get_audit_context(request, user_ctx)
     try:
@@ -107,9 +107,9 @@ async def create_bookmark(
 async def delete_bookmark(
     bookmark_id: int,
     request: Request,
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     client_source, actor_identifier = get_audit_context(request, user_ctx)
     try:
@@ -133,9 +133,9 @@ async def delete_bookmark(
     summary="สถานะบุ๊กมาร์กของรายการหนึ่ง (สำหรับวาดไอคอนในหน้ารายละเอียด)",
 )
 async def get_bookmark_state(
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
     entity_type: str = Query(..., description="announcement หรือ activity"),
     entity_id: int = Query(..., ge=1),
 ):

@@ -37,14 +37,14 @@ const resolvedTitle = computed(() => {
     v-if="resolvedTitle || description || $slots.actions"
     class="sr-title"
   >
-    <div class="min-w-0 flex-1">
+    <div class="sr-title-main">
       <h1 v-if="resolvedTitle">{{ resolvedTitle }}</h1>
       <p v-if="description" class="mt-1 max-w-2xl text-sm leading-relaxed text-ink-3">
         {{ description }}
       </p>
     </div>
 
-    <div v-if="$slots.actions" class="flex flex-wrap items-center gap-2 sm:shrink-0">
+    <div v-if="$slots.actions" class="sr-title-actions">
       <slot name="actions" />
     </div>
   </header>
