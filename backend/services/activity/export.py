@@ -309,9 +309,9 @@ class ExportMixin:
                     ws_summary.column_dimensions["A"].width = 30
                     ws_summary.column_dimensions["B"].width = 34
 
-                    HEADER_FILL = PatternFill("solid", fgColor="BA203B")   # SyncRoom v3 brand
-                    TOTAL_FILL = PatternFill("solid", fgColor="FCECEF")    # SyncRoom v3 brand-tint
-                    SECTION_FILL = PatternFill("solid", fgColor="FDF6F7")
+                    HEADER_FILL = PatternFill("solid", fgColor="8B5CF6")   # ม่วง (ธีมกิจกรรม)
+                    TOTAL_FILL = PatternFill("solid", fgColor="EDE9FE")    # ม่วงอ่อน (แถวรวม)
+                    SECTION_FILL = PatternFill("solid", fgColor="F5F3FF")
                     white_bold = Font(bold=True, color="FFFFFF")
                     title_font = Font(bold=True, size=18, color="0F172A")
                     THIN_BORDER = Border(
@@ -397,7 +397,7 @@ class ExportMixin:
                         cell.font = white_bold
                         cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
                         cell.border = Border(
-                            bottom=Side(style="medium", color="BA203B"),
+                            bottom=Side(style="medium", color="8B5CF6"),
                             top=Side(style="thin", color="E2E8F0"),
                             left=Side(style="thin", color="E2E8F0"),
                             right=Side(style="thin", color="E2E8F0"),
@@ -420,7 +420,7 @@ class ExportMixin:
                         "earned_hours": lambda p: float(p["earned_hours"] or 0),
                         "status": lambda p: cls._translate_label("status", p["status"]),
                     }
-                    ZEBRA_FILL = PatternFill("solid", fgColor="FDF6F7")
+                    ZEBRA_FILL = PatternFill("solid", fgColor="F5F3FF")
                     WRAP_FIELDS = {"custom_fields", "role_detail"}  # ฟิลด์ที่เนื้อหายาว → ตัดบรรทัด
                     is_super_admin = settings.SUPER_ADMIN_ID and user_id and int(user_id) == int(settings.SUPER_ADMIN_ID)
                     for i, p in enumerate(participants, start=2):
@@ -494,7 +494,7 @@ class ExportMixin:
                     for col_idx in range(1, len(fields) + 1):
                         total_cell = ws_data.cell(row=total_row, column=col_idx)
                         total_cell.border = Border(
-                            top=Side(style="medium", color="BA203B"),
+                            top=Side(style="medium", color="8B5CF6"),
                             left=Side(style="thin", color="E2E8F0"),
                             right=Side(style="thin", color="E2E8F0"),
                             bottom=Side(style="thin", color="E2E8F0"),

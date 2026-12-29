@@ -13,14 +13,14 @@ export const UI_COLOR = {
   ink2: '#525969',
   ink3: '#636a7a',
 
-  // ── แบรนด์ (SyncRoom v3 #BA203B / #FCECEF) ─────────────────────────────
-  brand: '#ba203b',
-  brandStrong: '#981831',
-  brandMid: '#c93b56',
-  brandLight: '#d6667d',
-  brandSoft: '#fcecef',
-  brandRing: '#efbdc7',
-  focus: '#477cb4',
+  // ── แบรนด์ (ธีมสีน้ำเงินเดิมของระบบ #1D4ED8 / #EFF6FF) ────────────────
+  brand: '#1d4ed8',
+  brandStrong: '#1e40af',
+  brandMid: '#2563eb',
+  brandLight: '#3b82f6',
+  brandSoft: '#eff6ff',
+  brandRing: '#bfdbfe',
+  focus: '#5d84cf',
 
   // ── สถานะ ─────────────────────────────────────────────────────────────
   ok: '#0a795d',
@@ -28,8 +28,8 @@ export const UI_COLOR = {
   okBorder: '#a7f3d0',
 
   warn: '#935711',
-  danger: '#ad2038',
-  dangerStrong: '#8f172c',
+  danger: '#ba203b',
+  dangerStrong: '#a5172f',
   dangerSoft: '#fcecef',
   dangerBorder: '#fecaca',
 
@@ -57,7 +57,7 @@ export const GOOGLE_LOGO_COLOR = {
 
 export const CHART_COLORS = [
   UI_COLOR.brand,
-  '#477cb4',
+  '#3b82f6',
   '#0a795d',
   '#d97706',
   '#7c3aed',
@@ -122,21 +122,21 @@ export const CAMPUS_PALETTE = {
   stepEven: '#ffe4c0',
   studentShadow: '#6ba453',
   studentPants: '#293958',
-  studentShirtAccent: '#ba203b',
+  studentShirtAccent: '#1d4ed8',
   studentShirtWhite: '#fffdf7',
   studentSkin: '#ffb587',
   studentHair: '#392e3c',
   bird: '#45617a',
   flagRope: '#42617c',
-  flags: ['#ba203b', '#ffd056', '#fff8eb', '#458cce'] as const,
+  flags: ['#1d4ed8', '#ffd056', '#fff8eb', '#458cce'] as const,
   sunRay: '#f29c1f',
   sunCore: '#ffc643',
 } as const;
 
-/** พาเลตต์ภาพกระเป๋าเงิน + เหรียญใน SrWalletArt.vue (ตรงกับ SyncRoom-Full-v3.html) */
+/** พาเลตต์ภาพกระเป๋าเงิน + เหรียญใน SrWalletArt.vue (โทนสีน้ำเงินเข้าธีมระบบ #1D4ED8) */
 export const WALLET_PALETTE = {
-  shadow: '#efd6cf',
-  backDark: '#8f203b',
+  shadow: '#cfdcf2',
+  backDark: '#17378a',
   billBackFill: '#acd8ca',
   billBackStroke: '#559b8b',
   billBackInner: '#f5fff2',
@@ -144,10 +144,10 @@ export const WALLET_PALETTE = {
   billFrontStroke: '#318579',
   billFrontInner: '#d5eed4',
   billSeal: '#bfddaf',
-  bodyBase: '#bc2941',
-  bodyFace: '#e65559',
-  stitch: '#ffac94',
-  clasp: '#a42039',
+  bodyBase: '#1d4ed8',
+  bodyFace: '#2563eb',
+  stitch: '#93c5fd',
+  clasp: '#1e40af',
   claspButton: '#ffca64',
   coinEdge: '#e29639',
   coinBody: '#f8b548',

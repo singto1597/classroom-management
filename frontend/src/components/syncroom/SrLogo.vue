@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 📘 SrLogo — โลโก้หนังสือเปิด+จุด (SyncRoom) ตรงกับ SyncRoom-Full-v3.html (#BA203B)
+ * 📘 SrLogo — โลโก้หนังสือเปิด+จุด (SyncRoom) คงสีธีมหลักของระบบ (#1D4ED8)
  */
 import { UI_COLOR } from '@/constants/theme';
 

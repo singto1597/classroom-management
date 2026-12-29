@@ -6,7 +6,7 @@
 
 /* ============================================================
    🎨 SYNCROOM v3 — ระบบหน้าตาตาม SyncRoom-Full-v3.html
-   สีหลัก #BA203B · พื้นอ่อน #FCECEF · โฟกัส #477CB4
+   คงธีมสีน้ำเงินเดิมของระบบ (#1D4ED8 / #EFF6FF)
    ============================================================ */
 :root {
   font-family: 'Noto Sans Thai', system-ui, -apple-system, sans-serif;
@@ -17,11 +17,11 @@
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
 
-  --brand: #ba203b;
-  --brand-strong: #981831;
-  --brand-pale: #fcecef;
-  --brand-ring: #efbdc7;
-  --focus: #477cb4;
+  --brand: #1d4ed8;
+  --brand-strong: #1e40af;
+  --brand-pale: #eff6ff;
+  --brand-ring: #bfdbfe;
+  --focus: #5d84cf;
   --canvas: #f6f7fa;
   --surface: #ffffff;
   --line: #e6e8ee;
@@ -32,7 +32,7 @@
   --ok-pale: #e6f6f0;
   --warn: #935711;
   --warn-pale: #fff3dc;
-  --danger: #ad2038;
+  --danger: #ba203b;
   --danger-pale: #fcecef;
   --paper: var(--canvas);
 
@@ -484,19 +484,19 @@ input[type='radio'] {
     );
   }
 
-  /* ---------------- การ์ดยอดเงินห้อง (Wallet SVG — v3) ---------------- */
+  /* ---------------- การ์ดยอดเงินห้อง (Wallet SVG) ---------------- */
   .sr-balance {
     padding: 18px 24px 20px;
     position: relative;
-    border: 1px solid #efdddf;
+    border: 1px solid #d7e4fb;
     border-radius: var(--sr-radius);
-    background: linear-gradient(104deg, #fffbfa 4%, #fff3f3 65%, #fce7e6);
+    background: linear-gradient(104deg, #fafcff 4%, #eff6ff 65%, #dbeafe);
     overflow: hidden;
   }
   .sr-balance-numbers {
     display: flex;
     align-items: center;
-    border-top: 1px solid #efdbdc;
+    border-top: 1px solid #d7e4fb;
     margin-top: 14px;
     padding-top: 14px;
   }
@@ -506,7 +506,7 @@ input[type='radio'] {
   }
   .sr-balance-numbers > div + div {
     padding-left: 6%;
-    border-left: 1px solid #ead5d9;
+    border-left: 1px solid #cfe0fa;
   }
 
   .sr-money-actions {

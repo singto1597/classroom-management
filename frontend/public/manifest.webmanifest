@@ -11,7 +11,7 @@
   "display_override": ["standalone", "minimal-ui"],
   "orientation": "portrait",
   "background_color": "#F7F7F8",
-  "theme_color": "#BA203B",
+  "theme_color": "#1D4ED8",
   "categories": ["education", "productivity"],
   "icons": [
     {

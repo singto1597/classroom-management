@@ -78,9 +78,9 @@ class ExportMixin:
         avg_completion = int(sum(r["_completion_percent"] for r in rows) / len(rows))
         full_count = sum(1 for r in rows if r["_completion_percent"] == 100)
 
-        HEADER_FILL = PatternFill("solid", fgColor="BA203B")   # สีหลัก SyncRoom v3
+        HEADER_FILL = PatternFill("solid", fgColor="1D4ED8")   # น้ำเงินเข้ม (เหมือน finance)
         TOTAL_FILL = PatternFill("solid", fgColor="D1D5DB")    # เทาอ่อน
-        SECTION_FILL = PatternFill("solid", fgColor="FCECEF")  # พื้นอ่อน SyncRoom v3
+        SECTION_FILL = PatternFill("solid", fgColor="EFF6FF")  # ฟ้าอ่อน
         white_bold = Font(bold=True, color="FFFFFF")
         title_font = Font(bold=True, size=16, color="0F172A")
 

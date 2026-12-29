@@ -16,20 +16,20 @@ afterEach(() => {
 const hex = (code: string) => `${String.fromCharCode(35)}${code}`;
 
 describe('Phase 02 · SyncRoom v3 design tokens & illustrations', () => {
-  it('ใช้สีหลัก ba203b พื้นอ่อน fcecef และ focus ring 477cb4', () => {
-    expect(UI_COLOR.brand).toBe(hex('ba203b'));
-    expect(UI_COLOR.brandStrong).toBe(hex('981831'));
-    expect(UI_COLOR.brandSoft).toBe(hex('fcecef'));
-    expect(UI_COLOR.focus).toBe(hex('477cb4'));
+  it('คงสีธีมน้ำเงินหลัก 1d4ed8 พื้นอ่อน eff6ff และ focus ring 5d84cf', () => {
+    expect(UI_COLOR.brand).toBe(hex('1d4ed8'));
+    expect(UI_COLOR.brandStrong).toBe(hex('1e40af'));
+    expect(UI_COLOR.brandSoft).toBe(hex('eff6ff'));
+    expect(UI_COLOR.focus).toBe(hex('5d84cf'));
   });
 
-  it('ภาพกระเป๋าเงิน (WALLET_PALETTE) และโรงเรียน (CAMPUS_PALETTE) ใช้พาเลตต์ v3 ไม่มีน้ำเงินเดิมค้าง', () => {
-    expect(WALLET_PALETTE.bodyBase).toBe(hex('bc2941'));
-    expect(WALLET_PALETTE.bodyFace).toBe(hex('e65559'));
-    expect(WALLET_PALETTE.clasp).toBe(hex('a42039'));
-    expect(Object.values(WALLET_PALETTE)).not.toContain(hex('1d4ed8'));
-    expect(CAMPUS_PALETTE.studentShirtAccent).toBe(hex('ba203b'));
-    expect(CAMPUS_PALETTE.flags[0]).toBe(hex('ba203b'));
+  it('ภาพกระเป๋าเงิน (WALLET_PALETTE) และโรงเรียน (CAMPUS_PALETTE) ใช้พาเลตต์สีน้ำเงินของระบบ', () => {
+    expect(WALLET_PALETTE.bodyBase).toBe(hex('1d4ed8'));
+    expect(WALLET_PALETTE.bodyFace).toBe(hex('2563eb'));
+    expect(WALLET_PALETTE.clasp).toBe(hex('1e40af'));
+    expect(Object.values(WALLET_PALETTE)).not.toContain(hex('bc2941'));
+    expect(CAMPUS_PALETTE.studentShirtAccent).toBe(hex('1d4ed8'));
+    expect(CAMPUS_PALETTE.flags[0]).toBe(hex('1d4ed8'));
   });
 });
 
