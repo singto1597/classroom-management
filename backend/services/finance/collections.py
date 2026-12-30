@@ -29,7 +29,7 @@ from .helpers import (
     _naive_thai_dt, _clamp_to_cutoff, _ExportPeriodView, _resolve_inclusive_period,
     _legacy_id_from_journal, _as_utc, _full_name,
 )
-from .base import _lock_payments_in_order, _lock_room_money, service_logger
+from .base import _assert_period_open, _lock_payments_in_order, _lock_room_money, service_logger
 # 🧾 รับเงินรวบยอดต้องออกใบเสร็จให้ทุกรายการใน transaction เดียวกัน (F5)
 # ⚠️ import ที่ระดับโมดูลได้ เพราะ `receipts.py` **ไม่** import ไฟล์นี้กลับ (ไม่มีวงจร)
 #    — เทียบกับ `_attach_issuance_batch` ที่ต้อง import `receipt_batches` ในฟังก์ชัน
@@ -171,8 +171,9 @@ class CollectionsMixin:
         old_values = dict(old_sp_data) if old_sp_data else {}
 
         payment_info = await conn.fetchrow(
-            """SELECT FC.amount as total_amount, SP.paid_amount as current_paid, FC.title,
-                      FC.collection_kind AS collection_kind,
+            """SELECT FC.amount as total_amount, SP.paid_amount as current_paid,
+                      COALESCE(SP.written_off_amount, 0) AS written_off_amount,
+                      FC.title, FC.collection_kind AS collection_kind,
                       U.prefix, U.first_name, U.last_name, U.first_name_en, U.last_name_en
                FROM student_payments SP
                JOIN fee_collections FC ON SP.collection_id = FC.id
@@ -184,22 +185,25 @@ class CollectionsMixin:
         if not payment_info: raise PaymentNotFoundError("ไม่พบรายการนี้ หรือแคมเปญถูกปิดไปแล้ว")
 
         current_paid = float(payment_info['current_paid'])
+        written_off = float(payment_info['written_off_amount'] or 0)
         total_amount = float(payment_info['total_amount'])
+        remaining = round(total_amount - current_paid - written_off, 2)
 
         await cls._assert_no_pending_fine_requests(conn, [payment_id])
 
-        if current_paid >= total_amount: raise ValueError("บิลนี้จ่ายครบไปเรียบร้อยแล้วครับ!")
+        if remaining <= 0.005: raise ValueError("บิลนี้จ่ายครบไปเรียบร้อยแล้วครับ!")
 
-        # 🛡️ กัน overpay: ห้ามรับเงินเกินยอดที่เหลือค้าง (current_paid + paid_amount > total)
-        if paid_amount > total_amount - current_paid:
+        # 🛡️ กัน overpay: ห้ามรับเงินเกินยอดที่เหลือค้าง (หัก paid_amount และ written_off_amount แล้ว)
+        if round(float(paid_amount), 2) > round(remaining + 0.005, 2):
             raise ValueError(
                 f"จำนวนเงินที่รับเกินยอดที่เหลือค้าง! "
-                f"เหลือค้าง {total_amount - current_paid:.2f} บาท แต่ส่งมา {paid_amount:.2f} บาท"
+                f"เหลือค้าง {remaining:.2f} บาท แต่ส่งมา {paid_amount:.2f} บาท"
             )
 
-        new_total_paid = current_paid + paid_amount
-        new_status = 'paid' if new_total_paid >= total_amount else 'pending'
-        status_msg = "จ่ายครบแล้ว" if new_status == 'paid' else f"ทยอยจ่าย (ขาดอีก {total_amount - new_total_paid} ฿)"
+        new_total_paid = round(current_paid + float(paid_amount), 2)
+        new_remaining = round(total_amount - new_total_paid - written_off, 2)
+        new_status = 'paid' if new_remaining <= 0.005 else 'pending'
+        status_msg = "จ่ายครบแล้ว" if new_status == 'paid' else f"ทยอยจ่าย (ขาดอีก {new_remaining:.2f} ฿)"
 
         stu_name = _full_name(payment_info) or "Unknown"
         dynamic_desc = f"รับเงิน: {payment_info['title']} จาก {stu_name} [{status_msg}]"
@@ -282,6 +286,7 @@ class CollectionsMixin:
 
                     # 🔒 ล็อกห้องก่อนแตะแถวใด ๆ (protocol เดียวกันทั้งระบบ — ดู `_lock_room_money`)
                     await _lock_room_money(conn, target_room_id)
+                    await _assert_period_open(conn, target_room_id)
 
                     result = await cls._confirm_single_payment(
                         conn=conn, target_room_id=target_room_id,
@@ -354,6 +359,7 @@ class CollectionsMixin:
                     #    - และเพราะล็อกครบ **ก่อน** แตะกระเป๋าเงิน ⇒ บิลเดียวที่กำลังรับอยู่
                     #      จะไม่กลายเป็นอีกครึ่งหนึ่งของวงรอบ
                     await _lock_room_money(conn, target_room_id)
+                    await _assert_period_open(conn, target_room_id)
                     await _lock_payments_in_order(conn, payment_ids)
 
                     rows = await conn.fetch(
@@ -525,6 +531,14 @@ class CollectionsMixin:
                 target_room_id = await cls.resolve_room_id(conn, server_id, room_id)
                 # 🛡️ สมาชิกห้องดูได้ (transparency) แต่ต้องเป็นสมาชิกห้องนี้เท่านั้น (กันข้ามห้อง)
                 await require_member(conn, target_room_id, user_id)
+                col_row = await conn.fetchrow(
+                    """SELECT id, title, amount, due_date, status
+                       FROM fee_collections
+                       WHERE id = $1 AND room_id = $2 AND deleted_at IS NULL""",
+                    collection_id, target_room_id,
+                )
+                if not col_row:
+                    raise RoomNotFoundError("ไม่พบรายการเก็บเงินนี้")
                 sql = """
                     SELECT
                         SP.id as payment_id, SP.student_id, SP.status, SP.paid_amount, SP.paid_at, SP.slip_image_url,
@@ -540,12 +554,16 @@ class CollectionsMixin:
                     JOIN students S ON SP.student_id = S.id
                     LEFT JOIN v_student_profiles U ON U.student_id = S.id
                     JOIN fee_collections FC ON SP.collection_id = FC.id
-                    WHERE SP.collection_id = $1 AND S.room_id = $2
+                    WHERE SP.collection_id = $1 AND S.room_id = $2 AND SP.deleted_at IS NULL
                     ORDER BY S.student_no ASC
                 """
                 rows = await conn.fetch(sql, collection_id, target_room_id)
                 total = len(rows)
-                paid_count = sum(1 for r in rows if r['status'] == 'paid')
+                paid_count = sum(
+                    1 for r in rows
+                    if r['status'] in ('paid', 'waived')
+                    or (float(r['total_amount']) - float(r['paid_amount'] or 0) - float(r['written_off_amount'] or 0)) <= 0.005
+                )
                 # [TIMEZONE] `paid_at` เป็น TIMESTAMP (naive) ที่เก็บเวลา UTC (เขียนด้วย NOW())
                 # ต้องเติม tzinfo ก่อนส่งออก API ไม่งั้น JS จะตีเป็นเวลาเบราว์เซอร์ ⇒ เพี้ยน 7 ชม.
                 # (ดู helpers._as_utc) — เป็นคู่เดียวกับ created_at ของฝั่ง legacy
@@ -554,7 +572,15 @@ class CollectionsMixin:
                     d = dict(r)
                     d["paid_at"] = _as_utc(d.get("paid_at"))
                     students.append(d)
-                result = {"collection_id": collection_id, "summary": {"total": total, "paid": paid_count, "pending": total - paid_count}, "students": students}
+                result = {
+                    "collection_id": collection_id,
+                    "title": col_row["title"],
+                    "amount": round(float(col_row["amount"]), 2),
+                    "due_date": col_row["due_date"],
+                    "status": col_row["status"],
+                    "summary": {"total": total, "paid": paid_count, "pending": total - paid_count},
+                    "students": students,
+                }
 
                 exec_time = int((time.time() - start_time) * 1000)
                 await service_logger.log(
@@ -675,10 +701,13 @@ class CollectionsMixin:
                 if not student: raise RoomNotFoundError("ไม่พบข้อมูลนักเรียนคนนี้ในห้อง")
 
                 # 📌 ใช้ predicate "บิลเปิด" มาตรฐานเดียวทั้งระบบ (ดู accrual.py)
-                #    ไม่กรอง FC.status — ปิดแคมเปญไม่ใช่ล้างหนี้
+                #    ไม่กรอง FC.status — ปิดแคมเปญไม่ใช่ล้างหนี้ · หัก written_off_amount ด้วย
                 rows = await conn.fetch(f"""
                     SELECT SP.id as payment_id, FC.id as collection_id, FC.title,
-                           (FC.amount - COALESCE(SP.paid_amount, 0)) AS amount,
+                           (FC.amount - COALESCE(SP.paid_amount, 0) - COALESCE(SP.written_off_amount, 0)) AS amount,
+                           FC.amount AS original_amount,
+                           COALESCE(SP.paid_amount, 0) AS paid_amount,
+                           COALESCE(SP.written_off_amount, 0) AS written_off_amount,
                            FC.due_date, FC.status AS collection_status,
                            FC.collection_kind AS collection_kind,
                            F.id AS fine_id
@@ -688,19 +717,41 @@ class CollectionsMixin:
                            ON F.student_payment_id = SP.id AND F.deleted_at IS NULL
                     WHERE SP.student_id = $1 AND FC.room_id = $2
                       AND {cls._open_bill_predicate()}
+                      AND (FC.amount - COALESCE(SP.paid_amount, 0) - COALESCE(SP.written_off_amount, 0)) > 0.005
                     ORDER BY FC.due_date ASC, FC.id ASC
                 """, student_id, target_room_id)
 
                 formatted_debts, total_pending = [], 0.0
                 for r in rows:
                     row_dict = dict(r)
-                    row_dict['amount'] = float(row_dict['amount'])
+                    row_dict['amount'] = round(float(row_dict['amount']), 2)
+                    row_dict['original_amount'] = round(float(row_dict['original_amount']), 2)
+                    row_dict['paid_amount'] = round(float(row_dict['paid_amount']), 2)
+                    row_dict['written_off_amount'] = round(float(row_dict['written_off_amount']), 2)
                     formatted_debts.append(row_dict)
                     total_pending += row_dict['amount']
+                total_pending = round(total_pending, 2)
+
+                credit_row = await conn.fetchval(
+                    """SELECT balance_after
+                       FROM student_credits
+                       WHERE room_id = $1 AND student_id = $2 AND deleted_at IS NULL
+                       ORDER BY id DESC LIMIT 1""",
+                    target_room_id, student_id,
+                )
+                credit_balance = round(float(credit_row or 0), 2)
+                ready_to_apply = round(min(credit_balance, total_pending), 2)
 
                 formatted_name = _full_name(student) or "Unknown"
 
-                result = {"student_id": student_id, "student_name": formatted_name, "total_pending_amount": total_pending, "debts": formatted_debts}
+                result = {
+                    "student_id": student_id,
+                    "student_name": formatted_name,
+                    "total_pending_amount": total_pending,
+                    "credit_balance": credit_balance,
+                    "ready_to_apply": ready_to_apply,
+                    "debts": formatted_debts,
+                }
 
                 exec_time = int((time.time() - start_time) * 1000)
                 await service_logger.log(
@@ -859,11 +910,20 @@ class CollectionsMixin:
                 await require_member(conn, target_room_id, user_id)
                 # 🚫 โปรเจกต์ซ่อนของค่าปรับ (`collection_kind='fine'`) ต้องไม่โผล่ในหน้าแคมเปญ
                 rows = await conn.fetch(
-                    """SELECT id, title, amount, due_date, status, collection_kind,
-                              late_fee_mode, late_fee_amount, late_fee_grace_days
-                       FROM fee_collections
-                       WHERE room_id = $1 AND collection_kind = $2 AND deleted_at IS NULL
-                       ORDER BY id DESC""",
+                    """SELECT FC.id, FC.title, FC.amount, FC.due_date, FC.status, FC.collection_kind,
+                              FC.late_fee_mode, FC.late_fee_amount, FC.late_fee_grace_days,
+                              COUNT(SP.id)::int AS total_students,
+                              COUNT(SP.id) FILTER (
+                                  WHERE SP.status IN ('paid', 'waived')
+                                     OR (FC.amount - COALESCE(SP.paid_amount, 0) - COALESCE(SP.written_off_amount, 0)) <= 0.005
+                              )::int AS paid_students,
+                              COALESCE(BOOL_OR(COALESCE(SP.paid_amount, 0) > 0), FALSE) AS has_payments
+                       FROM fee_collections FC
+                       LEFT JOIN student_payments SP
+                              ON SP.collection_id = FC.id AND SP.deleted_at IS NULL
+                       WHERE FC.room_id = $1 AND FC.collection_kind = $2 AND FC.deleted_at IS NULL
+                       GROUP BY FC.id
+                       ORDER BY FC.id DESC""",
                     target_room_id, COLLECTION_KIND_PROJECT,
                 )
                 result = [dict(row) for row in rows]
@@ -1031,7 +1091,8 @@ class CollectionsMixin:
                 #    `get_student_debts`, `_load_open_bills`, AR ledger และใบแจ้งหนี้รวม
                 rows = await conn.fetch(f"""
                     SELECT S.id as student_id, S.student_no, U.prefix, U.first_name, U.last_name, U.first_name_en, U.last_name_en,
-                           COUNT(SP.id) as overdue_count, SUM(FC.amount - COALESCE(SP.paid_amount, 0)) as total_pending_amount,
+                           COUNT(SP.id) as overdue_count,
+                           SUM(FC.amount - COALESCE(SP.paid_amount, 0) - COALESCE(SP.written_off_amount, 0)) as total_pending_amount,
                            COALESCE(CR.balance_after, 0) as credit_balance
                     FROM students S LEFT JOIN v_student_profiles U ON U.student_id = S.id
                     JOIN student_payments SP ON S.id = SP.student_id JOIN fee_collections FC ON SP.collection_id = FC.id
@@ -1041,7 +1102,9 @@ class CollectionsMixin:
                         ORDER BY id DESC LIMIT 1
                     ) CR ON TRUE
                     WHERE S.room_id = $1 AND {cls._open_bill_predicate()}
-                    GROUP BY S.id, S.student_no, U.prefix, U.first_name, U.last_name, U.first_name_en, U.last_name_en, CR.balance_after ORDER BY S.student_no ASC
+                    GROUP BY S.id, S.student_no, U.prefix, U.first_name, U.last_name, U.first_name_en, U.last_name_en, CR.balance_after
+                    HAVING SUM(FC.amount - COALESCE(SP.paid_amount, 0) - COALESCE(SP.written_off_amount, 0)) > 0.005
+                    ORDER BY S.student_no ASC
                 """, target_room_id)
                 debtors = []
                 for r in rows:

@@ -1,34 +1,26 @@
 <script setup lang="ts">
 /**
- * 📄 รายละเอียดประกาศ — ปลายทางของ deep link `/announcements/:id`
+ * 📄 รายละเอียดประกาศ — ปลายทางของ deep link `/announcements/:id` (SyncRoom v3)
  *
- * ═══════════════════════════════════════════════════════════════════════════
- * กฎที่ฝังไว้
- * ═══════════════════════════════════════════════════════════════════════════
- *  1. **เปิดหน้า = อ่านแล้ว** ถ้าประกาศยังไม่อ่าน — เรียก `announcements/{id}/read`
- *     แล้วดึงจำนวนยังไม่อ่านของกระดิ่งใหม่ (ตัวเลขต้องขยับทันที ไม่รอสตรีม)
- *  2. การกระทำของผู้ดูแล (ปักหมุด/เก็บถาวร) อยู่บนสุดและมีข้อความยืนยัน เฉพาะการเก็บถาวร
- *     (ปักหมุดเป็นเรื่องเบาและกดซ้ำได้ — ยืนยันทุกครั้งจะน่ารำคาญ)
- *  3. ไม่มีสิทธิ์ดู = backend ตอบ 404/403 ⇒ แสดง error พร้อมทางกลับรายการ
- *     ไม่ใช่จอว่างที่ผู้ใช้ไม่รู้ว่าเกิดอะไร
- *
- * ⚠️ `body` เป็นข้อความล้วน (ไม่ใช่ HTML) ⇒ ใช้ `whitespace-pre-line`
- *    ห้าม `v-html` เด็ดขาด — ประกาศเขียนโดยสมาชิกของห้อง
+ * กฎที่ฝังไว้:
+ *  1. เปิดหน้า = อ่านแล้ว (ถ้ายังไม่อ่าน) แล้วอัปเดตตัวเลขกระดิ่งทันที
+ *  2. `body` เป็นข้อความล้วน — ใช้ `whitespace-pre-line` ห้าม `v-html`
+ *  3. แยกบรรทัดหัวข้อเต็มความกว้าง (PageIntro) ออกจากวันที่/ป้ายสถานะ/ปุ่มบันทึก
  */
 import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import PageIntro from '@/components/ui/PageIntro.vue';
-import AppButton from '@/components/ui/AppButton.vue';
 import BookmarkButton from '@/components/me/BookmarkButton.vue';
 import SkeletonRows from '@/components/ui/SkeletonRows.vue';
 import StateBlock from '@/components/ui/StateBlock.vue';
+import SrIcon from '@/components/syncroom/SrIcon.vue';
 import { AnnouncementService } from '@/services/announcement';
 import { useAuthStore } from '@/stores/auth';
 import { useNotificationStore } from '@/stores/notifications';
 import { formatThaiDateTime } from '@/utils/datetime';
 import { useDialog } from '@/composables/useDialog';
 import { usePageTitle } from '@/composables/usePageTitle';
-import { PRIORITY_BADGE_CLASSES, PRIORITY_LABELS } from '@/constants/notificationGroups';
+import { PRIORITY_LABELS } from '@/constants/notificationGroups';
 import type { AnnouncementItem } from '@/types/announcement';
 
 const route = useRoute();
@@ -62,13 +54,12 @@ const load = async () => {
     pageTitle.value = item.title;
 
     if (item.is_unread) {
-      // การอ่านล้มเหลวไม่ควรทำให้หน้า detail ล้มทั้งหน้า
       try {
         await AnnouncementService.markRead(roomId, announcementId);
         announcement.value = { ...item, is_unread: false };
         void notificationStore.load({ silent: true });
       } catch {
-        // ยังอ่านเนื้อหาได้ — ตัวเลขกระดิ่งจะถูกแก้ตอนสตรีม/รีเฟรชรอบถัดไป
+        // ยังอ่านเนื้อหาได้ — ตัวเลขกระดิ่งจะอัปเดตในรอบถัดไป
       }
     }
   } catch (err) {
@@ -95,11 +86,7 @@ const togglePin = async () => {
     announcement.value = await AnnouncementService.update(roomId, item.id, {
       pinned: !item.pinned,
     });
-    await dialog.fire({
-      icon: 'success',
-      title: announcement.value.pinned ? 'ปักหมุดแล้ว' : 'เลิกปักหมุดแล้ว',
-      timer: 1600,
-    });
+    dialog.notify(announcement.value.pinned ? 'ปักหมุดประกาศแล้ว' : 'เลิกปักหมุดแล้ว', 'success');
   } catch (err) {
     await dialog.alert('ทำรายการไม่สำเร็จ', messageOf(err), 'error');
   } finally {
@@ -124,16 +111,18 @@ const toggleArchive = async () => {
   isBusy.value = true;
   try {
     announcement.value = await AnnouncementService.setArchived(roomId, item.id, archiving);
-    await dialog.fire({
-      icon: 'success',
-      title: archiving ? 'เก็บเข้าคลังแล้ว' : 'นำกลับมาแสดงแล้ว',
-      timer: 1600,
-    });
+    dialog.notify(archiving ? 'เก็บเข้าคลังแล้ว' : 'นำกลับมาแสดงแล้ว', 'success');
   } catch (err) {
     await dialog.alert('ทำรายการไม่สำเร็จ', messageOf(err), 'error');
   } finally {
     isBusy.value = false;
   }
+};
+
+const priorityTagClass = (p: AnnouncementItem['priority']): string => {
+  if (p === 'urgent') return 'danger';
+  if (p === 'high') return 'brand';
+  return '';
 };
 
 const goToList = () => {
@@ -142,7 +131,7 @@ const goToList = () => {
 </script>
 
 <template>
-  <div class="space-y-4 sm:space-y-5">
+  <div class="sr-read space-y-4 sm:space-y-5">
     <SkeletonRows v-if="isLoading" :rows="4" height="h-20" />
 
     <StateBlock
@@ -153,88 +142,83 @@ const goToList = () => {
       retry-text="ลองอีกครั้ง"
       @retry="load"
     >
-      <AppButton variant="secondary" @click="goToList">
-        <i class="bi bi-arrow-left" aria-hidden="true"></i>
+      <button type="button" class="btn-soft-ui" @click="goToList">
         กลับรายการประกาศ
-      </AppButton>
+      </button>
     </StateBlock>
 
     <template v-else-if="announcement">
+      <!-- หัวข้อประกาศใช้เต็มบรรทัดแรก ปุ่มบันทึกและทางกลับอยู่ถัดไปไม่เบียดพาดหัว -->
       <PageIntro
+        :title="announcement.title"
         :description="`ประกาศเมื่อ ${formatThaiDateTime(announcement.created_at)}`"
       >
         <template #actions>
-          <!-- 🔖 P3.4 — บันทึกไว้ (หนึ่งปุ่มต่อหนึ่งรายการ, ไม่ใช่การกระทำของผู้ดูแล) -->
           <BookmarkButton entity-type="announcement" :entity-id="announcementId" />
-          <AppButton variant="secondary" @click="goToList">
-            <i class="bi bi-arrow-left" aria-hidden="true"></i>
-            รายการประกาศ
-          </AppButton>
+          <button type="button" class="btn-soft-ui" @click="goToList">
+            <SrIcon name="meg" :size="17" />
+            <span>รายการประกาศ</span>
+          </button>
         </template>
       </PageIntro>
 
-      <article class="page-card p-4 sm:p-6">
-        <div class="flex flex-wrap items-center gap-1.5 border-b border-line pb-3 sm:pb-4">
-          <span
-            v-if="announcement.pinned"
-            class="inline-flex items-center gap-1 rounded-full bg-warn-100 px-2 py-0.5 text-xs font-bold text-warn-800"
-          >
-            <i class="bi bi-pin-angle-fill" aria-hidden="true"></i>
-            ปักหมุด
+      <article class="sr-card space-y-4">
+        <div class="flex flex-wrap items-center gap-2 border-b border-line pb-3">
+          <span v-if="announcement.pinned" class="sr-tag warn">
+            <SrIcon name="attach" :size="14" />
+            <span>ปักหมุด</span>
           </span>
           <span
             v-if="announcement.priority !== 'normal'"
-            class="rounded-full px-2 py-0.5 text-xs font-bold"
-            :class="PRIORITY_BADGE_CLASSES[announcement.priority]"
+            class="sr-tag"
+            :class="priorityTagClass(announcement.priority)"
           >
             {{ PRIORITY_LABELS[announcement.priority] }}
           </span>
-          <span
-            v-if="announcement.archived_at"
-            class="rounded-full bg-canvas px-2 py-0.5 text-xs font-bold text-ink-2"
-          >
-            เก็บถาวรแล้ว
+          <span v-if="announcement.archived_at" class="sr-tag">เก็บถาวรแล้ว</span>
+          <span v-if="!announcement.is_unread" class="sr-tag ok">
+            <SrIcon name="tick" :size="14" />
+            <span>อ่านแล้ว</span>
           </span>
         </div>
 
         <p
           v-if="announcement.body"
-          class="mt-3 whitespace-pre-line break-words text-sm leading-relaxed text-ink-1 sm:mt-4"
+          class="whitespace-pre-line break-words text-[0.98rem] leading-relaxed text-ink-1"
         >
           {{ announcement.body }}
         </p>
-        <p v-else class="mt-3 text-sm italic text-ink-3 sm:mt-4">
+        <p v-else class="text-sm italic text-ink-3">
           ประกาศนี้มีแค่หัวข้อ ไม่มีรายละเอียดเพิ่มเติม
         </p>
 
-        <p class="mt-4 border-t border-line pt-3 text-xs font-bold text-ink-3">
+        <p class="border-t border-line pt-3 text-xs text-ink-3">
           แก้ไขล่าสุด {{ formatThaiDateTime(announcement.updated_at) }}
         </p>
       </article>
 
-      <!-- การกระทำของผู้ดูแล -->
-      <section v-if="canManage" class="page-card p-4 sm:p-6">
-        <h2 class="section-title">จัดการประกาศ</h2>
-        <p class="mt-1 text-xs leading-relaxed text-ink-3">
-          การแก้ไขเหล่านี้ไม่สร้างแจ้งเตือนใหม่ให้สมาชิก
+      <!-- เครื่องมือผู้ดูแล -->
+      <section v-if="canManage" class="sr-card space-y-3">
+        <div class="sr-section !mb-0">
+          <h2>
+            <SrIcon name="settings" :size="19" class="text-brand" />
+            <span>จัดการประกาศ</span>
+          </h2>
+        </div>
+        <p class="text-xs leading-relaxed text-ink-3">
+          การปักหมุดหรือเก็บเข้าคลังจะไม่สร้างแจ้งเตือนซ้ำให้สมาชิก
         </p>
 
-        <div class="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-          <AppButton variant="secondary" :loading="isBusy" @click="togglePin">
-            <i
-              :class="['bi', announcement.pinned ? 'bi-pin-angle' : 'bi-pin-angle-fill']"
-              aria-hidden="true"
-            ></i>
-            {{ announcement.pinned ? 'เลิกปักหมุด' : 'ปักหมุดไว้บนสุด' }}
-          </AppButton>
+        <div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+          <button type="button" class="btn-soft-ui" :disabled="isBusy" @click="togglePin">
+            <SrIcon name="attach" :size="17" />
+            <span>{{ announcement.pinned ? 'เลิกปักหมุด' : 'ปักหมุดไว้บนสุด' }}</span>
+          </button>
 
-          <AppButton variant="secondary" :loading="isBusy" @click="toggleArchive">
-            <i
-              :class="['bi', announcement.archived_at ? 'bi-arrow-counterclockwise' : 'bi-archive']"
-              aria-hidden="true"
-            ></i>
-            {{ announcement.archived_at ? 'นำกลับมาแสดง' : 'เก็บเข้าคลัง' }}
-          </AppButton>
+          <button type="button" class="btn-soft-ui" :disabled="isBusy" @click="toggleArchive">
+            <SrIcon name="box" :size="17" />
+            <span>{{ announcement.archived_at ? 'นำกลับมาแสดง' : 'เก็บเข้าคลัง' }}</span>
+          </button>
         </div>
       </section>
     </template>

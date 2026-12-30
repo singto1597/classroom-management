@@ -1,3 +1,31 @@
+<script lang="ts">
+/**
+ * สถานะระดับโมดูลสำหรับแผ่นที่ซ้อนกันได้ (เช่น AppSheet + AppDialogHost ด้านบน)
+ *  - นับชั้น scroll lock ร่วมกันทุกอินสแตนซ์ ไม่คลายล็อกก่อนแผ่นทั้งหมดจะปิด
+ *  - เก็บสแตกของแผ่นที่เปิดอยู่ เพื่อให้ Esc และ Tab focus trap ทำงานเฉพาะแผ่นบนสุดเท่านั้น
+ */
+const openSheetStack: number[] = []
+let nextSheetSeq = 0
+let scrollLockCount = 0
+let previousBodyOverflow = ''
+
+const lockBodyScroll = () => {
+  if (scrollLockCount === 0) {
+    previousBodyOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+  }
+  scrollLockCount += 1
+}
+
+const unlockBodyScroll = () => {
+  if (scrollLockCount === 0) return
+  scrollLockCount -= 1
+  if (scrollLockCount === 0) {
+    document.body.style.overflow = previousBodyOverflow
+  }
+}
+</script>
+
 <script setup lang="ts">
 /**
  * AppSheet — พื้นผิวสนทนากลางของทั้งระบบ (แทน SweetAlert2 และโมดัลที่เขียนเอง)
@@ -65,27 +93,29 @@ const props = withDefaults(
 
 const emit = defineEmits<{ close: [] }>()
 
-const titleId = `app-sheet-title-${useId()}`
-const descriptionId = `app-sheet-desc-${useId()}`
+const sheetId = ++nextSheetSeq
+const uid = useId()
+const titleId = `app-sheet-title-${uid}`
+const descriptionId = `app-sheet-desc-${uid}`
 const panel = ref<HTMLElement | null>(null)
 let lastFocused: HTMLElement | null = null
+let isRegistered = false
 
-/* ── ล็อกการเลื่อนหน้า (นับชั้น เผื่อมีหลายแผ่นซ้อนกัน) ─────────────── */
-let lockCount = 0
-let previousOverflow = ''
+const isTopmost = () => openSheetStack[openSheetStack.length - 1] === sheetId
 
-const lockScroll = () => {
-  if (lockCount === 0) {
-    previousOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-  }
-  lockCount += 1
+const registerSheet = () => {
+  if (isRegistered) return
+  isRegistered = true
+  openSheetStack.push(sheetId)
+  lockBodyScroll()
 }
 
-const unlockScroll = () => {
-  if (lockCount === 0) return
-  lockCount -= 1
-  if (lockCount === 0) document.body.style.overflow = previousOverflow
+const unregisterSheet = () => {
+  if (!isRegistered) return
+  isRegistered = false
+  const idx = openSheetStack.lastIndexOf(sheetId)
+  if (idx >= 0) openSheetStack.splice(idx, 1)
+  unlockBodyScroll()
 }
 
 /* ── overlay / panel geometry ──────────────────────────────────────── */
@@ -143,6 +173,7 @@ const focusableElements = (): HTMLElement[] => {
 }
 
 const onKeydown = (event: KeyboardEvent) => {
+  if (!isTopmost()) return
   if (event.key === 'Escape') {
     if (props.dismissible) emit('close')
     return
@@ -182,7 +213,7 @@ const onKeydown = (event: KeyboardEvent) => {
 
 const teardown = () => {
   window.removeEventListener('keydown', onKeydown)
-  unlockScroll()
+  unregisterSheet()
   if (lastFocused?.isConnected) lastFocused.focus()
   lastFocused = null
 }
@@ -192,10 +223,12 @@ watch(
   async (open) => {
     if (open) {
       lastFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null
-      lockScroll()
+      registerSheet()
       window.addEventListener('keydown', onKeydown)
       await nextTick()
-      panel.value?.focus()
+      if (panel.value && !panel.value.contains(document.activeElement)) {
+        panel.value.focus()
+      }
     } else {
       teardown()
     }
@@ -205,7 +238,7 @@ watch(
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown)
-  if (props.open) unlockScroll()
+  unregisterSheet()
 })
 </script>
 
@@ -242,7 +275,10 @@ onBeforeUnmount(() => {
                 <div class="h-1 w-10 rounded-full bg-line"></div>
               </div>
 
-              <header class="shrink-0 px-5 pb-3 pt-3">
+              <header
+                class="shrink-0 px-5 pb-3 pt-3"
+                :class="title || description ? 'border-b border-line' : ''"
+              >
                 <slot name="header">
                   <div class="flex items-start justify-between gap-3">
                     <div class="min-w-0 flex-1">
@@ -271,7 +307,10 @@ onBeforeUnmount(() => {
                 </slot>
               </header>
 
-              <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-4">
+              <div
+                class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-4"
+                :class="title || description ? 'pt-4' : ''"
+              >
                 <slot />
               </div>
 

@@ -1,29 +1,17 @@
 <script setup lang="ts">
 /**
- * 📄 [FIN-V2 / P5.2] รายละเอียดเอกสาร 1 ใบ — รับ `:docType` + `:docId` จาก route
+ * 📄 [FIN-V2 / SyncRoom v3] รายละเอียดเอกสาร 1 ใบ — รับ `:docType` + `:docId` จาก route
  *
- * ═══════════════════════════════════════════════════════════════════════════
- * ทำไมรับ id ไม่ใช่เลขเอกสาร
- * ═══════════════════════════════════════════════════════════════════════════
- * เลขเอกสาร (`REC-2569-0042`) อยู่คนละ namespace ต่อชนิด และ RPT ท้ายเดือน
- * ยังไม่มีเลขก่อน finalized ⇒ route ใช้ **คู่ (`doc_type`, `doc_id`)** ที่ backend
- * รับประกันว่ามีจริงเสมอ (`GET /finance/documents/{doc_type}/{doc_id}`)
- *
- * 🚫 ปุ่ม "ยกเลิก" mount ที่นี่ทุกชนิดที่ backend อนุญาต — backend ส่ง `void_target`
- *    มาพร้อม detail (endpoint + id ของ record ต้นทาง) ⇒ หน้าจอไม่เดา endpoint เอง
- *    ชนิดที่ยกเลิกไม่ได้ (ถูกยกเลิกแล้ว / ไม่มี record ต้นทาง) จะไม่มีปุ่มเลย
- *
- * 🧩 `line_items` / `document_meta` **โครงต่างกันตามชนิด** ⇒ ทุกคีย์เป็น optional
- *    และแสดงเฉพาะคีย์ที่มีค่า (ห้าม hardcode ว่ามีทุกคีย์ — Jinja/BE อาจเพิ่ม/ลดได้)
- *
- * 🔗 แผง "เอกสารที่เกี่ยวข้อง" มาจาก `links` — เดินต่อได้ในหน้าเดิม (route param เปลี่ยน
- *    ⇒ watcher โหลดใหม่ ไม่ต้อง remount หน้า)
+ * 🔑 จับคู่ (`doc_type`, `doc_id`) พร้อมกันเสมอ — ไม่ตกกลับไปแสดงเอกสารอื่นเมื่อไม่พบ (404)
+ * 🚫 ปุ่มยกเลิกขับเคลื่อนจาก `doc.void_target` ที่ backend ส่งมาเท่านั้น
  */
 import { computed, ref, watch } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
 
+import PageIntro from '@/components/ui/PageIntro.vue';
 import SkeletonRows from '@/components/ui/SkeletonRows.vue';
 import StateBlock from '@/components/ui/StateBlock.vue';
+import SrIcon from '@/components/syncroom/SrIcon.vue';
 import DocumentTypeBadge from '@/components/finance/DocumentTypeBadge.vue';
 import VoidReasonModal from '@/components/finance/VoidReasonModal.vue';
 import {
@@ -35,6 +23,7 @@ import FinanceDocumentAttachments from '@/components/finance/FinanceDocumentAtta
 import FinanceFileUploader from '@/components/finance/FinanceFileUploader.vue';
 
 import { FinanceService } from '@/services/finance';
+import { apiStatus } from '@/services/api';
 import { useAuthStore } from '@/stores/auth';
 import { useDialog } from '@/composables/useDialog';
 import { createLatestGuard } from '@/utils/latest';
@@ -59,7 +48,6 @@ const authStore = useAuthStore();
 const dialog = useDialog();
 const currentRoomId = authStore.currentRoomId!;
 
-/** ชนิดเอกสารจาก route — ตรวจกับรายการที่รู้จักก่อนยิง API (กัน URL มือพิมพ์) */
 const docType = computed<DocumentType | null>(() => {
   const raw = route.params.docType;
   const value = Array.isArray(raw) ? raw[0] : raw;
@@ -77,6 +65,7 @@ const isValidTarget = computed(() => docType.value !== null && docId.value !== n
 
 const doc = ref<DocumentDetail | null>(null);
 const isLoading = ref(true);
+const isNotFound = ref(false);
 const errorMessage = ref<string | null>(null);
 const guard = createLatestGuard();
 
@@ -86,11 +75,13 @@ const load = async () => {
   if (!type || id === null) {
     doc.value = null;
     isLoading.value = false;
+    isNotFound.value = true;
     errorMessage.value = null;
     return;
   }
   const token = guard.begin();
   isLoading.value = true;
+  isNotFound.value = false;
   errorMessage.value = null;
   try {
     const res = await FinanceService.getDocumentDetail(currentRoomId, type, id);
@@ -99,19 +90,19 @@ const load = async () => {
   } catch (error: unknown) {
     if (!guard.isCurrent(token)) return;
     doc.value = null;
-    errorMessage.value =
-      error instanceof Error ? error.message : 'โหลดรายละเอียดเอกสารไม่สำเร็จ';
+    if (apiStatus(error) === 404) {
+      isNotFound.value = true;
+    } else {
+      errorMessage.value =
+        error instanceof Error ? error.message : 'โหลดรายละเอียดเอกสารไม่สำเร็จ';
+    }
   } finally {
     if (guard.isCurrent(token)) isLoading.value = false;
   }
 };
 
-/** เปิดเอกสารลิงก์ในหน้าเดิม — route param เปลี่ยนแล้ว watcher โหลดใหม่เอง */
 watch([docType, docId], () => void load(), { immediate: true });
 
-// ── การแสดงผล ────────────────────────────────────────────────────────────
-
-/** `doc_at` เป็น timestamp ปกติ แต่ RPT/สรุปอาจเป็น date-only — แยกก่อนจัดรูป */
 const formatDocAt = (value: string | null): string => {
   if (!value) return '—';
   return value.length === 10 ? formatThaiDate(value) : formatThaiDateTime(value);
@@ -132,10 +123,18 @@ const STATUS_LABELS: Record<string, string> = {
 
 const statusLabel = (status: string): string => STATUS_LABELS[status] ?? status;
 
-// ── line items (generic — ต่างกันทุกชนิด) ─────────────────────────────────
+const pageTitle = computed(() => {
+  if (doc.value) return doc.value.doc_no ?? `${typeLabel(doc.value.doc_type)} #${doc.value.doc_id}`;
+  return 'รายละเอียดเอกสาร';
+});
+
+const pageDescription = computed(() => {
+  if (!doc.value) return 'รายละเอียดเอกสารการเงิน หลักฐานแนบ และเอกสารที่เกี่ยวข้อง';
+  return `${typeLabel(doc.value.doc_type)} · ${formatDocAt(doc.value.doc_at)}`;
+});
+
 const lineItems = computed<DocumentLineItem[]>(() => doc.value?.line_items ?? []);
 
-/** ยอดบรรทัด — REC v2 ใช้ `amount_applied`, INV/INC ใช้ `amount`, PV/INV ใช้ `bill_amount` */
 const lineAmount = (line: DocumentLineItem): number | null => {
   const value = line.amount_applied ?? line.amount ?? line.bill_amount ?? null;
   return value === null ? null : Number(value);
@@ -163,7 +162,6 @@ const hasLineExtras = computed(() =>
   ),
 );
 
-// ── RPT ──────────────────────────────────────────────────────────────────
 const isReport = computed(() => doc.value?.doc_type === 'monthly_report');
 
 const reportPeriod = computed(() => {
@@ -172,7 +170,6 @@ const reportPeriod = computed(() => {
   return `${THAI_MONTHS[current.month - 1] ?? current.month} ${current.year_be}`;
 });
 
-/** 🔴 ส่วนต่างต้องเป็น 0 ก่อนปิดงบ — แสดงแดงเมื่อไม่ใช่ศูนย์เพื่อดึงความสนใจ */
 const varianceValue = computed(() => doc.value?.variance ?? null);
 
 const varianceTone = computed(() => {
@@ -180,7 +177,6 @@ const varianceTone = computed(() => {
   return Math.abs(varianceValue.value) < 0.005 ? 'text-ok-700' : 'text-danger-700';
 });
 
-// ── document_meta — แสดงเฉพาะคีย์ที่รู้จัก (คีย์อื่นเป็นข้อมูลเครื่อง ไม่ใช่ของผู้ใช้) ──
 const META_LABELS: Record<string, string> = {
   channel_label: 'ช่องทางรับเงิน',
   channel_name: 'ช่องทางรับเงิน',
@@ -208,7 +204,6 @@ const metaEntries = computed<Array<{ label: string; value: string }>>(() => {
   return entries;
 });
 
-// ── ลายเซ็น ──────────────────────────────────────────────────────────────
 const SIGNATURE_ROLE_LABELS: Record<string, string> = {
   issuer: 'ผู้ออกเอกสาร',
   prepared_by: 'ผู้จัดทำ',
@@ -225,7 +220,6 @@ const signatureRoleLabel = (role: string): string =>
 
 const signatures = computed<DocumentSignatureItem[]>(() => doc.value?.signatures ?? []);
 
-// ── ลิงก์เอกสาร ──────────────────────────────────────────────────────────
 const LINK_TYPE_LABELS: Record<string, string> = {
   document: 'เอกสารอ้างอิง',
   related: 'เอกสารที่เกี่ยวข้อง',
@@ -240,13 +234,11 @@ const linkTypeLabel = (linkType: string): string =>
 
 const links = computed<DocumentLink[]>(() => doc.value?.links ?? []);
 
-// ── ดาวน์โหลด PDF ────────────────────────────────────────────────────────
 const isDownloading = ref(false);
 
 const pdfFilename = (): string => {
   const current = doc.value;
   const base = current?.doc_no ?? `${docType.value ?? 'document'}-${docId.value ?? 0}`;
-  // `\` และ `/` ใช้ในชื่อไฟล์ไม่ได้ (Windows/บางเบราว์เซอร์ตัดชื่อทิ้ง)
   return `${base.replace(/[\\/]/g, '-')}.pdf`;
 };
 
@@ -262,7 +254,6 @@ const downloadPdf = async () => {
     dialog.close();
   } catch (error: unknown) {
     dialog.close();
-    // backend 404 = ชนิดนี้ยังไม่รองรับ PDF (เช่น RPT ก่อน P5.4) — แสดงข้อความจาก BE ตรง ๆ
     void dialog.alert(
       'ดาวน์โหลด PDF ไม่สำเร็จ',
       error instanceof Error ? error.message : 'กรุณาลองใหม่อีกครั้ง',
@@ -273,11 +264,19 @@ const downloadPdf = async () => {
   }
 };
 
-// ── 🚫 ยกเลิกเอกสาร (P6.3 → ทุกชนิด, 2026-11-27) ───────────────────────────
-//
-// backend ส่ง `void_target` มาพร้อม detail ⇒ หน้าจอไม่ต้องเดา endpoint
-// (REC/DEP → payment event · PV/CERT → expense voucher · INC → income batch …)
-// 🔴 ไม่มี idempotency key (ตั้งใจ) — กดซ้ำต้องได้ 409 "ยกเลิกแล้ว" จาก backend
+const deleteAttachment = async (attachmentId: string) => {
+  try {
+    await FinanceService.deleteFinanceAttachment(currentRoomId, attachmentId);
+    dialog.notify('ลบไฟล์หลักฐานแล้ว');
+    await load();
+  } catch (error: unknown) {
+    void dialog.alert(
+      'ลบไฟล์ไม่สำเร็จ',
+      error instanceof Error ? error.message : 'เกิดข้อผิดพลาด กรุณาลองใหม่',
+      'error',
+    );
+  }
+};
 
 const canManageFinance = computed(() => authStore.canManageFinance);
 
@@ -291,7 +290,6 @@ const canVoid = computed(
 
 const voidCopy = computed(() => voidDialogCopy(doc.value?.void_target));
 
-/** สรุปสิ่งที่กำลังจะถูกกลับ — ค่าจากเอกสารที่โหลดไว้ (ห้ามคำนวณใหม่) */
 const voidSummary = computed<Array<{ label: string; value: string }>>(() => {
   const current = doc.value;
   if (!current) return [];
@@ -325,10 +323,8 @@ const confirmVoid = async (reason: string) => {
     });
     isVoidOpen.value = false;
     await dialog.alert('เรียบร้อย', voidCopy.value.successMessage, 'success');
-    // 🔄 reload เพื่อเห็นสถานะ voided + ป้าย และปุ่มหาย (ไม่พาออกจากหน้า)
     await load();
   } catch (error: unknown) {
-    // 409/400 → แสดงข้อความไทยจาก backend ในกล่องแดงของ modal (ไม่ปิดเอง)
     voidError.value = error instanceof Error ? error.message : 'ยกเลิกเอกสารไม่สำเร็จ';
   } finally {
     isVoiding.value = false;
@@ -338,50 +334,58 @@ const confirmVoid = async (reason: string) => {
 
 <template>
   <div class="space-y-4 sm:space-y-5">
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <RouterLink to="/finance/documents" class="btn-ghost-ui">
-        <i class="bi bi-chevron-left" aria-hidden="true"></i>
-        กลับทะเบียนเอกสาร
-      </RouterLink>
-      <div class="flex flex-wrap items-center gap-2">
-        <!-- 🚫 ยกเลิกเอกสาร — แสดงเมื่อ backend บอกว่ายกเลิกได้ (`void_target`) -->
+    <PageIntro :title="pageTitle" :description="pageDescription">
+      <template #actions>
+        <RouterLink to="/finance/documents" class="btn-soft-ui">
+          <SrIcon name="arrow-left" :size="17" />
+          <span>กลับทะเบียนเอกสาร</span>
+        </RouterLink>
         <button
           v-if="canVoid"
           type="button"
           class="btn-danger"
           :disabled="isVoiding"
+          data-test="void-document"
           @click="openVoid"
         >
-          <i class="bi bi-x-octagon" aria-hidden="true"></i>
-          {{ voidActionLabel(doc?.void_target) }}
+          <SrIcon name="x" :size="16" />
+          <span>{{ voidActionLabel(doc?.void_target) }}</span>
         </button>
         <button
-          v-if="doc"
+          v-if="doc && !isReport"
           type="button"
           class="btn-primary"
           :disabled="isDownloading"
+          data-test="download-document-pdf"
           @click="downloadPdf"
         >
-          <i
-            class="bi"
-            :class="isDownloading ? 'bi-hourglass-split' : 'bi-file-earmark-pdf'"
-            aria-hidden="true"
-          ></i>
-          ดาวน์โหลด PDF
+          <SrIcon name="print" :size="18" />
+          <span>{{ isDownloading ? 'กำลังสร้าง PDF…' : 'ดาวน์โหลด PDF' }}</span>
         </button>
-      </div>
-    </div>
+        <RouterLink
+          v-else-if="doc && isReport"
+          :to="`/finance/monthly-reports/${doc.doc_id}`"
+          class="btn-primary"
+        >
+          <SrIcon name="doc" :size="18" />
+          <span>เปิดหน้ารายงานปิดงบ</span>
+        </RouterLink>
+      </template>
+    </PageIntro>
 
-    <!-- URL ผิดรูป (ชนิดไม่รู้จัก / id ไม่ใช่จำนวนเต็ม) — ไม่ต้องยิง API -->
+    <SkeletonRows v-if="isLoading" :rows="4" height="h-24" />
+
     <StateBlock
-      v-if="!isValidTarget"
+      v-else-if="!isValidTarget || isNotFound"
       variant="empty"
-      icon="bi-question-circle"
+      icon="bi-file-earmark-x"
       title="ไม่พบเอกสารนี้"
-      hint="ลิงก์อาจผิดรูปหรือเอกสารถูกลบ — กลับไปเลือกจากทะเบียนเอกสาร"
-    />
-
-    <SkeletonRows v-else-if="isLoading" :rows="4" height="h-24" />
+      hint="ประเภทและรหัสเอกสารไม่ตรงกับรายการที่มีอยู่ในห้องนี้ หรือเอกสารถูกลบแล้ว"
+    >
+      <RouterLink to="/finance/documents" class="btn-soft-ui mt-2">
+        เปิดทะเบียนเอกสาร
+      </RouterLink>
+    </StateBlock>
 
     <StateBlock
       v-else-if="errorMessage"
@@ -392,40 +396,36 @@ const confirmVoid = async (reason: string) => {
     />
 
     <template v-else-if="doc">
-      <!-- 🚩 ป้ายยกเลิก — ต้องเห็นก่อนรายละเอียดอื่น -->
+      <!-- 🚩 ป้ายยกเลิก -->
       <div
         v-if="isVoided"
-        class="page-card border-danger-200 bg-danger-50 p-4"
+        class="sr-card !border-danger-200 !bg-danger-50 !p-4 text-sm text-danger-700"
         role="alert"
       >
-        <p class="flex items-center gap-2 font-bold text-danger-700">
-          <i class="bi bi-x-octagon-fill" aria-hidden="true"></i>
-          เอกสารนี้ถูกยกเลิก
+        <p class="flex items-center gap-2 font-bold">
+          <SrIcon name="alert" :size="18" />
+          <span>เอกสารนี้ถูกยกเลิก</span>
         </p>
-        <p v-if="doc.void_reason" class="mt-1 text-sm text-danger-700">
-          เหตุผล: {{ doc.void_reason }}
-        </p>
-        <p v-if="doc.voided_at" class="num mt-1 text-xs text-danger-700">
+        <p v-if="doc.void_reason" class="mt-1">เหตุผล: {{ doc.void_reason }}</p>
+        <p v-if="doc.voided_at" class="num mt-1 text-xs">
           เมื่อ {{ formatDocAt(doc.voided_at) }}
         </p>
       </div>
 
       <!-- หัวเอกสาร -->
-      <div class="page-card p-4 sm:p-5">
+      <section class="sr-card space-y-4">
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div class="min-w-0">
             <div class="flex flex-wrap items-center gap-2">
               <DocumentTypeBadge :doc-type="doc.doc_type" />
-              <span
-                class="chip"
-                :class="
-                  isVoided ? 'bg-danger-50 text-danger-700' : 'bg-canvas text-ink-2'
-                "
-              >
+              <span class="sr-tag" :class="isVoided ? 'danger' : 'ok'">
                 {{ statusLabel(doc.status) }}
               </span>
+              <span v-if="!canVoid && canManageFinance && !isVoided" class="sr-tag">
+                ดูอย่างเดียว
+              </span>
             </div>
-            <p class="num mt-2 font-display text-title-l font-bold text-ink">
+            <p class="num mt-2 text-lg font-bold text-ink-1">
               {{ doc.doc_no ?? `#${doc.doc_id}` }}
             </p>
             <p class="text-sm text-ink-3">
@@ -433,20 +433,20 @@ const confirmVoid = async (reason: string) => {
             </p>
           </div>
           <div class="text-right">
-            <p class="text-caption font-bold text-ink-3">ยอดรวม</p>
-            <p class="num font-display text-title-l font-bold text-ink">
+            <p class="text-xs font-bold text-ink-3">ยอดรวม</p>
+            <p class="font-display num text-2xl font-bold text-brand">
               {{ amountText(doc.amount) }}
             </p>
-            <p v-if="doc.amounts_in_words" class="text-caption text-ink-3">
+            <p v-if="doc.amounts_in_words" class="mt-0.5 text-xs text-ink-3">
               {{ doc.amounts_in_words }}
             </p>
           </div>
         </div>
 
-        <dl class="mt-4 grid gap-x-6 gap-y-2 border-t border-line pt-4 sm:grid-cols-2">
+        <dl class="grid gap-x-6 gap-y-2.5 border-t border-line pt-4 sm:grid-cols-2">
           <div v-if="doc.student_name" class="flex justify-between gap-3 sm:block">
             <dt class="field-label">นักเรียน</dt>
-            <dd class="text-sm font-bold text-ink">
+            <dd class="text-sm font-bold text-ink-1">
               {{ doc.student_name }}
               <span v-if="doc.student_no !== null" class="num text-ink-3">
                 · เลขที่ {{ doc.student_no }}
@@ -455,19 +455,19 @@ const confirmVoid = async (reason: string) => {
           </div>
           <div v-if="doc.receiver_name" class="flex justify-between gap-3 sm:block">
             <dt class="field-label">ผู้รับเงิน</dt>
-            <dd class="text-sm font-bold text-ink">{{ doc.receiver_name }}</dd>
+            <dd class="text-sm font-bold text-ink-1">{{ doc.receiver_name }}</dd>
           </div>
           <div v-if="doc.issued_to_name" class="flex justify-between gap-3 sm:block">
             <dt class="field-label">ออกให้</dt>
-            <dd class="text-sm font-bold text-ink">{{ doc.issued_to_name }}</dd>
+            <dd class="text-sm font-bold text-ink-1">{{ doc.issued_to_name }}</dd>
           </div>
           <div v-if="doc.issued_by_name" class="flex justify-between gap-3 sm:block">
             <dt class="field-label">ออกโดย</dt>
-            <dd class="text-sm font-bold text-ink">{{ doc.issued_by_name }}</dd>
+            <dd class="text-sm font-bold text-ink-1">{{ doc.issued_by_name }}</dd>
           </div>
           <div v-if="doc.issued_at" class="flex justify-between gap-3 sm:block">
             <dt class="field-label">เวลาออกเอกสาร</dt>
-            <dd class="num text-sm font-bold text-ink">{{ formatDocAt(doc.issued_at) }}</dd>
+            <dd class="num text-sm font-bold text-ink-1">{{ formatDocAt(doc.issued_at) }}</dd>
           </div>
           <div
             v-for="entry in metaEntries"
@@ -475,53 +475,59 @@ const confirmVoid = async (reason: string) => {
             class="flex justify-between gap-3 sm:block"
           >
             <dt class="field-label">{{ entry.label }}</dt>
-            <dd class="text-sm font-bold text-ink">{{ entry.value }}</dd>
+            <dd class="break-words text-sm font-bold text-ink-1">{{ entry.value }}</dd>
           </div>
           <div v-if="doc.note" class="flex justify-between gap-3 sm:col-span-2 sm:block">
             <dt class="field-label">หมายเหตุ</dt>
-            <dd class="whitespace-pre-line text-sm text-ink">{{ doc.note }}</dd>
+            <dd class="whitespace-pre-line break-words text-sm text-ink-1">{{ doc.note }}</dd>
           </div>
         </dl>
-      </div>
+      </section>
 
-      <!-- 📎 ไฟล์หลักฐานของเอกสาร — พรีวิว + เปิด + โหลด + แนบเพิ่มภายหลัง -->
-      <div
-        v-if="doc.doc_type !== 'monthly_report' && (doc.attachments?.length || canManageFinance)"
-        class="page-card p-4 sm:p-5"
+      <!-- 📎 ไฟล์หลักฐาน -->
+      <section
+        v-if="!isReport && (doc.attachments?.length || canManageFinance)"
+        class="sr-card space-y-3"
       >
-        <h2 class="mb-3 flex items-center gap-2 font-display text-title-m font-bold text-ink">
-          <i class="bi bi-paperclip text-brand-700" aria-hidden="true"></i>
-          ไฟล์หลักฐาน
-          <span v-if="doc.attachments?.length" class="chip bg-canvas text-ink-2">
-            {{ doc.attachments.length }} ไฟล์
-          </span>
-        </h2>
+        <div class="sr-section !mb-0">
+          <h2>
+            <span>ไฟล์หลักฐาน</span>
+            <span v-if="doc.attachments?.length" class="sr-count">{{ doc.attachments.length }}</span>
+          </h2>
+        </div>
+
         <FinanceDocumentAttachments
           v-if="doc.attachments?.length"
           :attachments="doc.attachments"
-          class="mb-3"
+          :can-manage="canManageFinance"
+          @delete="deleteAttachment"
+          @refresh="load"
         />
-        <p v-else class="mb-3 text-sm text-ink-3">ยังไม่มีไฟล์หลักฐาน — แนบเพิ่มได้ด้านล่าง</p>
+        <p v-else class="text-sm text-ink-3">ยังไม่มีไฟล์หลักฐาน — แนบเพิ่มได้ด้านล่าง</p>
 
-        <div v-if="canManageFinance">
+        <div v-if="canManageFinance" class="border-t border-line pt-3">
           <label class="field-label">แนบไฟล์เพิ่มเติม (รูปภาพ/PDF)</label>
           <FinanceFileUploader
             owner-type="receipt"
             :owner-id="doc.doc_id"
             :max-count="20"
+            :existing-count="doc.attachments?.length ?? 0"
+            :image-size-limit-mb="12"
+            :max-per-request="6"
             @uploaded="load"
           />
         </div>
-      </div>
+      </section>
 
-      <!-- 🧾 รายงานปิดงบ (RPT) — บล็อกตัวเลขเฉพาะชนิดนี้ -->
-      <div v-if="isReport" class="page-card p-4 sm:p-5">
-        <h2 class="font-display text-title-m font-bold text-ink">
-          สรุปการปิดงบ
-          <span class="text-ink-3">· {{ reportPeriod }}</span>
-          <span v-if="doc.version !== null" class="num text-ink-3">· ฉบับที่ {{ doc.version }}</span>
-        </h2>
-        <dl class="mt-3 grid gap-x-6 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">
+      <!-- 🧾 รายงานปิดงบ (RPT) -->
+      <section v-if="isReport" class="sr-card space-y-3">
+        <div class="sr-section !mb-0">
+          <h2>
+            สรุปการปิดงบ · {{ reportPeriod }}
+            <span v-if="doc.version !== null" class="num text-ink-3">· ฉบับที่ {{ doc.version }}</span>
+          </h2>
+        </div>
+        <dl class="grid gap-x-6 gap-y-2.5 sm:grid-cols-2 lg:grid-cols-3">
           <div class="flex items-baseline justify-between gap-3">
             <dt class="text-sm text-ink-3">รายรับรวม</dt>
             <dd class="num text-sm font-bold text-ok-700">
@@ -536,19 +542,19 @@ const confirmVoid = async (reason: string) => {
           </div>
           <div class="flex items-baseline justify-between gap-3">
             <dt class="text-sm text-ink-3">เงินสดยกมา</dt>
-            <dd class="num text-sm font-bold text-ink">
+            <dd class="num text-sm font-bold text-ink-1">
               {{ doc.opening_cash === null ? '—' : formatMoney(doc.opening_cash) }}
             </dd>
           </div>
           <div class="flex items-baseline justify-between gap-3">
             <dt class="text-sm text-ink-3">เงินสดคงเหลือ (ระบบ)</dt>
-            <dd class="num text-sm font-bold text-ink">
+            <dd class="num text-sm font-bold text-ink-1">
               {{ doc.closing_cash === null ? '—' : formatMoney(doc.closing_cash) }}
             </dd>
           </div>
           <div class="flex items-baseline justify-between gap-3">
             <dt class="text-sm text-ink-3">เงินสดนับจริง</dt>
-            <dd class="num text-sm font-bold text-ink">
+            <dd class="num text-sm font-bold text-ink-1">
               {{ doc.counted_cash === null ? '—' : formatMoney(doc.counted_cash) }}
             </dd>
           </div>
@@ -559,18 +565,52 @@ const confirmVoid = async (reason: string) => {
             </dd>
           </div>
         </dl>
-        <p v-if="doc.finalized_at" class="mt-3 text-caption font-bold text-ink-3">
+        <p v-if="doc.finalized_at" class="text-xs font-bold text-ink-3">
           ปิดงบเมื่อ {{ formatDocAt(doc.finalized_at) }}
         </p>
-      </div>
+      </section>
 
-      <!-- 🧮 รายการบรรทัด (ถ้ามี) -->
-      <div v-if="lineItems.length" class="page-card overflow-hidden">
-        <h2 class="border-b border-line px-4 py-3 font-display text-title-m font-bold text-ink">
-          รายการในเอกสาร
-          <span class="num text-ink-3">· {{ lineItems.length }} รายการ</span>
-        </h2>
-        <div class="overflow-x-auto">
+      <!-- 🧮 รายการในเอกสาร -->
+      <section v-if="lineItems.length" class="sr-card space-y-3">
+        <div class="sr-section !mb-0">
+          <h2>
+            <span>รายการในเอกสาร</span>
+            <span class="sr-count">{{ lineItems.length }}</span>
+          </h2>
+        </div>
+
+        <!-- มือถือ -->
+        <div class="space-y-2.5 md:hidden">
+          <article
+            v-for="(line, index) in lineItems"
+            :key="index"
+            class="rounded-[14px] border border-line bg-canvas/70 p-3.5"
+          >
+            <div class="flex items-start justify-between gap-2">
+              <p class="min-w-0 break-words text-sm font-bold text-ink-1">
+                <span class="num text-ink-3">#{{ line.line_no ?? index + 1 }}</span>
+                {{ lineTitle(line) }}
+              </p>
+              <p class="num shrink-0 text-sm font-bold text-ink-1">
+                {{ lineAmount(line) === null ? '—' : formatMoney(lineAmount(line)!) }}
+              </p>
+            </div>
+            <div v-if="hasLineExtras" class="mt-2 flex flex-wrap items-center gap-1.5">
+              <span v-if="line.category_name" class="sr-tag">{{ line.category_name }}</span>
+              <span v-if="line.wallet_name" class="sr-tag">{{ line.wallet_name }}</span>
+              <span v-if="line.receipt_status" class="sr-tag">
+                {{ receiptStatusLabel(line.receipt_status) }}
+                <template v-if="line.paper_bill_count"> · {{ line.paper_bill_count }} ใบ</template>
+              </span>
+              <span v-if="line.due_date" class="num text-xs text-ink-3">
+                ครบกำหนด {{ formatThaiDate(line.due_date) }}
+              </span>
+            </div>
+          </article>
+        </div>
+
+        <!-- เดสก์ท็อป -->
+        <div class="hidden overflow-x-auto md:block">
           <table class="data-table">
             <thead>
               <tr>
@@ -583,54 +623,44 @@ const confirmVoid = async (reason: string) => {
             <tbody>
               <tr v-for="(line, index) in lineItems" :key="index">
                 <td class="num text-right text-ink-3">{{ line.line_no ?? index + 1 }}</td>
-                <td class="font-bold text-ink">{{ lineTitle(line) }}</td>
+                <td class="break-words font-bold text-ink-1">{{ lineTitle(line) }}</td>
                 <td v-if="hasLineExtras" class="text-ink-2">
                   <span class="flex flex-wrap items-center gap-1.5">
-                    <span v-if="line.category_name" class="chip bg-canvas text-ink-2">
-                      {{ line.category_name }}
-                    </span>
-                    <span v-if="line.wallet_name" class="chip bg-canvas text-ink-2">
-                      <i class="bi bi-wallet2" aria-hidden="true"></i>
-                      {{ line.wallet_name }}
-                    </span>
-                    <span v-if="line.receipt_status" class="chip bg-canvas text-ink-2">
+                    <span v-if="line.category_name" class="sr-tag">{{ line.category_name }}</span>
+                    <span v-if="line.wallet_name" class="sr-tag">{{ line.wallet_name }}</span>
+                    <span v-if="line.receipt_status" class="sr-tag">
                       {{ receiptStatusLabel(line.receipt_status) }}
                       <template v-if="line.paper_bill_count">
                         · {{ line.paper_bill_count }} ใบ
                       </template>
                     </span>
-                    <span v-if="line.due_date" class="num text-caption text-ink-3">
+                    <span v-if="line.due_date" class="num text-xs text-ink-3">
                       ครบกำหนด {{ formatThaiDate(line.due_date) }}
                     </span>
                   </span>
                 </td>
-                <td class="num whitespace-nowrap text-right font-bold text-ink">
-                  {{ lineAmount(line) === null ? '—' : formatMoney(lineAmount(line)) }}
+                <td class="num whitespace-nowrap text-right font-bold text-ink-1">
+                  {{ lineAmount(line) === null ? '—' : formatMoney(lineAmount(line)!) }}
                 </td>
               </tr>
             </tbody>
           </table>
         </div>
-      </div>
+      </section>
 
       <!-- 🔗 เอกสารที่เกี่ยวข้อง -->
-      <div v-if="links.length" class="page-card p-4 sm:p-5">
-        <h2 class="font-display text-title-m font-bold text-ink">เอกสารที่เกี่ยวข้อง</h2>
-        <ul class="mt-2 divide-y divide-line">
+      <section v-if="links.length" class="sr-card space-y-3">
+        <div class="sr-section !mb-0">
+          <h2>เอกสารที่เกี่ยวข้อง</h2>
+        </div>
+        <ul class="divide-y divide-line">
           <li
             v-for="link in links"
             :key="`${link.doc_type}:${link.doc_id}`"
-            class="flex flex-wrap items-center justify-between gap-2 py-2"
+            class="flex flex-wrap items-center justify-between gap-2 py-2.5"
           >
             <span class="flex min-w-0 flex-wrap items-center gap-1.5">
-              <span class="chip bg-canvas text-ink-2">
-                <i
-                  class="bi"
-                  :class="link.direction === 'out' ? 'bi-arrow-right' : 'bi-arrow-left'"
-                  aria-hidden="true"
-                ></i>
-                {{ linkTypeLabel(link.link_type) }}
-              </span>
+              <span class="sr-tag">{{ linkTypeLabel(link.link_type) }}</span>
               <DocumentTypeBadge :doc-type="link.doc_type" />
             </span>
             <RouterLink
@@ -638,36 +668,38 @@ const confirmVoid = async (reason: string) => {
                 name: 'finance-document-detail',
                 params: { docType: link.doc_type, docId: link.doc_id },
               }"
-              class="num min-h-11 text-sm font-bold text-brand hover:underline"
+              class="sr-link num !min-h-11 text-sm"
             >
-              {{ link.doc_no ?? `#${link.doc_id}` }}
+              <span>{{ link.doc_no ?? `#${link.doc_id}` }}</span>
+              <SrIcon name="chev" :size="15" />
             </RouterLink>
           </li>
         </ul>
-      </div>
+      </section>
 
-      <!-- ✍️ ลายเซ็นที่บันทึกไว้ -->
-      <div v-if="signatures.length" class="page-card p-4 sm:p-5">
-        <h2 class="font-display text-title-m font-bold text-ink">ผู้ลงนาม</h2>
-        <dl class="mt-2 grid gap-x-6 gap-y-2 sm:grid-cols-2">
+      <!-- ✍️ ลายเซ็น -->
+      <section v-if="signatures.length" class="sr-card space-y-3">
+        <div class="sr-section !mb-0">
+          <h2>ผู้ลงนาม</h2>
+        </div>
+        <dl class="grid gap-x-6 gap-y-2.5 sm:grid-cols-2">
           <div
             v-for="signature in signatures"
             :key="`${signature.role}:${signature.person_id ?? signature.signer_name}`"
-            class="flex justify-between gap-3"
+            class="flex justify-between gap-3 rounded-control bg-canvas px-3.5 py-2.5"
           >
             <dt class="text-sm text-ink-3">{{ signatureRoleLabel(signature.role) }}</dt>
-            <dd class="text-right text-sm font-bold text-ink">
+            <dd class="text-right text-sm font-bold text-ink-1">
               {{ signature.signer_name }}
-              <span v-if="signature.signed_at" class="num block text-caption font-normal text-ink-3">
+              <span v-if="signature.signed_at" class="num block text-xs font-normal text-ink-3">
                 {{ formatDocAt(signature.signed_at) }}
               </span>
             </dd>
           </div>
         </dl>
-      </div>
+      </section>
     </template>
 
-    <!-- ═══════════════════ แผ่น: ยกเลิกเอกสาร (P6.3) ═══════════════════ -->
     <VoidReasonModal
       :open="isVoidOpen"
       :title="voidCopy.title"

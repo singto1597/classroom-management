@@ -177,6 +177,8 @@ async def update_collection(
         raise HTTPException(status_code=404, detail=str(e))
     except ForbiddenError as e:
         raise HTTPException(status_code=403, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @router.get("/{target_id}/finance/collections/{collection_id}", response_model=CollectionStatusResponse)

@@ -13,10 +13,12 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
+from core.config import settings
 from core.exceptions import RoomNotFoundError, StudentNotFoundError, ForbiddenError, ValidationError
 from core.logger import AuditLogger
 from core.name_utils import normalize_nfc, normalize_en, identity_pair
-from core.rbac import require_permission, require_member
+from core.privacy import PRIVATE_STUDENT_FIELDS
+from core.rbac import require_permission, require_member, has_any_permission, MANAGER_PERMISSIONS
 from services.action_service import ActionService
 
 from .constants import (
@@ -25,6 +27,11 @@ from .constants import (
     DEFAULT_COL_WIDTH, EXPORT_COLUMN_WIDTHS, CENTER_FIELDS, WRAP_TEXT_FIELDS,
 )
 from .base import service_logger
+
+
+TEXT_CODE_FIELDS: FrozenSet[str] = frozenset({
+    "student_id", "phone_number", "phone_number_parent", "address_post_code",
+})
 
 
 class ExportMixin:
@@ -129,9 +136,14 @@ class ExportMixin:
             cell.alignment = Alignment(horizontal="center", vertical="center")
 
         for i, row in enumerate(rows, start=2):
-            ws_data.append([row.get(f, "") for f in fields])
+            ws_data.append([
+                str(row.get(f, "")) if f in TEXT_CODE_FIELDS and row.get(f) not in (None, "") else row.get(f, "")
+                for f in fields
+            ])
             for col_idx, field in enumerate(fields, start=1):
                 cell = ws_data.cell(row=i, column=col_idx)
+                if field in TEXT_CODE_FIELDS:
+                    cell.number_format = "@"
                 if field in CENTER_FIELDS:
                     cell.alignment = Alignment(horizontal="center")
                 elif field in WRAP_TEXT_FIELDS:
@@ -146,7 +158,7 @@ class ExportMixin:
         return output
 
     @classmethod
-    async def export_students_excel(cls, pool, fields: List[str], user_name: str, user_id: int, client_source: str, actor_identifier: str, server_id: Optional[int] = None, room_id: Optional[int] = None):
+    async def export_students_excel(cls, pool, fields: List[str], user_name: str, user_id: int, client_source: str, actor_identifier: str, server_id: Optional[int] = None, room_id: Optional[int] = None, include_inactive: bool = False):
         start_time = time.time()
         target_room_id = None
         try:
@@ -158,16 +170,29 @@ class ExportMixin:
                     if not fields:
                         raise ValidationError("กรุณาเลือกอย่างน้อย 1 คอลัมน์")
 
-                    rows = await conn.fetch(f"{cls.BASE_STUDENT_SELECT} WHERE s.room_id = $1 AND s.deleted_at IS NULL ORDER BY s.student_no ASC", target_room_id)
+                    # ป้องกันคอลัมน์ซ้ำ (ถ้า frontend ส่งซ้ำ) รักษาลำดับแรกที่เจอ
+                    seen = set()
+                    fields = [f for f in fields if not (f in seen or seen.add(f))]
+
+                    # 🛡️ Field-level privacy: สิทธิ์ EXPORT_STUDENTS อย่างเดียว (ไม่มี VIEW_ALL_STUDENTS /
+                    #    MANAGE_STUDENTS / is_admin) ห้ามส่งออกข้อมูลสุขภาพ/ติดต่อ/ที่อยู่/วันเกิด
+                    is_super_admin = bool(settings.SUPER_ADMIN_ID and int(user_id) == int(settings.SUPER_ADMIN_ID))
+                    can_export_pii = is_super_admin or await has_any_permission(
+                        conn, target_room_id, user_id, MANAGER_PERMISSIONS
+                    )
+                    if not can_export_pii and any(f in PRIVATE_STUDENT_FIELDS for f in fields):
+                        raise ForbiddenError("คุณไม่มีสิทธิ์ส่งออกข้อมูลส่วนตัวหรือข้อมูลสุขภาพของสมาชิก")
+
+                    status_clause = "" if include_inactive else " AND s.status = 'active'"
+                    rows = await conn.fetch(
+                        f"{cls.BASE_STUDENT_SELECT} WHERE s.room_id = $1 AND s.deleted_at IS NULL{status_clause} ORDER BY s.student_no ASC",
+                        target_room_id,
+                    )
                     if not rows: raise StudentNotFoundError("ไม่พบข้อมูลนักเรียนในห้องนี้")
 
                     room = await conn.fetchrow("SELECT room_name, room_code FROM rooms WHERE id = $1 AND deleted_at IS NULL", target_room_id)
                     room_name = room["room_name"] if room else f"ห้อง #{target_room_id}"
                     room_code = room["room_code"] if room else None
-
-                    # ป้องกันคอลัมน์ซ้ำ (ถ้า frontend ส่งซ้ำ) รักษาลำดับแรกที่เจอ
-                    seen = set()
-                    fields = [f for f in fields if not (f in seen or seen.add(f))]
 
                     data = []
                     for r in rows:
@@ -176,8 +201,6 @@ class ExportMixin:
                         # คีย์ภายในสำหรับ Sheet สรุป (ไม่ถูกเขียนลง Sheet รายชื่อ)
                         processed["_status"] = row_dict.get("status")
                         processed["_completion_percent"] = cls._calculate_completion(row_dict)["percentage"]
-                        # 🔓 PII ส่งออกได้เต็ม: ฟังก์ชันนี้บังคับ EXPORT_STUDENTS อยู่แล้ว (สายผู้จัดการ)
-                        # และค่าที่อ่านมาจาก v_student_profiles = override ของห้องก่อน แล้วค่อยบัญชีกลาง
                         data.append(processed)
 
                     output = cls._build_student_workbook(

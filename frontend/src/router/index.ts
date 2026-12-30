@@ -2,7 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
 import { pageTitle } from '@/router/meta';
 import { routes } from '@/router/routes';
-import { resetLayoutScroll } from '@/router/scroll';
+import { resetLayoutScroll, saveLayoutScroll } from '@/router/scroll';
 import { toLobbyFor } from '@/router/unavailable';
 
 const router = createRouter({
@@ -14,8 +14,8 @@ const router = createRouter({
    * 🔴 ตัวเลื่อนจริงคือ `<main data-scroll-container>` ไม่ใช่ `window`
    *    ⇒ ต้องรีเซ็ต container เองแล้วคืน `false` — ดู router/scroll.ts
    */
-  scrollBehavior(_to, _from, savedPosition) {
-    return resetLayoutScroll(savedPosition);
+  scrollBehavior(to, _from, savedPosition) {
+    return resetLayoutScroll(savedPosition, to.fullPath);
   },
 });
 
@@ -41,7 +41,10 @@ router.onError((error) => {
   window.location.reload();
 });
 
-router.beforeEach((to, _from) => {
+router.beforeEach((to, from) => {
+  if (from.fullPath) {
+    saveLayoutScroll(from.fullPath);
+  }
   const authStore = useAuthStore();
   const isAuthenticated = authStore.isAuthenticated;
   const isOnboarded = authStore.isOnboarded;

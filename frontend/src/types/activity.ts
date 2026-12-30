@@ -14,6 +14,7 @@ export interface ActivityParticipant {
   id: number
   activity_id: number
   student_id: number
+  user_id?: number | null
   student_no: number
   first_name: string
   last_name: string
@@ -209,6 +210,7 @@ export interface ParticipantUpdate {
 export interface RosterItem {
   key: string | number
   student_no: number
+  user_id?: number | null
   first_name: string
   last_name: string
   nickname: string | null

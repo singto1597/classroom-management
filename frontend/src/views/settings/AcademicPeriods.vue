@@ -1,36 +1,17 @@
 <script setup lang="ts">
 /**
- * 🗓️ ตั้งค่าปีการศึกษาและเทอม — **ตัวกรองเวลาของสถิติ** (P5)
+ * 🗓️ ตั้งค่าปีการศึกษาและเทอม — SyncRoom v3
  *
- * ═══════════════════════════════════════════════════════════════════════════
- * สิ่งที่หน้านี้ทำ และไม่ทำ (อ่านก่อนแก้)
- * ═══════════════════════════════════════════════════════════════════════════
- *  · ทำ: เก็บปฏิทินของห้อง (ปี พ.ศ. + เทอม) และเลือกว่า "ปีไหน/เทอมไหนคือปัจจุบัน"
- *    ปีปัจจุบันคือค่าที่ `/me/stats` ใช้ **เมื่อผู้ใช้ไม่ได้เลือกเอง**
- *  · ไม่ทำ: ย้ายนักเรียนไปปีใหม่ — ไม่มี `academic_year_id` บน `students`
- *    ⇒ สมาชิกทุกคนอยู่ในทุกปี ตัวเลขของปี/เทอมนับจาก *วันที่ของเหตุการณ์*
- *    (ใบเสร็จ / วันที่จัดกิจกรรม) เท่านั้น
- *
- * ═══════════════════════════════════════════════════════════════════════════
- * กฎที่ฝังไว้
- * ═══════════════════════════════════════════════════════════════════════════
- *  1. **สมาชิกอ่านได้ทุกคน** (ตัวกรองสถิติต้องใช้ร่วมกัน) แต่ฟอร์มเขียนซ่อนไว้เมื่อ
- *     ไม่มี `MANAGE_CLASSROOM_SETTINGS` — backend บังคับจริงอีกชั้น
- *  2. **ไม่มีปีปัจจุบันเป็นสภาวะปกติ** ไม่ใช่ error — ห้องที่ยังไม่ตั้งปีจะได้สถิติ
- *     ทั้งก้อน (`term: null`) หน้าจอจึงต้องบอกให้ชัด ไม่ใช่ปล่อยว่าง
- *  3. **วันที่เป็นแบบรวมวันสุดท้าย** (DATE) — แสดงตามที่กรอก ไม่บวก/ลบหนึ่งวันเอง
- *  4. ปฏิเสธที่หน้าจอก่อนเมื่อทำได้โดยไม่ต้องถามเซิร์ฟเวอร์ (วันกลับด้าน, ปีเป็น ค.ศ.)
- *     แต่ **การทับซ้อนของเทอม/ช่วงที่หลุดออกจากปีให้ backend ตัดสิน** — มันมีกติกา
- *     เดียวกันทั้ง API และหน้าจอ จึงไม่เขียนกฎซ้ำสองที่ให้เพี้ยนกันได้
- *  5. ลบ = soft delete (ผู้ใช้ยังกู้ไม่ได้ผ่าน UI เพราะยังไม่มี endpoint กู้คืน)
- *     ⇒ ต้องยืนยันด้วย `dialog.confirm` และบอกว่าจะเกิดอะไรกับเทอมในปีนั้น
+ * - แสดงงวดปัจจุบันก่อนรายการ
+ * - ตรวจปี พ.ศ. ซ้ำและวันย้อนกลับก่อนส่ง (ร่วมกับการตรวจซ้ำ/ทับซ้อนที่ backend)
+ * - สมาชิกทุกคนอ่านได้ · ผู้มี MANAGE_CLASSROOM_SETTINGS แก้ไขได้
  */
 import { computed, onMounted, reactive, ref } from 'vue';
 import PageIntro from '@/components/ui/PageIntro.vue';
-import AppButton from '@/components/ui/AppButton.vue';
 import AppEmptyState from '@/components/ui/AppEmptyState.vue';
 import SkeletonRows from '@/components/ui/SkeletonRows.vue';
 import StateBlock from '@/components/ui/StateBlock.vue';
+import SrIcon from '@/components/syncroom/SrIcon.vue';
 import { AcademicService } from '@/services/academic';
 import { useAuthStore } from '@/stores/auth';
 import { useDialog } from '@/composables/useDialog';
@@ -44,19 +25,16 @@ const dialog = useDialog();
 const authStore = useAuthStore();
 const roomId = authStore.currentRoomId ?? 0;
 
-// นิพจน์เดียวกับ backend (`require_permission` + `is_admin` bypass) — อย่าเขียนใหม่เอง
 const canManage = computed(() => authStore.hasPermission('MANAGE_CLASSROOM_SETTINGS'));
 
 const messageOf = (err: unknown): string =>
   err instanceof Error && err.message ? err.message : 'เกิดข้อผิดพลาดจากระบบ';
 
-/** วันเริ่มหลังวันจบ — backend ตอบ 400 ให้อยู่แล้ว แต่ดักที่ฟอร์มได้ถูกกว่า */
 const rangeError = (start: string, end: string): string | null => {
   if (!start || !end) return 'ต้องระบุวันเริ่มต้นและวันสิ้นสุด';
   return end < start ? 'วันสิ้นสุดต้องไม่ก่อนวันเริ่มต้น' : null;
 };
 
-// ── โหลดรายการ ─────────────────────────────────────────────────────────────
 const data = ref<AcademicPeriods | null>(null);
 const isLoading = ref(true);
 const loadError = ref<string | null>(null);
@@ -106,6 +84,10 @@ const submitYear = async () => {
       ' — ถ้ากรอกเป็น ค.ศ. (เช่น 2026) ให้บวก 543';
     return;
   }
+  if ((data.value?.years ?? []).some((y) => y.year_be === yearBe)) {
+    yearFormError.value = `ปีการศึกษา ${yearBe} มีอยู่ในห้องนี้แล้ว`;
+    return;
+  }
   const invalidRange = rangeError(newYear.start_date, newYear.end_date);
   if (invalidRange) {
     yearFormError.value = invalidRange;
@@ -124,6 +106,7 @@ const submitYear = async () => {
     newYear.name = '';
     newYear.start_date = '';
     newYear.end_date = '';
+    dialog.notify(`เพิ่มปีการศึกษา ${yearBe} เรียบร้อยแล้ว`, 'success');
     await load();
   } catch (err) {
     yearFormError.value = messageOf(err);
@@ -132,7 +115,7 @@ const submitYear = async () => {
   }
 };
 
-// ── แก้ไขปี/เทอม (Inline) ──────────────────────────────────────────────────
+// ── แก้ไขปี/เทอม ───────────────────────────────────────────────────────────
 type EditTarget = { kind: 'year'; id: number } | { kind: 'term'; id: number };
 
 const editing = ref<EditTarget | null>(null);
@@ -199,9 +182,9 @@ const saveEdit = async () => {
       });
     }
     editing.value = null;
+    dialog.notify('บันทึกการแก้ไขแล้ว', 'success');
     await load();
   } catch (err) {
-    // ข้อความจาก backend เช่น "ช่วงของเทอมทับกับเทอมอื่นในปีเดียวกัน"
     editError.value = messageOf(err);
   } finally {
     isSavingEdit.value = false;
@@ -249,6 +232,7 @@ const submitTerm = async (year: AcademicYear) => {
       end_date: newTerm.end_date,
     });
     termFormYearId.value = null;
+    dialog.notify('เพิ่มเทอมเรียบร้อยแล้ว', 'success');
     await load();
   } catch (err) {
     termFormError.value = messageOf(err);
@@ -265,9 +249,10 @@ const setCurrent = async (yearId: number | null, termId: number | null = null) =
   isSettingCurrent.value = true;
   try {
     await AcademicService.setCurrent(roomId, { year_id: yearId, term_id: termId });
+    dialog.notify(yearId ? 'อัปเดตงวดปัจจุบันแล้ว' : 'ปลดงวดปัจจุบันแล้ว', 'success');
     await load();
   } catch (err) {
-    await showError('ตั้งช่วงเวลาปัจจุบันไม่สำเร็จ', err);
+    showError('ตั้งช่วงเวลาปัจจุบันไม่สำเร็จ', err);
   } finally {
     isSettingCurrent.value = false;
   }
@@ -295,9 +280,10 @@ const deleteYear = async (year: AcademicYear) => {
   if (!isConfirmed) return;
   try {
     await AcademicService.deleteYear(roomId, year.id);
+    dialog.notify(`ลบปีการศึกษา ${year.year_be} แล้ว`, 'success');
     await load();
   } catch (err) {
-    await showError('ลบปีการศึกษาไม่สำเร็จ', err);
+    showError('ลบปีการศึกษาไม่สำเร็จ', err);
   }
 };
 
@@ -310,13 +296,13 @@ const deleteTerm = async (term: AcademicTerm) => {
   if (!isConfirmed) return;
   try {
     await AcademicService.deleteTerm(roomId, term.id);
+    dialog.notify(`ลบ ${term.name} แล้ว`, 'success');
     await load();
   } catch (err) {
-    await showError('ลบเทอมไม่สำเร็จ', err);
+    showError('ลบเทอมไม่สำเร็จ', err);
   }
 };
 
-// ── ข้อความสรุป ────────────────────────────────────────────────────────────
 const currentLabel = computed(() => {
   const current = data.value;
   if (!current) return '';
@@ -331,29 +317,33 @@ const describeRange = (start: string, end: string): string =>
 </script>
 
 <template>
-  <div class="space-y-4 sm:space-y-5">
+  <div class="sr-read space-y-4 sm:space-y-5">
     <PageIntro
-      description="กำหนดปฏิทินของห้องเพื่อกรองสถิติตามปี/เทอม — ไม่ได้ย้ายนักเรียนไปปีใหม่"
+      title="ปีการศึกษาและเทอม"
+      description="กำหนดปฏิทินของห้องเพื่อกรองสถิติตามปีและเทอม — ไม่กระทบรายชื่อนักเรียนหรือข้อมูลการเงินเดิม"
     />
 
-    <!-- ภาพรวมปัจจุบัน: ค่าที่สถิติใช้เมื่อไม่ได้เลือกเอง -->
-    <section class="rounded-card border border-line bg-surface p-4" aria-label="ช่วงเวลาปัจจุบัน">
+    <!-- งวดปัจจุบัน (วางก่อนรายการเสมอ) -->
+    <section class="sr-card space-y-2.5" aria-label="ช่วงเวลาปัจจุบัน">
       <div class="flex flex-wrap items-center justify-between gap-3">
-        <div class="min-w-0">
-          <p class="text-xs font-bold text-ink-3">ปี/เทอมปัจจุบัน</p>
-          <p class="mt-0.5 break-words text-sm font-bold text-ink">{{ currentLabel }}</p>
+        <div class="min-w-0 flex-1">
+          <p class="text-xs font-bold text-ink-3">งวดปัจจุบันของห้อง</p>
+          <p class="font-display mt-0.5 break-words text-base font-bold text-ink-1">
+            {{ currentLabel || 'กำลังโหลด...' }}
+          </p>
         </div>
-        <AppButton
+        <button
           v-if="canManage && data?.current_year_id"
-          variant="secondary"
-          :loading="isSettingCurrent"
+          type="button"
+          class="btn-soft-ui shrink-0 text-xs"
+          :disabled="isSettingCurrent"
           @click="clearCurrent"
         >
           ปลดปีปัจจุบัน
-        </AppButton>
+        </button>
       </div>
-      <p class="mt-2 text-xs leading-relaxed text-ink-3">
-        สถิติของฉันจะใช้ช่วงนี้โดยอัตโนมัติ · สมาชิกยังเลือกดูปีอื่นเองได้ในหน้าของฉัน
+      <p class="text-xs leading-relaxed text-ink-3">
+        หน้า "ของฉัน" จะใช้ช่วงเวลานี้เป็นค่าเริ่มต้นโดยอัตโนมัติ และสมาชิกยังสลับดูปีอื่นเองได้
       </p>
     </section>
 
@@ -368,7 +358,6 @@ const describeRange = (start: string, end: string): string =>
     />
 
     <template v-else>
-      <!-- ยังไม่มีปีเลย -->
       <AppEmptyState
         v-if="(data?.years.length ?? 0) === 0 && !canManage"
         icon="bi-calendar3"
@@ -377,18 +366,13 @@ const describeRange = (start: string, end: string): string =>
       />
 
       <!-- รายการปี + เทอม -->
-      <ul v-if="(data?.years.length ?? 0) > 0" class="space-y-3">
-        <li v-for="year in data?.years ?? []" :key="year.id" class="page-card p-4 sm:p-5">
+      <ul v-if="(data?.years.length ?? 0) > 0" class="space-y-3.5">
+        <li v-for="year in data?.years ?? []" :key="year.id" class="sr-card space-y-3">
           <div class="flex flex-wrap items-start justify-between gap-2">
             <div class="min-w-0">
-              <p class="flex flex-wrap items-center gap-1.5 text-sm font-bold text-ink">
-                ปีการศึกษา {{ year.year_be }}
-                <span
-                  v-if="year.is_current"
-                  class="rounded-full bg-ok-50 px-2 py-0.5 text-xs font-bold text-ok-700"
-                >
-                  ปัจจุบัน
-                </span>
+              <p class="flex flex-wrap items-center gap-2 text-base font-bold text-ink-1">
+                <span>ปีการศึกษา {{ year.year_be }}</span>
+                <span v-if="year.is_current" class="sr-tag ok">ปัจจุบัน</span>
               </p>
               <p class="mt-0.5 break-words text-xs text-ink-3">
                 {{ year.name || 'ไม่มีชื่อกำกับ' }} · {{ describeRange(year.start_date, year.end_date) }}
@@ -396,204 +380,220 @@ const describeRange = (start: string, end: string): string =>
             </div>
 
             <div v-if="canManage" class="flex flex-wrap items-center gap-1.5">
-              <AppButton
+              <button
                 v-if="!year.is_current"
-                variant="quiet"
+                type="button"
+                class="btn-pale-ui text-xs"
                 :disabled="isSettingCurrent"
                 @click="setCurrent(year.id)"
               >
                 ตั้งเป็นปัจจุบัน
-              </AppButton>
-              <AppButton variant="quiet" @click="startEditYear(year)">แก้ไข</AppButton>
-              <AppButton variant="danger" @click="deleteYear(year)">ลบ</AppButton>
+              </button>
+              <button
+                type="button"
+                class="btn-soft-ui text-xs"
+                @click="startEditYear(year)"
+              >
+                แก้ไข
+              </button>
+              <button
+                type="button"
+                class="btn-ghost-ui min-w-11 text-xs text-danger-600 hover:bg-danger-50"
+                @click="deleteYear(year)"
+              >
+                ลบ
+              </button>
             </div>
           </div>
 
           <!-- ฟอร์มแก้ไขปี -->
           <form
             v-if="isEditingYear(year)"
-            class="mt-3 space-y-2 rounded-control border border-line bg-canvas p-3"
+            class="space-y-3 rounded-control border border-line bg-canvas p-3.5"
             @submit.prevent="saveEdit"
           >
-            <div class="grid gap-2 sm:grid-cols-3">
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <label class="block">
-                <span class="text-xs font-bold text-ink-2">ชื่อกำกับ (ไม่บังคับ)</span>
-                <input
-                  v-model="editForm.name"
-                  type="text"
-                  maxlength="60"
-                  class="mt-1 min-h-11 w-full rounded-control border border-line bg-surface px-3 text-sm"
-                />
+                <span class="field-label">ชื่อกำกับ (ไม่บังคับ)</span>
+                <input v-model="editForm.name" type="text" maxlength="60" class="field" />
               </label>
               <label class="block">
-                <span class="text-xs font-bold text-ink-2">วันเริ่มต้น</span>
-                <input
-                  v-model="editForm.start_date"
-                  type="date"
-                  required
-                  class="mt-1 min-h-11 w-full rounded-control border border-line bg-surface px-3 text-sm"
-                />
+                <span class="field-label">วันเริ่มต้น</span>
+                <input v-model="editForm.start_date" type="date" required class="field" />
               </label>
               <label class="block">
-                <span class="text-xs font-bold text-ink-2">วันสิ้นสุด (รวมวันนี้)</span>
-                <input
-                  v-model="editForm.end_date"
-                  type="date"
-                  required
-                  class="mt-1 min-h-11 w-full rounded-control border border-line bg-surface px-3 text-sm"
-                />
+                <span class="field-label">วันสิ้นสุด (รวมวันนี้)</span>
+                <input v-model="editForm.end_date" type="date" required class="field" />
               </label>
             </div>
             <p v-if="editError" class="text-xs font-bold text-danger-700" role="alert">
               {{ editError }}
             </p>
             <div class="flex flex-wrap gap-2">
-              <AppButton type="submit" :loading="isSavingEdit">บันทึก</AppButton>
-              <AppButton variant="secondary" @click="cancelEdit">ยกเลิก</AppButton>
+              <button type="submit" class="btn-primary text-xs" :disabled="isSavingEdit">
+                {{ isSavingEdit ? 'กำลังบันทึก...' : 'บันทึก' }}
+              </button>
+              <button type="button" class="btn-soft-ui text-xs" @click="cancelEdit">
+                ยกเลิก
+              </button>
             </div>
           </form>
 
           <!-- เทอมในปีนี้ -->
-          <div class="mt-3 border-t border-line pt-3">
-            <p class="text-xs font-bold text-ink-3">เทอม</p>
+          <div class="space-y-2 border-t border-line pt-3">
+            <p class="text-xs font-bold text-ink-3">เทอมในปีนี้</p>
 
-            <p v-if="year.terms.length === 0" class="mt-1 text-xs text-ink-3">
+            <p v-if="year.terms.length === 0" class="text-xs text-ink-3">
               ยังไม่มีเทอม — สถิติของปีนี้จึงนับทั้งปี
             </p>
 
-            <ul v-else class="mt-1 space-y-1.5">
-              <li v-for="term in year.terms" :key="term.id" class="rounded-control bg-canvas p-2.5">
+            <ul v-else class="space-y-2">
+              <li
+                v-for="term in year.terms"
+                :key="term.id"
+                class="rounded-control border border-line bg-canvas p-3"
+              >
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <div class="min-w-0">
-                    <p class="flex flex-wrap items-center gap-1.5 text-sm font-bold text-ink">
-                      {{ term.name }}
-                      <span
-                        v-if="term.is_current"
-                        class="rounded-full bg-ok-50 px-2 py-0.5 text-xs font-bold text-ok-700"
-                      >
-                        เทอมปัจจุบัน
-                      </span>
+                    <p class="flex flex-wrap items-center gap-1.5 text-sm font-bold text-ink-1">
+                      <span>{{ term.name }}</span>
+                      <span v-if="term.is_current" class="sr-tag ok text-xs">เทอมปัจจุบัน</span>
                     </p>
                     <p class="text-xs text-ink-3">
                       {{ describeRange(term.start_date, term.end_date) }}
                     </p>
                   </div>
-                  <div v-if="canManage" class="flex flex-wrap items-center gap-1">
-                    <AppButton
+                  <div v-if="canManage" class="flex flex-wrap items-center gap-1.5">
+                    <button
                       v-if="!term.is_current"
-                      variant="quiet"
+                      type="button"
+                      class="btn-pale-ui !px-3 text-xs"
                       :disabled="isSettingCurrent"
                       @click="setCurrent(year.id, term.id)"
                     >
                       ใช้เทอมนี้
-                    </AppButton>
-                    <AppButton variant="quiet" @click="startEditTerm(term)">แก้ไข</AppButton>
-                    <AppButton variant="danger" @click="deleteTerm(term)">ลบ</AppButton>
+                    </button>
+                    <button
+                      type="button"
+                      class="btn-soft-ui !px-3 text-xs"
+                      @click="startEditTerm(term)"
+                    >
+                      แก้ไข
+                    </button>
+                    <button
+                      type="button"
+                      class="btn-ghost-ui min-w-11 !px-3 text-xs text-danger-600 hover:bg-danger-50"
+                      @click="deleteTerm(term)"
+                    >
+                      ลบ
+                    </button>
                   </div>
                 </div>
 
                 <form
                   v-if="isEditingTerm(term)"
-                  class="mt-2 space-y-2 rounded-control border border-line bg-surface p-2.5"
+                  class="mt-3 space-y-3 rounded-control border border-line bg-surface p-3"
                   @submit.prevent="saveEdit"
                 >
-                  <div class="grid gap-2 sm:grid-cols-3">
+                  <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
                     <label class="block">
-                      <span class="text-xs font-bold text-ink-2">ชื่อเทอม</span>
+                      <span class="field-label">ชื่อเทอม</span>
                       <input
                         v-model="editForm.name"
                         type="text"
                         maxlength="60"
                         required
-                        class="mt-1 min-h-11 w-full rounded-control border border-line px-3 text-sm"
+                        class="field"
                       />
                     </label>
                     <label class="block">
-                      <span class="text-xs font-bold text-ink-2">วันเริ่มต้น</span>
-                      <input
-                        v-model="editForm.start_date"
-                        type="date"
-                        required
-                        class="mt-1 min-h-11 w-full rounded-control border border-line px-3 text-sm"
-                      />
+                      <span class="field-label">วันเริ่มต้น</span>
+                      <input v-model="editForm.start_date" type="date" required class="field" />
                     </label>
                     <label class="block">
-                      <span class="text-xs font-bold text-ink-2">วันสิ้นสุด (รวมวันนี้)</span>
-                      <input
-                        v-model="editForm.end_date"
-                        type="date"
-                        required
-                        class="mt-1 min-h-11 w-full rounded-control border border-line px-3 text-sm"
-                      />
+                      <span class="field-label">วันสิ้นสุด (รวมวันนี้)</span>
+                      <input v-model="editForm.end_date" type="date" required class="field" />
                     </label>
                   </div>
                   <p v-if="editError" class="text-xs font-bold text-danger-700" role="alert">
                     {{ editError }}
                   </p>
                   <div class="flex flex-wrap gap-2">
-                    <AppButton type="submit" :loading="isSavingEdit">บันทึก</AppButton>
-                    <AppButton variant="secondary" @click="cancelEdit">ยกเลิก</AppButton>
+                    <button
+                      type="submit"
+                      class="btn-primary text-xs"
+                      :disabled="isSavingEdit"
+                    >
+                      {{ isSavingEdit ? 'กำลังบันทึก...' : 'บันทึก' }}
+                    </button>
+                    <button
+                      type="button"
+                      class="btn-soft-ui text-xs"
+                      @click="cancelEdit"
+                    >
+                      ยกเลิก
+                    </button>
                   </div>
                 </form>
               </li>
             </ul>
 
-            <!-- เพิ่มเทอม -->
-            <div v-if="canManage" class="mt-2">
-              <AppButton
+            <div v-if="canManage" class="pt-1">
+              <button
                 v-if="termFormYearId !== year.id"
-                variant="quiet"
+                type="button"
+                class="btn-soft-ui text-xs"
                 @click="openTermForm(year)"
               >
-                <i class="bi bi-plus-lg" aria-hidden="true"></i>
-                เพิ่มเทอม
-              </AppButton>
+                <SrIcon name="plus" :size="15" />
+                <span>เพิ่มเทอม</span>
+              </button>
 
               <form
                 v-else
-                class="space-y-2 rounded-control border border-brand-200 bg-brand-tint p-3"
+                class="space-y-3 rounded-control border border-brand-200 bg-brand-tint/50 p-3.5"
                 @submit.prevent="submitTerm(year)"
               >
-                <div class="grid gap-2 sm:grid-cols-3">
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
                   <label class="block">
-                    <span class="text-xs font-bold text-ink-2">ชื่อเทอม</span>
+                    <span class="field-label">ชื่อเทอม</span>
                     <input
                       v-model="newTerm.name"
                       type="text"
                       maxlength="60"
                       placeholder="เช่น เทอม 1"
                       required
-                      class="mt-1 min-h-11 w-full rounded-control border border-line bg-surface px-3 text-sm"
+                      class="field"
                     />
                   </label>
                   <label class="block">
-                    <span class="text-xs font-bold text-ink-2">วันเริ่มต้น</span>
-                    <input
-                      v-model="newTerm.start_date"
-                      type="date"
-                      required
-                      class="mt-1 min-h-11 w-full rounded-control border border-line bg-surface px-3 text-sm"
-                    />
+                    <span class="field-label">วันเริ่มต้น</span>
+                    <input v-model="newTerm.start_date" type="date" required class="field" />
                   </label>
                   <label class="block">
-                    <span class="text-xs font-bold text-ink-2">วันสิ้นสุด (รวมวันนี้)</span>
-                    <input
-                      v-model="newTerm.end_date"
-                      type="date"
-                      required
-                      class="mt-1 min-h-11 w-full rounded-control border border-line bg-surface px-3 text-sm"
-                    />
+                    <span class="field-label">วันสิ้นสุด (รวมวันนี้)</span>
+                    <input v-model="newTerm.end_date" type="date" required class="field" />
                   </label>
                 </div>
-                <p class="text-xs text-ink-3">
-                  เทอมต้องอยู่ในช่วงของปีนี้และต้องไม่ทับกับเทอมอื่น
-                </p>
+                <p class="text-xs text-ink-3">เทอมต้องอยู่ในช่วงของปีนี้และต้องไม่ทับกับเทอมอื่น</p>
                 <p v-if="termFormError" class="text-xs font-bold text-danger-700" role="alert">
                   {{ termFormError }}
                 </p>
                 <div class="flex flex-wrap gap-2">
-                  <AppButton type="submit" :loading="isCreatingTerm">เพิ่มเทอม</AppButton>
-                  <AppButton variant="secondary" @click="cancelTermForm">ยกเลิก</AppButton>
+                  <button
+                    type="submit"
+                    class="btn-primary text-xs"
+                    :disabled="isCreatingTerm"
+                  >
+                    {{ isCreatingTerm ? 'กำลังเพิ่ม...' : 'เพิ่มเทอม' }}
+                  </button>
+                  <button
+                    type="button"
+                    class="btn-soft-ui text-xs"
+                    @click="cancelTermForm"
+                  >
+                    ยกเลิก
+                  </button>
                 </div>
               </form>
             </div>
@@ -602,16 +602,21 @@ const describeRange = (start: string, end: string): string =>
       </ul>
 
       <!-- ฟอร์มสร้างปี -->
-      <section v-if="canManage" class="page-card p-4 sm:p-6">
-        <h2 class="section-title">เพิ่มปีการศึกษา</h2>
-        <p class="mt-0.5 text-xs leading-relaxed text-ink-3">
+      <section v-if="canManage" class="sr-card space-y-4">
+        <div class="sr-section !mb-0">
+          <h2>
+            <SrIcon name="cal" :size="20" class="text-brand" />
+            <span>เพิ่มปีการศึกษา</span>
+          </h2>
+        </div>
+        <p class="text-xs leading-relaxed text-ink-3">
           ใส่ปี พ.ศ. (เช่น 2569) — ระบบไม่ย้ายนักเรียน จึงเพิ่มปีล่วงหน้าได้โดยไม่กระทบข้อมูลเดิม
         </p>
 
-        <form class="mt-3 space-y-3" @submit.prevent="submitYear">
-          <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+        <form class="space-y-3.5" @submit.prevent="submitYear">
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <label class="block">
-              <span class="text-xs font-bold text-ink-2">ปี พ.ศ.</span>
+              <span class="field-label">ปี พ.ศ.</span>
               <input
                 v-model="newYear.year_be"
                 type="number"
@@ -620,36 +625,26 @@ const describeRange = (start: string, end: string): string =>
                 inputmode="numeric"
                 placeholder="2569"
                 required
-                class="mt-1 min-h-11 w-full rounded-control border border-line bg-surface px-3 text-sm"
+                class="field num"
               />
             </label>
             <label class="block">
-              <span class="text-xs font-bold text-ink-2">ชื่อกำกับ (ไม่บังคับ)</span>
+              <span class="field-label">ชื่อกำกับ (ไม่บังคับ)</span>
               <input
                 v-model="newYear.name"
                 type="text"
                 maxlength="60"
                 placeholder="ปีการศึกษา 2569"
-                class="mt-1 min-h-11 w-full rounded-control border border-line bg-surface px-3 text-sm"
+                class="field"
               />
             </label>
             <label class="block">
-              <span class="text-xs font-bold text-ink-2">วันเริ่มต้น</span>
-              <input
-                v-model="newYear.start_date"
-                type="date"
-                required
-                class="mt-1 min-h-11 w-full rounded-control border border-line bg-surface px-3 text-sm"
-              />
+              <span class="field-label">วันเริ่มต้น</span>
+              <input v-model="newYear.start_date" type="date" required class="field" />
             </label>
             <label class="block">
-              <span class="text-xs font-bold text-ink-2">วันสิ้นสุด (รวมวันนี้)</span>
-              <input
-                v-model="newYear.end_date"
-                type="date"
-                required
-                class="mt-1 min-h-11 w-full rounded-control border border-line bg-surface px-3 text-sm"
-              />
+              <span class="field-label">วันสิ้นสุด (รวมวันนี้)</span>
+              <input v-model="newYear.end_date" type="date" required class="field" />
             </label>
           </div>
 
@@ -657,12 +652,15 @@ const describeRange = (start: string, end: string): string =>
             {{ yearFormError }}
           </p>
 
-          <AppButton type="submit" :loading="isCreatingYear">เพิ่มปีการศึกษา</AppButton>
+          <button type="submit" class="btn-primary" :disabled="isCreatingYear">
+            <SrIcon name="plus" :size="17" />
+            <span>{{ isCreatingYear ? 'กำลังเพิ่ม...' : 'เพิ่มปีการศึกษา' }}</span>
+          </button>
         </form>
       </section>
 
       <p v-else class="text-xs leading-relaxed text-ink-3">
-        สมาชิกทุกคนดูปฏิทินของห้องได้ — การเพิ่ม/แก้ไขต้องมีสิทธิ์ตั้งค่าห้องเรียน
+        สมาชิกทุกคนดูปฏิทินของห้องได้ — การเพิ่มหรือแก้ไขต้องมีสิทธิ์ตั้งค่าห้องเรียน
       </p>
     </template>
   </div>

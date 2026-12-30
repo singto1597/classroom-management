@@ -107,15 +107,17 @@ const toggle = (id: number) => {
             row.touched ? '' : 'text-ink-3',
           ]"
         >
-          <td v-if="selection === 'manual'">
-            <input
-              type="checkbox"
-              class="h-5 w-5 accent-brand"
-              :checked="isSelected(row.bill.student_payment_id)"
-              :disabled="disabled"
-              :aria-label="`เลือกบิล ${row.bill.title}`"
-              @change="toggle(row.bill.student_payment_id)"
-            />
+          <td v-if="selection === 'manual'" class="p-1">
+            <label class="flex min-h-11 min-w-11 cursor-pointer items-center justify-center">
+              <input
+                type="checkbox"
+                class="h-5 w-5 accent-brand"
+                :checked="isSelected(row.bill.student_payment_id)"
+                :disabled="disabled"
+                :aria-label="`เลือกบิล ${row.bill.title}`"
+                @change="toggle(row.bill.student_payment_id)"
+              />
+            </label>
           </td>
           <td class="font-bold text-ink-1">
             {{ row.bill.title }}

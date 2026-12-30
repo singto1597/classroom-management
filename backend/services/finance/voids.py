@@ -36,7 +36,7 @@ import asyncpg
 from core.exceptions import PaymentNotFoundError, RoomNotFoundError
 from core.rbac import require_permission
 
-from .base import _lock_payments_in_order, _lock_room_money, service_logger
+from .base import _assert_period_open, _lock_payments_in_order, _lock_room_money, service_logger
 from .constants import (
     CREDIT_ENTRY_APPLY,
     CREDIT_ENTRY_REVERSE,
@@ -225,6 +225,9 @@ class VoidMixin:
         event_id = int(event["id"])
         if event["status"] == DOC_STATUS_VOIDED or event["voided_at"] is not None:
             raise VoidConflictError("รายการรับเงินนี้ถูกยกเลิกแล้ว")
+
+        # 🔒 Server-Side Period Lock — ห้ามยกเลิกรายการในงวดที่ปิดงบเดือนแล้ว
+        await _assert_period_open(conn, room_id, event["event_at"])
 
         lines = await conn.fetch(
             """SELECT id, line_kind, student_payment_id, finance_transaction_id,
@@ -576,6 +579,9 @@ class VoidMixin:
         if voucher["status"] == DOC_STATUS_VOIDED or voucher["voided_at"] is not None:
             raise VoidConflictError("ใบสำคัญจ่ายนี้ถูกยกเลิกแล้ว")
 
+        # 🔒 Server-Side Period Lock — ห้ามยกเลิกใบสำคัญจ่ายในงวดที่ปิดงบเดือนแล้ว
+        await _assert_period_open(conn, room_id, voucher["voucher_date"])
+
         lines = await conn.fetch(
             """SELECT id, line_no, amount, wallet_account_id, description
                FROM finance_expense_lines
@@ -742,6 +748,9 @@ class VoidMixin:
         batch_id = int(batch["id"])
         if batch["status"] == DOC_STATUS_VOIDED or batch["voided_at"] is not None:
             raise VoidConflictError("ใบรับเงินนี้ถูกยกเลิกแล้ว")
+
+        # 🔒 Server-Side Period Lock — ห้ามยกเลิกใบรับเงินในงวดที่ปิดงบเดือนแล้ว
+        await _assert_period_open(conn, room_id, batch["income_date"])
 
         lines = await conn.fetch(
             """SELECT id, line_no, amount FROM finance_income_lines

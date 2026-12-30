@@ -32,9 +32,9 @@ router = APIRouter()
     summary="สรุปหน้าหลักในคำขอเดียว (งาน · โน้ต · กิจกรรม · ยอดค้าง · ประกาศ · ตาราง)",
 )
 async def get_home_summary(
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     try:
         data = await home_summary_service.build_home_summary(
@@ -51,9 +51,9 @@ async def get_home_summary(
     summary="ไทม์ไลน์ของฉัน (จ่ายเงิน · เข้าร่วมกิจกรรม) — แบ่งหน้าด้วย cursor",
 )
 async def get_my_activity(
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
     limit: int = Query(
         me_activity_service.DEFAULT_PAGE_SIZE,
         ge=1,
@@ -84,9 +84,9 @@ async def get_my_activity(
     summary="สถิติของฉัน (กิจกรรม · ชั่วโมง · จ่าย/ค้าง) + ตัวเลขงานของห้องเพื่อบริบท",
 )
 async def get_my_stats(
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
     year_id: int | None = Query(
         None, ge=1, description="กรองตามปีการศึกษา — ไม่ระบุ = ปีปัจจุบันของห้อง (ถ้ามี)"
     ),

@@ -33,7 +33,7 @@ from typing import Optional
 
 import asyncpg
 
-from core.rbac import require_member
+from core.rbac import has_any_permission, require_member
 
 from .base import service_logger
 
@@ -130,6 +130,10 @@ class DashboardMixin:
             # 🔴 ไม่ clamp — ติดลบคือสัญญาณว่าข้อมูลผิด ต้องเห็นบนจอ
             net_room_money = round(total_cash - credit_liab, 2)
 
+            can_manage = await has_any_permission(
+                conn, target_room_id, user_id, ("MANAGE_FINANCE",)
+            ) if user_id is not None else False
+
             result = {
                 "room_wallets": room_wallets,
                 "custody_held": custody_held,
@@ -145,7 +149,7 @@ class DashboardMixin:
                     }
                     for r in receivers
                 ],
-                "quick_actions": list(QUICK_ACTIONS),
+                "quick_actions": list(QUICK_ACTIONS) if can_manage else [],
             }
 
             # ⚠️ audit log **นอก** read-only transaction — INSERT ในนั้นจะล้มทันที

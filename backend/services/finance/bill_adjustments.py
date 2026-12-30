@@ -27,7 +27,7 @@ import asyncpg
 from core.exceptions import PaymentNotFoundError, RoomNotFoundError
 from core.rbac import require_member, require_permission
 
-from .base import _lock_room_money, service_logger
+from .base import _assert_period_open, _lock_room_money, service_logger
 from .constants import (
     COLLECTION_KIND_FINE,
     PROJECT_BAD_DEBT_CODE,
@@ -142,6 +142,7 @@ class BillAdjustmentsMixin:
 
                 # 🔒 ต้องเป็น statement แรกที่แตะเงิน (หลัง RBAC + validation ที่ไม่แตะ DB)
                 await _lock_room_money(conn, target_room_id)
+                await _assert_period_open(conn, target_room_id)
 
                 # 🔎 โหลดบิล + ล็อกแถว (FOR UPDATE OF SP — ไม่ล็อกแถว fee_collections
                 #    ซึ่งเส้นทางอื่นอาจถืออยู่ก่อนหน้า; ยอดบิลเป็น snapshot ที่เราแค่อ่าน)

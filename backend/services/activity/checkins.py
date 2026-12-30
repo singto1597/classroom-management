@@ -333,7 +333,15 @@ class CheckinsMixin:
                 viewer_is_manager = user_id is not None and await has_any_permission(
                     conn, target_room_id, user_id, MANAGER_PERMISSIONS
                 )
-                cls._mask_participants_pii(participants, user_id, viewer_is_manager=viewer_is_manager)
+                viewer_can_manage_activity = user_id is not None and await has_any_permission(
+                    conn, target_room_id, user_id, ("MANAGE_ACTIVITIES",)
+                )
+                cls._mask_participants_pii(
+                    participants,
+                    user_id,
+                    viewer_is_manager=viewer_is_manager,
+                    viewer_can_manage_activity=viewer_can_manage_activity,
+                )
                 records = await conn.fetch(
                     "SELECT participant_id, is_present, checked_at, recorded_by "
                     "FROM activity_checkin_records WHERE sheet_id = $1 AND deleted_at IS NULL",

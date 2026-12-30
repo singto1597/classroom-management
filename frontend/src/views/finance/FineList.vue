@@ -1,26 +1,14 @@
 <script setup lang="ts">
 /**
- * ⚖️ ค่าปรับ — รายการ · รออนุมัติ · ประเภทความผิด (Phase 5)
+ * ⚖️ ค่าปรับและคำขออนุมัติ — รายการ · รออนุมัติ · ประเภทความผิด (SyncRoom v3)
  *
- * ════════════════════════════════════════════════════════════════════════════
- * 🔒 สิทธิ์ — บทเรียนเดียวกับ `CreditList.vue`/`DebtorList.vue`
- * ════════════════════════════════════════════════════════════════════════════
- * ฝั่ง backend: **อ่าน** = สมาชิกห้อง (นักเรียนเห็นเฉพาะของตัวเอง — กรองให้แล้ว)
- *              **เขียน** = `MANAGE_FINANCE`
- * ⇒ ปุ่มเขียนทุกปุ่ม gate ด้วย `canManageFinance` **ไม่ใช่ `isAdmin`**
- *
- * ════════════════════════════════════════════════════════════════════════════
- * ⚙️ กติกาหลัก
- * ════════════════════════════════════════════════════════════════════════════
- * - ออกค่าปรับหลายคนในการกดครั้งเดียว → 1 คน = 1 บิล = 1 ใบ INV-
- *   🔑 `idempotency_key` สร้างตอนเปิดแผ่นและคงเดิมตลอดรอบ (กดซ้ำไม่เกิดค่าปรับซ้ำ)
- * - ห้ามอนุมัติคำขอของตัวเอง — backend ตอบ 403 ⇒ หน้าจอซ่อนปุ่มเมื่อรู้ล่วงหน้า
- *   (รู้ได้เฉพาะ "ผู้ขอ" จาก `requested_by`; กรณี "ผู้ออกค่าปรับ" ให้ backend เป็นคนกัน)
- * - ยอดใน KPI มาจาก `getFineSummary` ทั้งหมด — ไม่รวมเองฝั่งจอ
+ * 🔒 อ่าน: สมาชิกห้อง (นักเรียนเห็นเฉพาะของตัวเอง — backend กรองให้) · เขียน: `canManageFinance`
+ * ⚙️ ออกค่าปรับหลายคนพร้อมกันได้ (1 คน = 1 บิล = 1 ใบแจ้งหนี้ INV-) พร้อม `idempotency_key`
+ * 🛡️ ห้ามอนุมัติคำขอของตัวเอง (backend กันซ้ำทั้งผู้ขอและผู้ออกค่าปรับด้วย 403)
  */
-import { computed, onMounted, ref, watch } from 'vue'
-import { useAuthStore } from '@/stores/auth'
-import { FinanceService } from '@/services/finance'
+import { computed, onMounted, ref, watch } from 'vue';
+import { useAuthStore } from '@/stores/auth';
+import { FinanceService } from '@/services/finance';
 import type {
   Account,
   BasicStudent,
@@ -30,255 +18,283 @@ import type {
   FineWaiver,
   FineRefund,
   FineListQuery,
-} from '@/types/finance'
-import PageIntro from '@/components/ui/PageIntro.vue'
-import StateBlock from '@/components/ui/StateBlock.vue'
-import SkeletonRows from '@/components/ui/SkeletonRows.vue'
-import AppSheet from '@/components/ui/AppSheet.vue'
-import AppTabs from '@/components/ui/AppTabs.vue'
-import AppButton from '@/components/ui/AppButton.vue'
-import StatusBadge from '@/components/ui/StatusBadge.vue'
-import AppChip from '@/components/ui/AppChip.vue'
-import { createLatestGuard } from '@/utils/latest'
-import { formatMoney, newIdempotencyKey, roundMoney } from '@/utils/money'
-import { formatThaiDate, todayIso } from '@/utils/datetime'
-import { useDialog } from '@/composables/useDialog'
+} from '@/types/finance';
+import PageIntro from '@/components/ui/PageIntro.vue';
+import StateBlock from '@/components/ui/StateBlock.vue';
+import SkeletonRows from '@/components/ui/SkeletonRows.vue';
+import AppSheet from '@/components/ui/AppSheet.vue';
+import AppTabs from '@/components/ui/AppTabs.vue';
+import StatusBadge from '@/components/ui/StatusBadge.vue';
+import SrIcon from '@/components/syncroom/SrIcon.vue';
+import { createLatestGuard } from '@/utils/latest';
+import { formatMoney, newIdempotencyKey, roundMoney } from '@/utils/money';
+import { formatThaiDate, todayIso } from '@/utils/datetime';
+import { useDialog } from '@/composables/useDialog';
 import {
   FINE_STATUS_LABELS,
   WAIVER_CATEGORY_LABELS,
   fineStatusLabel,
   fineStatusTone,
-} from '@/constants/financeFines'
+} from '@/constants/financeFines';
 
-const authStore = useAuthStore()
-const dialog = useDialog()
-const currentRoomId = authStore.currentRoomId!
-const currentUserName = authStore.currentUserName!
-const currentUserId = Number(authStore.userId)
-/** 🔒 ปุ่ม **เขียน** ใช้ตัวนี้ — ไม่ใช่ `isAdmin` (ดูหัวไฟล์) */
-const canManageFinance = computed(() => authStore.canManageFinance)
+const authStore = useAuthStore();
+const dialog = useDialog();
+const currentRoomId = authStore.currentRoomId!;
+const currentUserName = authStore.currentUserName!;
+const currentUserId = Number(authStore.userId);
+const canManageFinance = computed(() => authStore.canManageFinance);
 
-// ─────────────────────────────────────────────────────── สถานะหลักของหน้า
-// ⚠️ เก็บเป็น `string` ไม่ใช่ union: `AppTabs` emit ค่าเป็น string ธรรมดา
-const activeTab = ref('fines')
+const activeTab = ref('fines');
 
-const fines = ref<Fine[]>([])
-const fineTotal = ref(0)
-const summary = ref<FineSummary | null>(null)
-const types = ref<FineType[]>([])
-const waivers = ref<FineWaiver[]>([])
-const refunds = ref<FineRefund[]>([])
-const students = ref<BasicStudent[]>([])
-const accounts = ref<Account[]>([])
+const fines = ref<Fine[]>([]);
+const fineTotal = ref(0);
+const summary = ref<FineSummary | null>(null);
+const types = ref<FineType[]>([]);
+const waivers = ref<FineWaiver[]>([]);
+const refunds = ref<FineRefund[]>([]);
+const students = ref<BasicStudent[]>([]);
+const accounts = ref<Account[]>([]);
 
-const isLoading = ref(true)
-const hasError = ref(false)
+const isLoading = ref(true);
+const hasError = ref(false);
 
-// ตัวกรองรายการ
-const statusFilter = ref('')
-const typeFilter = ref('')
-const searchInput = ref('')
+const statusFilter = ref('');
+const typeFilter = ref('');
+const searchInput = ref('');
 
-const listGuard = createLatestGuard()
+const listGuard = createLatestGuard();
 
-const activeTypes = computed(() => types.value.filter((t) => t.is_active))
-
-const pendingApprovalsCount = computed(() => waivers.value.length + refunds.value.length)
+const activeTypes = computed(() => types.value.filter((t) => t.is_active));
+const pendingApprovalsCount = computed(() => waivers.value.length + refunds.value.length);
 
 const tabs = computed(() => [
   { value: 'fines', label: 'รายการค่าปรับ', count: fineTotal.value },
   { value: 'approvals', label: 'รออนุมัติ', count: pendingApprovalsCount.value },
   { value: 'types', label: 'ประเภทความผิด', count: types.value.length },
-])
+]);
 
 const buildQuery = (): FineListQuery => {
-  const q: FineListQuery = { limit: 500 }
-  if (statusFilter.value) q.status = statusFilter.value
-  if (typeFilter.value) q.fine_type_id = Number(typeFilter.value)
-  const search = searchInput.value.trim()
-  if (search) q.search = search
-  return q
-}
+  const q: FineListQuery = { limit: 500 };
+  if (statusFilter.value) q.status = statusFilter.value;
+  if (typeFilter.value) q.fine_type_id = Number(typeFilter.value);
+  const search = searchInput.value.trim();
+  if (search) q.search = search;
+  return q;
+};
 
 const loadFines = async () => {
-  const token = listGuard.begin()
-  isLoading.value = true
-  hasError.value = false
+  const token = listGuard.begin();
+  isLoading.value = true;
+  hasError.value = false;
   try {
     const [list, sum] = await Promise.all([
       FinanceService.listFines(currentRoomId, buildQuery()),
       FinanceService.getFineSummary(currentRoomId),
-    ])
-    if (!listGuard.isCurrent(token)) return
-    fines.value = list.fines
-    fineTotal.value = list.total
-    summary.value = sum
+    ]);
+    if (!listGuard.isCurrent(token)) return;
+    fines.value = list.fines;
+    fineTotal.value = list.total;
+    summary.value = sum;
   } catch {
-    if (!listGuard.isCurrent(token)) return
-    hasError.value = true
+    if (!listGuard.isCurrent(token)) return;
+    hasError.value = true;
   } finally {
-    if (listGuard.isCurrent(token)) isLoading.value = false
+    if (listGuard.isCurrent(token)) isLoading.value = false;
   }
-}
+};
 
 const loadApprovals = async () => {
   try {
     const [w, r] = await Promise.all([
       FinanceService.listWaivers(currentRoomId, { status: 'pending' }),
       FinanceService.listRefunds(currentRoomId, { status: 'pending' }),
-    ])
-    waivers.value = w.waivers
-    refunds.value = r.refunds
+    ]);
+    waivers.value = w.waivers;
+    refunds.value = r.refunds;
   } catch {
-    // แท็บนี้เป็นของแถม — ไม่ทำให้ทั้งหน้าล้ม (รายการหลักยังใช้ได้)
-    waivers.value = []
-    refunds.value = []
+    waivers.value = [];
+    refunds.value = [];
   }
-}
+};
 
 const loadTypes = async () => {
   try {
-    types.value = await FinanceService.getFineTypes(currentRoomId, false)
+    types.value = await FinanceService.getFineTypes(currentRoomId, false);
   } catch {
-    types.value = []
+    types.value = [];
   }
-}
+};
 
 const loadLookups = async () => {
   try {
     const [s, a] = await Promise.all([
       FinanceService.getActiveStudents(currentRoomId),
       FinanceService.getAccounts(currentRoomId),
-    ])
-    students.value = s
-    accounts.value = a
+    ]);
+    students.value = s;
+    accounts.value = a;
   } catch {
-    students.value = []
-    accounts.value = []
+    students.value = [];
+    accounts.value = [];
   }
-}
+};
 
 const reloadAll = async () => {
-  await Promise.all([loadFines(), loadApprovals(), loadTypes()])
-}
+  await Promise.all([loadFines(), loadApprovals(), loadTypes()]);
+};
 
 onMounted(async () => {
-  await Promise.all([loadFines(), loadApprovals(), loadTypes(), loadLookups()])
-})
+  await Promise.all([loadFines(), loadApprovals(), loadTypes(), loadLookups()]);
+});
 
-watch([statusFilter, typeFilter], () => void loadFines())
+watch([statusFilter, typeFilter], () => void loadFines());
 
-let searchTimer: ReturnType<typeof setTimeout> | null = null
+let searchTimer: ReturnType<typeof setTimeout> | null = null;
 watch(searchInput, () => {
-  if (searchTimer) clearTimeout(searchTimer)
-  searchTimer = setTimeout(() => void loadFines(), 300)
-})
+  if (searchTimer) clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => void loadFines(), 300);
+});
 
 // ════════════════════════════════════════════════════════════════════════════
 // ⚖️ ออกค่าปรับ (หลายคน)
 // ════════════════════════════════════════════════════════════════════════════
-const isIssueOpen = ref(false)
-const isIssuing = ref(false)
-const issueTypeId = ref('')
-const issueIncident = ref('')
-const issueDue = ref('')
-const issueReason = ref('')
-const issueNote = ref('')
-const issueEvidence = ref('')
-const issueAmountOverride = ref('')
-const issueSelectedIds = ref<number[]>([])
-const issueKey = ref('')
+const isIssueOpen = ref(false);
+const isIssuing = ref(false);
+const issueTypeId = ref('');
+const issueIncident = ref('');
+const issueDue = ref('');
+const issueReason = ref('');
+const issueNote = ref('');
+const issueEvidence = ref('');
+const issueAmountOverride = ref('');
+const issueSelectedIds = ref<number[]>([]);
+const issueStudentSearch = ref('');
+const issueKey = ref('');
 
-const issueType = computed(() => activeTypes.value.find((t) => t.id === Number(issueTypeId.value)) ?? null)
+const issueType = computed(
+  () => activeTypes.value.find((t) => t.id === Number(issueTypeId.value)) ?? null,
+);
+
+const filteredIssueStudents = computed(() => {
+  const term = issueStudentSearch.value.trim().toLowerCase();
+  if (!term) return students.value;
+  return students.value.filter(
+    (s) =>
+      String(s.student_no).includes(term) ||
+      `${s.prefix ?? ''} ${s.first_name} ${s.last_name}`.toLowerCase().includes(term) ||
+      (s.nickname ?? '').toLowerCase().includes(term),
+  );
+});
 
 const addDaysIso = (iso: string, days: number): string => {
-  const [y, m, d] = iso.split('-').map(Number)
-  if (!y || !m || !d) return iso
-  const next = new Date(Date.UTC(y, m - 1, d + days))
-  return next.toISOString().slice(0, 10)
-}
+  const [y, m, d] = iso.split('-').map(Number);
+  if (!y || !m || !d) return iso;
+  const next = new Date(Date.UTC(y, m - 1, d + days));
+  return next.toISOString().slice(0, 10);
+};
 
 const syncDueFromType = () => {
-  const type = issueType.value
-  if (!type) return
-  issueDue.value = addDaysIso(issueIncident.value || todayIso(), type.default_due_days)
-}
+  const type = issueType.value;
+  if (!type) return;
+  issueDue.value = addDaysIso(issueIncident.value || todayIso(), type.default_due_days);
+};
 
 const openIssue = () => {
   if (!canManageFinance.value) {
-    void dialog.alert('ไม่มีสิทธิ์', 'เฉพาะผู้มีสิทธิ์จัดการการเงินเท่านั้นที่ออกค่าปรับได้', 'error')
-    return
+    void dialog.alert('ไม่มีสิทธิ์', 'เฉพาะผู้มีสิทธิ์จัดการการเงินเท่านั้นที่ออกค่าปรับได้', 'error');
+    return;
   }
-  issueSelectedIds.value = []
-  issueReason.value = ''
-  issueNote.value = ''
-  issueEvidence.value = ''
-  issueAmountOverride.value = ''
-  issueIncident.value = todayIso()
-  issueTypeId.value = activeTypes.value[0]?.id.toString() ?? ''
-  syncDueFromType()
+  issueSelectedIds.value = [];
+  issueStudentSearch.value = '';
+  issueReason.value = '';
+  issueNote.value = '';
+  issueEvidence.value = '';
+  issueAmountOverride.value = '';
+  issueIncident.value = todayIso();
+  issueTypeId.value = activeTypes.value[0]?.id.toString() ?? '';
+  syncDueFromType();
   try {
-    issueKey.value = newIdempotencyKey()
+    issueKey.value = newIdempotencyKey();
   } catch (error: unknown) {
     void dialog.alert(
       'ทำรายการไม่ได้',
       error instanceof Error ? error.message : 'สร้างรหัสกันบันทึกซ้ำไม่สำเร็จ',
       'error',
-    )
-    return
+    );
+    return;
   }
-  isIssueOpen.value = true
-}
+  isIssueOpen.value = true;
+};
 
 const toggleIssueStudent = (studentId: number) => {
-  const i = issueSelectedIds.value.indexOf(studentId)
-  if (i === -1) issueSelectedIds.value.push(studentId)
-  else issueSelectedIds.value.splice(i, 1)
-}
+  const i = issueSelectedIds.value.indexOf(studentId);
+  if (i === -1) issueSelectedIds.value.push(studentId);
+  else issueSelectedIds.value.splice(i, 1);
+};
 
 const issueOverrideNumber = computed(() => {
-  const n = Number(issueAmountOverride.value)
-  return Number.isFinite(n) && n > 0 ? roundMoney(n) : 0
-})
+  const n = Number(issueAmountOverride.value);
+  return Number.isFinite(n) && n > 0 ? roundMoney(n) : 0;
+});
 
 const issuePerStudent = computed(
   () => issueOverrideNumber.value || (issueType.value?.default_amount ?? 0),
-)
+);
 
 const issueTotalPreview = computed(() =>
   roundMoney(issuePerStudent.value * issueSelectedIds.value.length),
-)
+);
 
-const issueAllSelected = computed(
+const issueAllVisibleSelected = computed(
   () =>
-    students.value.length > 0 && issueSelectedIds.value.length === students.value.length,
-)
+    filteredIssueStudents.value.length > 0 &&
+    filteredIssueStudents.value.every((s) => issueSelectedIds.value.includes(s.id)),
+);
 
-const toggleIssueAll = () => {
-  issueSelectedIds.value = issueAllSelected.value ? [] : students.value.map((s) => s.id)
-}
+const toggleIssueAllVisible = () => {
+  const visibleIds = filteredIssueStudents.value.map((s) => s.id);
+  if (issueAllVisibleSelected.value) {
+    const visibleSet = new Set(visibleIds);
+    issueSelectedIds.value = issueSelectedIds.value.filter((id) => !visibleSet.has(id));
+  } else {
+    const next = new Set([...issueSelectedIds.value, ...visibleIds]);
+    issueSelectedIds.value = [...next];
+  }
+};
 
 const handleIssue = async () => {
-  if (!canManageFinance.value) return
+  if (!canManageFinance.value || isIssuing.value) return;
   if (!issueTypeId.value) {
-    void dialog.alert('อ๊ะ!', 'กรุณาเลือกประเภทความผิด', 'warning')
-    return
+    void dialog.alert('ตรวจสอบข้อมูล', 'กรุณาเลือกประเภทความผิด', 'warning');
+    return;
+  }
+  if (!issueIncident.value) {
+    void dialog.alert('ตรวจสอบข้อมูล', 'กรุณาระบุวันที่เกิดเหตุ', 'warning');
+    return;
+  }
+  if (issueDue.value && issueDue.value < issueIncident.value) {
+    void dialog.alert('ตรวจสอบข้อมูล', 'กำหนดชำระต้องไม่ก่อนวันที่เกิดเหตุ', 'warning');
+    return;
   }
   if (issueSelectedIds.value.length === 0) {
-    void dialog.alert('อ๊ะ!', 'กรุณาติ๊กเลือกนักเรียนอย่างน้อย 1 คน', 'warning')
-    return
+    void dialog.alert('ตรวจสอบข้อมูล', 'กรุณาเลือกนักเรียนอย่างน้อย 1 คน', 'warning');
+    return;
   }
   if (!issueReason.value.trim()) {
-    void dialog.alert('อ๊ะ!', 'กรุณากรอกเหตุผล (ต้องมีเพื่อเป็นหลักฐาน)', 'warning')
-    return
+    void dialog.alert('ตรวจสอบข้อมูล', 'กรุณากรอกเหตุผลเพื่อเก็บเป็นหลักฐาน', 'warning');
+    return;
   }
-  const override = issueAmountOverride.value ? issueOverrideNumber.value : 0
+  const override = issueAmountOverride.value ? issueOverrideNumber.value : 0;
   if (issueAmountOverride.value && override <= 0) {
-    void dialog.alert('อ๊ะ!', 'ยอดเงินที่กรอกต้องมากกว่า 0', 'warning')
-    return
+    void dialog.alert('ตรวจสอบข้อมูล', 'ยอดเงินต่อคนต้องมากกว่า 0 บาท', 'warning');
+    return;
+  }
+  if (issuePerStudent.value <= 0) {
+    void dialog.alert('ตรวจสอบข้อมูล', 'กรุณาระบุยอดเงินต่อคนมากกว่า 0 บาท', 'warning');
+    return;
   }
 
-  isIssuing.value = true
+  isIssuing.value = true;
   try {
     const res = await FinanceService.issueFines(currentRoomId, {
       fine_type_id: Number(issueTypeId.value),
@@ -293,86 +309,86 @@ const handleIssue = async () => {
       note: issueNote.value.trim() || null,
       idempotency_key: issueKey.value,
       user_name: currentUserName,
-    })
+    });
 
-    const nos = res.invoice_nos.length > 0 ? ` · ใบแจ้งหนี้ ${res.invoice_nos.join(', ')}` : ''
+    const nos = res.invoice_nos.length > 0 ? ` · ใบแจ้งหนี้ ${res.invoice_nos.join(', ')}` : '';
     await dialog.fire({
       icon: 'success',
       title: res.reused ? 'รายการนี้ถูกบันทึกไว้แล้ว' : 'ออกค่าปรับเรียบร้อย',
       text: res.reused
         ? `ระบบตรวจพบว่าเป็นการกดซ้ำจากรายการเดิม จึงไม่ออกซ้ำ · รวม ${formatMoney(res.batch.total_amount)}`
         : `ออกค่าปรับ ${res.batch.student_count} คน · รวม ${formatMoney(res.batch.total_amount)}${nos}`,
-    })
+    });
 
-    isIssueOpen.value = false
-    issueKey.value = ''
-    await reloadAll()
+    isIssueOpen.value = false;
+    issueKey.value = '';
+    await reloadAll();
   } catch (error: unknown) {
     void dialog.alert(
       'ออกค่าปรับไม่สำเร็จ',
       error instanceof Error ? error.message : 'ไม่มีรายการใดถูกบันทึก',
       'error',
-    )
+    );
   } finally {
-    isIssuing.value = false
+    isIssuing.value = false;
   }
-}
+};
 
 // ════════════════════════════════════════════════════════════════════════════
-// 🗂️ ประเภทความผิด (create/update)
+// 🗂️ ประเภทความผิด
 // ════════════════════════════════════════════════════════════════════════════
-const isTypeOpen = ref(false)
-const isSavingType = ref(false)
-const editingType = ref<FineType | null>(null)
-const typeName = ref('')
-const typeAmount = ref('')
-const typeDays = ref('7')
-const typeDescription = ref('')
-const typeSort = ref('0')
-const typeActive = ref(true)
+const isTypeOpen = ref(false);
+const isSavingType = ref(false);
+const editingType = ref<FineType | null>(null);
+const typeName = ref('');
+const typeAmount = ref('');
+const typeDays = ref('7');
+const typeDescription = ref('');
+const typeSort = ref('0');
+const typeActive = ref(true);
 
 const openTypeCreate = () => {
-  if (!canManageFinance.value) return
-  editingType.value = null
-  typeName.value = ''
-  typeAmount.value = ''
-  typeDays.value = '7'
-  typeDescription.value = ''
-  typeSort.value = '0'
-  typeActive.value = true
-  isTypeOpen.value = true
-}
+  if (!canManageFinance.value) return;
+  editingType.value = null;
+  typeName.value = '';
+  typeAmount.value = '';
+  typeDays.value = '7';
+  typeDescription.value = '';
+  typeSort.value = '0';
+  typeActive.value = true;
+  isTypeOpen.value = true;
+};
 
 const openTypeEdit = (type: FineType) => {
-  if (!canManageFinance.value) return
-  editingType.value = type
-  typeName.value = type.name
-  typeAmount.value = type.default_amount.toString()
-  typeDays.value = type.default_due_days.toString()
-  typeDescription.value = type.description ?? ''
-  typeSort.value = type.sort_order.toString()
-  typeActive.value = type.is_active
-  isTypeOpen.value = true
-}
+  if (!canManageFinance.value) return;
+  editingType.value = type;
+  typeName.value = type.name;
+  typeAmount.value = type.default_amount.toString();
+  typeDays.value = type.default_due_days.toString();
+  typeDescription.value = type.description ?? '';
+  typeSort.value = type.sort_order.toString();
+  typeActive.value = type.is_active;
+  isTypeOpen.value = true;
+};
 
 const handleSaveType = async () => {
-  if (!canManageFinance.value) return
+  if (!canManageFinance.value) return;
   if (!typeName.value.trim()) {
-    void dialog.alert('อ๊ะ!', 'กรุณากรอกชื่อประเภทความผิด', 'warning')
-    return
+    void dialog.alert('ตรวจสอบข้อมูล', 'กรุณากรอกชื่อประเภทความผิด', 'warning');
+    return;
   }
-  const amount = Number(typeAmount.value)
-  const days = Number(typeDays.value)
+  const amount = Number(typeAmount.value);
+  const days = Number(typeDays.value);
   if (!Number.isFinite(amount) || amount < 0) {
-    void dialog.alert('อ๊ะ!', 'อัตราค่าปรับต้องเป็นตัวเลข ≥ 0', 'warning')
-    return
+    void dialog.alert('ตรวจสอบข้อมูล', 'อัตราค่าปรับต้องเป็นตัวเลขตั้งแต่ 0 ขึ้นไป', 'warning');
+    return;
   }
   if (!Number.isInteger(days) || days < 0 || days > 365) {
-    void dialog.alert('อ๊ะ!', 'จำนวนวันกำหนดชำระต้องเป็นจำนวนเต็ม 0–365', 'warning')
-    return
+    void dialog.alert('ตรวจสอบข้อมูล', 'จำนวนวันกำหนดชำระต้องเป็นจำนวนเต็ม 0–365 วัน', 'warning');
+    return;
   }
 
-  isSavingType.value = true
+  isSavingType.value = true;
   try {
     if (editingType.value) {
       await FinanceService.updateFineType(currentRoomId, editingType.value.id, {
@@ -382,7 +398,7 @@ const handleSaveType = async () => {
         description: typeDescription.value.trim() || null,
         sort_order: Number(typeSort.value) || 0,
         is_active: typeActive.value,
-      })
+      });
     } else {
       await FinanceService.createFineType(currentRoomId, {
         name: typeName.value.trim(),
@@ -390,175 +406,170 @@ const handleSaveType = async () => {
         default_due_days: days,
         description: typeDescription.value.trim() || null,
         sort_order: Number(typeSort.value) || 0,
-      })
+      });
     }
-    await dialog.alert('บันทึกแล้ว', 'ประเภทความผิดถูกบันทึกเรียบร้อย', 'success')
-    isTypeOpen.value = false
-    await loadTypes()
+    dialog.notify('บันทึกประเภทความผิดเรียบร้อย');
+    isTypeOpen.value = false;
+    await loadTypes();
   } catch (error: unknown) {
     void dialog.alert(
       'บันทึกไม่สำเร็จ',
       error instanceof Error ? error.message : 'ไม่มีการเปลี่ยนแปลงใดถูกบันทึก',
       'error',
-    )
+    );
   } finally {
-    isSavingType.value = false
+    isSavingType.value = false;
   }
-}
+};
 
 const handleDeleteType = async (type: FineType) => {
-  if (!canManageFinance.value) return
+  if (!canManageFinance.value) return;
   const ok = await dialog.confirm(
     'ลบประเภทความผิดนี้?',
-    `"${type.name}" จะหายจากรายการเลือก — ค่าปรับที่ออกไปแล้วยังแสดงชื่อเดิมได้`,
-    { danger: true, confirmButtonText: 'ลบ' },
-  )
-  if (!ok.isConfirmed) return
+    `“${type.name}” จะหายจากตัวเลือก — ค่าปรับที่ออกไปแล้วจะยังคงแสดงชื่อเดิมได้`,
+    { danger: true, confirmButtonText: 'ลบประเภท' },
+  );
+  if (!ok.isConfirmed) return;
   try {
-    await FinanceService.deleteFineType(currentRoomId, type.id)
-    await loadTypes()
-    dialog.notify('ลบประเภทความผิดแล้ว')
+    await FinanceService.deleteFineType(currentRoomId, type.id);
+    await loadTypes();
+    dialog.notify('ลบประเภทความผิดแล้ว');
   } catch (error: unknown) {
     void dialog.alert(
       'ลบไม่สำเร็จ',
       error instanceof Error ? error.message : 'ประเภทนี้อาจถูกใช้งานอยู่',
       'error',
-    )
+    );
   }
-}
+};
 
 // ════════════════════════════════════════════════════════════════════════════
-// ✅ อนุมัติ / ปฏิเสธ คำขอยกเว้น และคำขอคืนเงิน
+// ✅ อนุมัติ / ปฏิเสธ คำขอยกเว้นและคืนเงิน
 // ════════════════════════════════════════════════════════════════════════════
 const isSelfRequested = (requestedBy: number | null) =>
-  requestedBy !== null && currentUserId > 0 && requestedBy === currentUserId
+  requestedBy !== null && currentUserId > 0 && requestedBy === currentUserId;
 
 const accountName = (accountId: number) =>
-  accounts.value.find((a) => a.id === accountId)?.account_name ?? `กระเป๋า #${accountId}`
+  accounts.value.find((a) => a.id === accountId)?.account_name ?? `กระเป๋า #${accountId}`;
 
 const handleWaiverDecision = async (waiver: FineWaiver, action: 'approve' | 'reject') => {
-  if (!canManageFinance.value) return
-  const verb = action === 'approve' ? 'อนุมัติ' : 'ปฏิเสธ'
+  if (!canManageFinance.value) return;
+  const verb = action === 'approve' ? 'อนุมัติ' : 'ปฏิเสธ';
   const ok = await dialog.confirm(
     `${verb}คำขอยกเว้น ${formatMoney(waiver.amount)}?`,
     action === 'approve'
-      ? 'การอนุมัติจะลดยอดที่ต้องเก็บของบิลนี้ และลงบัญชีส่วนลด/หนี้สูญให้ทันที'
+      ? 'การอนุมัติจะลดยอดที่ต้องเก็บของบิลค่าปรับนี้ และลงบัญชีส่วนลด/หนี้สูญให้ทันที'
       : 'คำขอจะถูกปิดโดยไม่กระทบยอดค่าปรับ',
     { danger: action === 'reject', confirmButtonText: verb },
-  )
-  if (!ok.isConfirmed) return
+  );
+  if (!ok.isConfirmed) return;
   try {
     if (action === 'approve') {
-      await FinanceService.approveWaiver(currentRoomId, waiver.id, { user_name: currentUserName })
+      await FinanceService.approveWaiver(currentRoomId, waiver.id, { user_name: currentUserName });
     } else {
-      await FinanceService.rejectWaiver(currentRoomId, waiver.id, { user_name: currentUserName })
+      await FinanceService.rejectWaiver(currentRoomId, waiver.id, { user_name: currentUserName });
     }
-    dialog.notify(`${verb}คำขอยกเว้นแล้ว`)
-    await Promise.all([loadApprovals(), loadFines()])
+    dialog.notify(`${verb}คำขอยกเว้นแล้ว`);
+    await Promise.all([loadApprovals(), loadFines()]);
   } catch (error: unknown) {
     void dialog.alert(
       `${verb}ไม่สำเร็จ`,
       error instanceof Error ? error.message : 'ไม่มีการเปลี่ยนแปลงใดถูกบันทึก',
       'error',
-    )
+    );
   }
-}
+};
 
 const handleRefundDecision = async (refund: FineRefund, action: 'approve' | 'reject') => {
-  if (!canManageFinance.value) return
-  const verb = action === 'approve' ? 'อนุมัติ' : 'ปฏิเสธ'
+  if (!canManageFinance.value) return;
+  const verb = action === 'approve' ? 'อนุมัติ' : 'ปฏิเสธ';
   const ok = await dialog.confirm(
     `${verb}คำขอคืนเงิน ${formatMoney(refund.amount)}?`,
     action === 'approve'
       ? `เงินจะถูกจ่ายออกจาก ${accountName(refund.account_id)} และออกใบสำคัญจ่าย (PV-) ให้ทันที`
       : 'คำขอจะถูกปิดโดยไม่จ่ายเงิน',
     { danger: action === 'reject', confirmButtonText: verb },
-  )
-  if (!ok.isConfirmed) return
+  );
+  if (!ok.isConfirmed) return;
   try {
     if (action === 'approve') {
       const res = await FinanceService.approveRefund(currentRoomId, refund.id, {
         user_name: currentUserName,
-      })
-      dialog.notify(res.receipt_no ? `คืนเงินแล้ว · PV ${res.receipt_no}` : 'คืนเงินแล้ว')
+      });
+      dialog.notify(res.receipt_no ? `คืนเงินแล้ว · PV ${res.receipt_no}` : 'คืนเงินแล้ว');
     } else {
-      await FinanceService.rejectRefund(currentRoomId, refund.id, { user_name: currentUserName })
-      dialog.notify('ปฏิเสธคำขอคืนเงินแล้ว')
+      await FinanceService.rejectRefund(currentRoomId, refund.id, { user_name: currentUserName });
+      dialog.notify('ปฏิเสธคำขอคืนเงินแล้ว');
     }
-    await Promise.all([loadApprovals(), loadFines()])
+    await Promise.all([loadApprovals(), loadFines()]);
   } catch (error: unknown) {
     void dialog.alert(
       `${verb}ไม่สำเร็จ`,
       error instanceof Error ? error.message : 'ไม่มีการเปลี่ยนแปลงใดถูกบันทึก',
       'error',
-    )
+    );
   }
-}
+};
 </script>
 
 <template>
-  <div class="space-y-4">
+  <div class="space-y-4 sm:space-y-5">
     <PageIntro
-      description="ค่าปรับรายครั้ง — ออกหลายคนพร้อมกันได้ · ทุกใบรวมในยอดค้างชำระและรายงานอายุหนี้"
+      title="ค่าปรับและคำขออนุมัติ"
+      description="ออกค่าปรับรายคนหรือหลายคนพร้อมกัน · อนุมัติคำขอลดและคืนเงินโดยแยกผู้ขอกับผู้อนุมัติ"
     >
       <template #actions>
-        <AppButton v-if="canManageFinance" variant="primary" @click="openIssue">
-          <i class="bi bi-plus-lg" aria-hidden="true"></i>
-          ออกค่าปรับ
-        </AppButton>
-        <AppButton variant="secondary" to="/finance/aging">
-          <i class="bi bi-graph-up" aria-hidden="true"></i>
-          รายงานอายุหนี้
-        </AppButton>
+        <RouterLink to="/finance/aging" class="btn-soft-ui">
+          <SrIcon name="vote" :size="17" />
+          <span>รายงานอายุหนี้</span>
+        </RouterLink>
+        <button
+          v-if="canManageFinance"
+          type="button"
+          class="btn-primary"
+          data-test="open-issue-fine"
+          @click="openIssue"
+        >
+          <SrIcon name="plus" :size="18" />
+          <span>ออกค่าปรับ</span>
+        </button>
       </template>
     </PageIntro>
 
-    <!-- ══════════════════════ KPI ══════════════════════ -->
+    <!-- สรุปภาพรวม (พับได้บนมือถือ หรืออ่านได้ทันที) -->
     <div v-if="summary" class="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-      <div class="page-card p-3.5">
-        <p class="flex items-center gap-1.5 text-caption font-bold text-ink-3">
-          <i class="bi bi-cash-stack text-brand-700" aria-hidden="true"></i>
-          ค้างชำระรวม
-        </p>
-        <p class="num mt-1.5 text-lg font-bold text-ink sm:text-2xl">
+      <div class="sr-card !p-3.5">
+        <p class="text-xs font-bold text-ink-3">ค้างชำระรวม</p>
+        <p class="font-display num mt-1 text-lg font-bold text-ink-1 sm:text-xl">
           {{ formatMoney(summary.totals.outstanding_total) }}
         </p>
-        <p class="mt-0.5 text-caption text-ink-3">{{ summary.totals.count }} รายการ</p>
+        <p class="num mt-0.5 text-xs text-ink-3">{{ summary.totals.count }} รายการ</p>
       </div>
 
-      <div class="page-card p-3.5">
-        <p class="flex items-center gap-1.5 text-caption font-bold text-ink-3">
-          <i class="bi bi-exclamation-triangle text-danger-600" aria-hidden="true"></i>
-          เลยกำหนด
-        </p>
-        <p class="num mt-1.5 text-lg font-bold text-danger-600 sm:text-2xl">
+      <div class="sr-card !p-3.5">
+        <p class="text-xs font-bold text-ink-3">เลยกำหนด</p>
+        <p class="font-display num mt-1 text-lg font-bold text-danger-600 sm:text-xl">
           {{ formatMoney(summary.totals.overdue_amount) }}
         </p>
-        <p class="mt-0.5 text-caption text-ink-3">{{ summary.totals.overdue_count }} รายการ</p>
+        <p class="num mt-0.5 text-xs text-ink-3">{{ summary.totals.overdue_count }} รายการ</p>
       </div>
 
-      <div class="page-card p-3.5">
-        <p class="flex items-center gap-1.5 text-caption font-bold text-ink-3">
-          <i class="bi bi-check2-circle text-ok-700" aria-hidden="true"></i>
-          ชำระแล้ว
-        </p>
-        <p class="num mt-1.5 text-lg font-bold text-ok-700 sm:text-2xl">
+      <div class="sr-card !p-3.5">
+        <p class="text-xs font-bold text-ink-3">ชำระแล้ว</p>
+        <p class="font-display num mt-1 text-lg font-bold text-ok-700 sm:text-xl">
           {{ formatMoney(summary.totals.paid_total) }}
         </p>
-        <p class="mt-0.5 text-caption text-ink-3">
+        <p class="num mt-0.5 text-xs text-ink-3">
           ยกเว้น {{ formatMoney(summary.totals.waived_total) }}
         </p>
       </div>
 
-      <div class="page-card p-3.5">
-        <p class="flex items-center gap-1.5 text-caption font-bold text-ink-3">
-          <i class="bi bi-hourglass-split text-warn-700" aria-hidden="true"></i>
-          รออนุมัติ
-        </p>
-        <p class="num mt-1.5 text-lg font-bold text-ink sm:text-2xl">
+      <div class="sr-card !p-3.5">
+        <p class="text-xs font-bold text-ink-3">รออนุมัติ</p>
+        <p class="font-display num mt-1 text-lg font-bold text-warn-700 sm:text-xl">
           {{ pendingApprovalsCount }}
         </p>
-        <p class="mt-0.5 text-caption text-ink-3">คำขอยกเว้น/คืนเงิน</p>
+        <p class="mt-0.5 text-xs text-ink-3">คำขอลด/คืนเงิน</p>
       </div>
     </div>
 
@@ -566,21 +577,21 @@ const handleRefundDecision = async (refund: FineRefund, action: 'approve' | 'rej
 
     <!-- ══════════════════════ แท็บ: รายการค่าปรับ ══════════════════════ -->
     <template v-if="activeTab === 'fines'">
-      <div class="flex flex-wrap items-center gap-2">
-        <select v-model="statusFilter" class="field w-auto min-w-36 text-sm" aria-label="กรองสถานะ">
+      <div class="sr-card flex flex-col gap-2.5 !p-3.5 sm:flex-row sm:flex-wrap sm:items-center">
+        <select v-model="statusFilter" class="field sm:w-40" aria-label="กรองสถานะ">
           <option value="">ทุกสถานะ</option>
           <option v-for="(label, key) in FINE_STATUS_LABELS" :key="key" :value="key">
             {{ label }}
           </option>
         </select>
-        <select v-model="typeFilter" class="field w-auto min-w-36 text-sm" aria-label="กรองประเภท">
+        <select v-model="typeFilter" class="field sm:w-44" aria-label="กรองประเภท">
           <option value="">ทุกประเภท</option>
           <option v-for="t in types" :key="t.id" :value="t.id.toString()">{{ t.name }}</option>
         </select>
         <input
           v-model="searchInput"
           type="search"
-          class="field w-full text-sm sm:w-56"
+          class="field min-w-0 flex-1"
           placeholder="ค้นหาชื่อนักเรียน / เหตุผล"
           aria-label="ค้นหาค่าปรับ"
         />
@@ -599,42 +610,39 @@ const handleRefundDecision = async (refund: FineRefund, action: 'approve' | 'rej
         v-else-if="!fines.length"
         variant="empty"
         icon="bi-shield-check"
-        title="ยังไม่มีค่าปรับ"
+        title="ยังไม่มีรายการค่าปรับ"
         :hint="
           statusFilter || typeFilter || searchInput
-            ? 'ไม่พบรายการที่ตรงกับตัวกรอง — ลองปรับตัวกรอง'
+            ? 'ไม่พบรายการที่ตรงกับตัวกรอง — ลองล้างคำค้นหรือเลือกทุกสถานะ'
             : 'เมื่อมีการออกค่าปรับ รายการจะปรากฏที่นี่'
         "
       />
 
-      <ul v-else class="space-y-2">
+      <ul v-else class="space-y-2.5">
         <li v-for="f in fines" :key="f.id">
           <RouterLink
             :to="`/finance/fines/${f.id}`"
-            class="block rounded-card border border-line bg-surface p-4 transition-colors hover:bg-canvas"
+            class="sr-card block !p-4 transition-colors hover:border-brand-200"
+            data-test="fine-row"
           >
             <div class="flex flex-wrap items-start justify-between gap-2">
               <div class="min-w-0 flex-1">
-                <p class="truncate text-sm font-bold text-ink">
+                <p class="break-words text-[0.97rem] font-bold text-ink-1">
                   {{ f.student_name ?? 'ไม่ทราบชื่อ' }}
-                  <span v-if="f.student_no" class="text-ink-3">· เลขที่ {{ f.student_no }}</span>
+                  <span v-if="f.student_no" class="num text-ink-3">· เลขที่ {{ f.student_no }}</span>
                 </p>
-                <p class="mt-0.5 truncate text-xs text-ink-2">
-                  {{ f.fine_type_name }} · {{ formatThaiDate(f.incident_date) }}
+                <p class="mt-0.5 break-words text-xs text-ink-2">
+                  {{ f.fine_type_name }} · เกิดเหตุ {{ formatThaiDate(f.incident_date) }}
                 </p>
               </div>
-              <p class="font-display num shrink-0 text-sm font-bold text-ink">
+              <p class="font-display num shrink-0 text-base font-bold text-ink-1">
                 {{ formatMoney(f.outstanding) }}
               </p>
             </div>
-            <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
+            <div class="mt-2.5 flex flex-wrap items-center gap-1.5">
               <StatusBadge :tone="fineStatusTone(f.status)" :label="fineStatusLabel(f.status)" />
-              <AppChip tone="neutral" icon="bi-calendar-event">
-                ครบกำหนด {{ formatThaiDate(f.due_date) }}
-              </AppChip>
-              <AppChip v-if="f.invoice_no" tone="info" icon="bi-file-earmark-text">
-                {{ f.invoice_no }}
-              </AppChip>
+              <span class="sr-tag num">ครบกำหนด {{ formatThaiDate(f.due_date) }}</span>
+              <span v-if="f.invoice_no" class="sr-tag brand num">{{ f.invoice_no }}</span>
             </div>
           </RouterLink>
         </li>
@@ -643,11 +651,13 @@ const handleRefundDecision = async (refund: FineRefund, action: 'approve' | 'rej
 
     <!-- ══════════════════════ แท็บ: รออนุมัติ ══════════════════════ -->
     <template v-else-if="activeTab === 'approvals'">
-      <section class="space-y-2">
-        <h2 class="section-title flex items-center gap-2">
-          <i class="bi bi-shield-minus text-brand-700" aria-hidden="true"></i>
-          คำขอยกเว้น/ลด ที่รออนุมัติ
-        </h2>
+      <section class="space-y-2.5" data-test="pending-waivers-section">
+        <div class="sr-section !mb-0">
+          <h2>
+            <span>คำขอยกเว้น / ลดค่าปรับ</span>
+            <span class="sr-count">{{ waivers.length }}</span>
+          </h2>
+        </div>
 
         <StateBlock
           v-if="!waivers.length"
@@ -656,51 +666,60 @@ const handleRefundDecision = async (refund: FineRefund, action: 'approve' | 'rej
           title="ไม่มีคำขอยกเว้นที่รออนุมัติ"
         />
 
-        <ul v-else class="space-y-2">
+        <ul v-else class="space-y-2.5">
           <li
             v-for="w in waivers"
             :key="`w-${w.id}`"
-            class="rounded-card border border-line bg-surface p-4"
+            class="sr-card !p-4"
+            data-test="waiver-approval-card"
           >
             <div class="flex flex-wrap items-start justify-between gap-2">
               <div class="min-w-0 flex-1">
-                <p class="text-sm font-bold text-ink">
+                <p class="text-sm font-bold text-ink-1">
                   {{ WAIVER_CATEGORY_LABELS[w.reason_category] ?? w.reason_category }}
                 </p>
                 <p class="mt-0.5 break-words text-xs text-ink-2">{{ w.reason }}</p>
-                <RouterLink
-                  :to="`/finance/fines/${w.fine_id}`"
-                  class="mt-1 inline-block text-xs font-bold text-brand hover:underline"
-                >
-                  ดูค่าปรับ #{{ w.fine_id }}
+                <RouterLink :to="`/finance/fines/${w.fine_id}`" class="sr-link mt-1 text-xs">
+                  ดูรายละเอียดค่าปรับ #{{ w.fine_id }}
                 </RouterLink>
               </div>
-              <p class="num shrink-0 text-sm font-bold text-ink">{{ formatMoney(w.amount) }}</p>
+              <p class="font-display num shrink-0 text-base font-bold text-brand">
+                {{ formatMoney(w.amount) }}
+              </p>
             </div>
-            <div v-if="canManageFinance" class="mt-3 flex flex-wrap gap-2">
-              <AppButton
-                variant="primary"
+            <div v-if="canManageFinance" class="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3">
+              <button
+                type="button"
+                class="btn-primary"
                 :disabled="isSelfRequested(w.requested_by)"
+                data-test="approve-waiver"
                 @click="handleWaiverDecision(w, 'approve')"
               >
-                อนุมัติ
-              </AppButton>
-              <AppButton variant="secondary" @click="handleWaiverDecision(w, 'reject')">
+                <SrIcon name="tick" :size="16" />
+                <span>อนุมัติ</span>
+              </button>
+              <button
+                type="button"
+                class="btn-soft-ui"
+                @click="handleWaiverDecision(w, 'reject')"
+              >
                 ปฏิเสธ
-              </AppButton>
-              <span v-if="isSelfRequested(w.requested_by)" class="self-center text-xs text-ink-3">
-                ห้ามอนุมัติคำขอของตัวเอง
+              </button>
+              <span v-if="isSelfRequested(w.requested_by)" class="sr-tag warn">
+                คำขอของคุณ · รอผู้มีสิทธิ์คนอื่นอนุมัติ
               </span>
             </div>
           </li>
         </ul>
       </section>
 
-      <section class="space-y-2">
-        <h2 class="section-title flex items-center gap-2">
-          <i class="bi bi-cash-coin text-brand-700" aria-hidden="true"></i>
-          คำขอคืนเงิน ที่รออนุมัติ
-        </h2>
+      <section class="space-y-2.5" data-test="pending-refunds-section">
+        <div class="sr-section !mb-0">
+          <h2>
+            <span>คำขอคืนเงินค่าปรับ</span>
+            <span class="sr-count">{{ refunds.length }}</span>
+          </h2>
+        </div>
 
         <StateBlock
           v-if="!refunds.length"
@@ -709,38 +728,45 @@ const handleRefundDecision = async (refund: FineRefund, action: 'approve' | 'rej
           title="ไม่มีคำขอคืนเงินที่รออนุมัติ"
         />
 
-        <ul v-else class="space-y-2">
+        <ul v-else class="space-y-2.5">
           <li
             v-for="r in refunds"
             :key="`r-${r.id}`"
-            class="rounded-card border border-line bg-surface p-4"
+            class="sr-card !p-4"
+            data-test="refund-approval-card"
           >
             <div class="flex flex-wrap items-start justify-between gap-2">
               <div class="min-w-0 flex-1">
-                <p class="text-sm font-bold text-ink">{{ accountName(r.account_id) }}</p>
+                <p class="text-sm font-bold text-ink-1">คืนจาก {{ accountName(r.account_id) }}</p>
                 <p class="mt-0.5 break-words text-xs text-ink-2">{{ r.reason }}</p>
-                <RouterLink
-                  :to="`/finance/fines/${r.fine_id}`"
-                  class="mt-1 inline-block text-xs font-bold text-brand hover:underline"
-                >
-                  ดูค่าปรับ #{{ r.fine_id }}
+                <RouterLink :to="`/finance/fines/${r.fine_id}`" class="sr-link mt-1 text-xs">
+                  ดูรายละเอียดค่าปรับ #{{ r.fine_id }}
                 </RouterLink>
               </div>
-              <p class="num shrink-0 text-sm font-bold text-ink">{{ formatMoney(r.amount) }}</p>
+              <p class="font-display num shrink-0 text-base font-bold text-brand">
+                {{ formatMoney(r.amount) }}
+              </p>
             </div>
-            <div v-if="canManageFinance" class="mt-3 flex flex-wrap gap-2">
-              <AppButton
-                variant="primary"
+            <div v-if="canManageFinance" class="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3">
+              <button
+                type="button"
+                class="btn-primary"
                 :disabled="isSelfRequested(r.requested_by)"
+                data-test="approve-refund"
                 @click="handleRefundDecision(r, 'approve')"
               >
-                อนุมัติ
-              </AppButton>
-              <AppButton variant="secondary" @click="handleRefundDecision(r, 'reject')">
+                <SrIcon name="tick" :size="16" />
+                <span>อนุมัติ</span>
+              </button>
+              <button
+                type="button"
+                class="btn-soft-ui"
+                @click="handleRefundDecision(r, 'reject')"
+              >
                 ปฏิเสธ
-              </AppButton>
-              <span v-if="isSelfRequested(r.requested_by)" class="self-center text-xs text-ink-3">
-                ห้ามอนุมัติคำขอของตัวเอง
+              </button>
+              <span v-if="isSelfRequested(r.requested_by)" class="sr-tag warn">
+                คำขอของคุณ · รอผู้มีสิทธิ์คนอื่นอนุมัติ
               </span>
             </div>
           </li>
@@ -750,11 +776,11 @@ const handleRefundDecision = async (refund: FineRefund, action: 'approve' | 'rej
 
     <!-- ══════════════════════ แท็บ: ประเภทความผิด ══════════════════════ -->
     <template v-else>
-      <div class="flex justify-end">
-        <AppButton v-if="canManageFinance" variant="secondary" @click="openTypeCreate">
-          <i class="bi bi-plus-lg" aria-hidden="true"></i>
-          เพิ่มประเภท
-        </AppButton>
+      <div v-if="canManageFinance" class="flex justify-end">
+        <button type="button" class="btn-pale-ui" @click="openTypeCreate">
+          <SrIcon name="plus" :size="17" />
+          <span>เพิ่มประเภทความผิด</span>
+        </button>
       </div>
 
       <StateBlock
@@ -765,54 +791,47 @@ const handleRefundDecision = async (refund: FineRefund, action: 'approve' | 'rej
         hint="เพิ่มประเภทความผิดและอัตราเริ่มต้นเพื่อให้ออกค่าปรับได้เร็วขึ้น"
       />
 
-      <ul v-else class="space-y-2">
-        <li
-          v-for="t in types"
-          :key="t.id"
-          class="rounded-card border border-line bg-surface p-4"
-        >
+      <ul v-else class="space-y-2.5">
+        <li v-for="t in types" :key="t.id" class="sr-card !p-4">
           <div class="flex flex-wrap items-start justify-between gap-2">
             <div class="min-w-0 flex-1">
-              <p class="text-sm font-bold text-ink">{{ t.name }}</p>
+              <p class="text-sm font-bold text-ink-1">{{ t.name }}</p>
               <p v-if="t.description" class="mt-0.5 break-words text-xs text-ink-2">
                 {{ t.description }}
               </p>
-              <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
-                <AppChip tone="brand">{{ formatMoney(t.default_amount) }}</AppChip>
-                <AppChip tone="neutral" icon="bi-calendar-event">
-                  ให้ชำระใน {{ t.default_due_days }} วัน
-                </AppChip>
-                <AppChip v-if="!t.is_active" tone="neutral" icon="bi-pause-circle">
-                  ปิดใช้งาน
-                </AppChip>
+              <div class="mt-2 flex flex-wrap items-center gap-1.5">
+                <span class="sr-tag brand num">{{ formatMoney(t.default_amount) }}</span>
+                <span class="sr-tag num">ให้ชำระใน {{ t.default_due_days }} วัน</span>
+                <span v-if="!t.is_active" class="sr-tag">ปิดใช้งาน</span>
               </div>
             </div>
             <div v-if="canManageFinance" class="flex shrink-0 gap-1.5">
-              <AppButton variant="quiet" @click="openTypeEdit(t)">แก้ไข</AppButton>
-              <AppButton variant="quiet" @click="handleDeleteType(t)">ลบ</AppButton>
+              <button type="button" class="btn-soft-ui" @click="openTypeEdit(t)">แก้ไข</button>
+              <button type="button" class="btn-danger" @click="handleDeleteType(t)">ลบ</button>
             </div>
           </div>
         </li>
       </ul>
     </template>
 
-    <!-- ══════════════════════ แผ่น: ออกค่าปรับ ══════════════════════ -->
+    <!-- ══════════════════════ แผ่น: ออกค่าปรับหลายคน ══════════════════════ -->
     <AppSheet
       :open="isIssueOpen"
       label="ออกค่าปรับ"
       title="ออกค่าปรับ"
-      description="1 คน = 1 บิล = 1 ใบแจ้งหนี้ · รวมในยอดค้างชำระทันที"
+      description="เลือกได้หลายคนพร้อมกัน · 1 คน = 1 บิลแยกตามวันที่ = 1 ใบแจ้งหนี้ (INV-)"
       size="form"
       :dismissible="!isIssuing"
       @close="isIssueOpen = false"
     >
-      <div class="space-y-3">
+      <div class="space-y-3.5">
         <div>
-          <label class="field-label" for="fine-type">ประเภทความผิด</label>
+          <label class="field-label" for="fine-type">ประเภทความผิด <span class="text-danger-600">*</span></label>
           <select
             id="fine-type"
             v-model="issueTypeId"
             class="field"
+            data-test="issue-fine-type"
             @change="syncDueFromType"
           >
             <option value="">— เลือกประเภท —</option>
@@ -824,24 +843,31 @@ const handleRefundDecision = async (refund: FineRefund, action: 'approve' | 'rej
 
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
-            <label class="field-label" for="fine-incident">วันที่เกิดเหตุ</label>
+            <label class="field-label" for="fine-incident">วันที่เกิดเหตุ <span class="text-danger-600">*</span></label>
             <input
               id="fine-incident"
               v-model="issueIncident"
               type="date"
               class="field"
+              data-test="issue-incident-date"
               @change="syncDueFromType"
             />
           </div>
           <div>
             <label class="field-label" for="fine-due">กำหนดชำระ</label>
-            <input id="fine-due" v-model="issueDue" type="date" class="field" />
+            <input
+              id="fine-due"
+              v-model="issueDue"
+              type="date"
+              class="field"
+              data-test="issue-due-date"
+            />
           </div>
         </div>
 
         <div>
           <label class="field-label" for="fine-amount-override">
-            ยอดต่อคน (ไม่บังคับ — เว้นว่าง = ใช้อัตราของประเภท)
+            ยอดต่อคน (เว้นว่าง = ใช้อัตราเริ่มต้นของประเภท)
           </label>
           <input
             id="fine-amount-override"
@@ -852,11 +878,12 @@ const handleRefundDecision = async (refund: FineRefund, action: 'approve' | 'rej
             inputmode="decimal"
             class="field num"
             :placeholder="issueType ? issueType.default_amount.toString() : '0.00'"
+            data-test="issue-amount-override"
           />
         </div>
 
         <div>
-          <label class="field-label" for="fine-reason">เหตุผล (บังคับ)</label>
+          <label class="field-label" for="fine-reason">เหตุผล <span class="text-danger-600">*</span></label>
           <textarea
             id="fine-reason"
             v-model="issueReason"
@@ -864,6 +891,7 @@ const handleRefundDecision = async (refund: FineRefund, action: 'approve' | 'rej
             maxlength="1000"
             class="field"
             placeholder="เช่น มาสายเกิน 15 นาที เมื่อคาบที่ 1"
+            data-test="issue-reason"
           ></textarea>
         </div>
 
@@ -879,53 +907,67 @@ const handleRefundDecision = async (refund: FineRefund, action: 'approve' | 'rej
           />
         </div>
 
-        <div>
-          <div class="mb-1.5 flex items-center justify-between gap-2">
-            <p class="field-label mb-0">นักเรียนที่ถูกปรับ ({{ issueSelectedIds.length }} คน)</p>
-            <button type="button" class="text-xs font-bold text-brand" @click="toggleIssueAll">
-              {{ issueAllSelected ? 'ยกเลิกทั้งหมด' : 'เลือกทั้งหมด' }}
+        <div class="space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <p class="field-label !mb-0">
+              นักเรียนที่ถูกปรับ (<span class="num text-brand">{{ issueSelectedIds.length }}</span> คน)
+            </p>
+            <button type="button" class="sr-link text-xs" @click="toggleIssueAllVisible">
+              {{ issueAllVisibleSelected ? 'ยกเลิกชุดที่แสดง' : 'เลือกทั้งหมดที่แสดง' }}
             </button>
           </div>
-          <div class="max-h-56 overflow-y-auto rounded-control border border-line">
+          <input
+            v-model="issueStudentSearch"
+            type="search"
+            class="field"
+            placeholder="ค้นหาชื่อ ชื่อเล่น หรือเลขที่นักเรียน..."
+            aria-label="ค้นหานักเรียนที่จะออกค่าปรับ"
+          />
+          <div class="max-h-56 overflow-y-auto rounded-control border border-line bg-surface">
             <label
-              v-for="s in students"
+              v-for="s in filteredIssueStudents"
               :key="s.id"
-              class="flex cursor-pointer items-center gap-2 border-b border-line px-3 py-2 text-sm last:border-b-0 hover:bg-canvas"
+              class="flex min-h-11 cursor-pointer items-center gap-2.5 border-b border-line px-3 py-2 text-sm last:border-b-0 hover:bg-canvas"
             >
               <input
                 type="checkbox"
                 class="h-4 w-4 accent-brand"
                 :checked="issueSelectedIds.includes(s.id)"
+                :data-test="`issue-student-${s.id}`"
                 @change="toggleIssueStudent(s.id)"
               />
-              <span class="min-w-0 flex-1 truncate">
+              <span class="min-w-0 flex-1 break-words">
                 {{ s.prefix }} {{ s.first_name }} {{ s.last_name }}
-                <span class="text-ink-3">· เลขที่ {{ s.student_no }}</span>
+                <span class="num text-ink-3">· เลขที่ {{ s.student_no }}</span>
               </span>
             </label>
-            <p v-if="!students.length" class="px-3 py-4 text-center text-xs text-ink-3">
-              ยังไม่มีรายชื่อนักเรียนในห้อง
+            <p v-if="!filteredIssueStudents.length" class="px-3 py-4 text-center text-xs text-ink-3">
+              ไม่พบรายชื่อนักเรียนที่ตรงกับคำค้น
             </p>
           </div>
         </div>
 
-        <p v-if="issueSelectedIds.length" class="rounded-control bg-canvas p-3 text-caption text-ink-2">
-          รวม <b>{{ formatMoney(issueTotalPreview) }}</b>
+        <p
+          v-if="issueSelectedIds.length"
+          class="rounded-control border border-brand-200 bg-brand-tint/45 px-3.5 py-2.5 text-sm text-ink-1"
+        >
+          รวม <b class="num text-brand">{{ formatMoney(issueTotalPreview) }}</b>
           ({{ formatMoney(issuePerStudent) }} × {{ issueSelectedIds.length }} คน)
         </p>
       </div>
 
       <template #footer>
         <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <button type="button" class="btn-ghost-ui" @click="isIssueOpen = false">ยกเลิก</button>
+          <button type="button" class="btn-soft-ui" @click="isIssueOpen = false">ยกเลิก</button>
           <button
             type="button"
             class="btn-primary"
             :disabled="isIssuing || issueSelectedIds.length === 0 || !issueTypeId"
+            data-test="submit-issue-fine"
             @click="handleIssue"
           >
-            <i class="bi bi-check-lg" aria-hidden="true"></i>
-            ออกค่าปรับ {{ issueSelectedIds.length }} คน
+            <SrIcon name="tick" :size="17" />
+            <span>ออกค่าปรับ {{ issueSelectedIds.length }} คน</span>
           </button>
         </div>
       </template>
@@ -942,7 +984,7 @@ const handleRefundDecision = async (refund: FineRefund, action: 'approve' | 'rej
     >
       <div class="space-y-3">
         <div>
-          <label class="field-label" for="type-name">ชื่อประเภท</label>
+          <label class="field-label" for="type-name">ชื่อประเภท <span class="text-danger-600">*</span></label>
           <input
             id="type-name"
             v-model="typeName"
@@ -993,7 +1035,7 @@ const handleRefundDecision = async (refund: FineRefund, action: 'approve' | 'rej
           <label class="field-label" for="type-sort">ลำดับการแสดง</label>
           <input id="type-sort" v-model="typeSort" type="number" step="1" class="field num" />
         </div>
-        <label v-if="editingType" class="flex cursor-pointer items-center gap-2 text-sm">
+        <label v-if="editingType" class="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
           <input v-model="typeActive" type="checkbox" class="h-4 w-4 accent-brand" />
           เปิดใช้งาน (ปิด = ไม่แสดงในตัวเลือกตอนออกค่าปรับ)
         </label>
@@ -1001,10 +1043,10 @@ const handleRefundDecision = async (refund: FineRefund, action: 'approve' | 'rej
 
       <template #footer>
         <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <button type="button" class="btn-ghost-ui" @click="isTypeOpen = false">ยกเลิก</button>
+          <button type="button" class="btn-soft-ui" @click="isTypeOpen = false">ยกเลิก</button>
           <button type="button" class="btn-primary" :disabled="isSavingType" @click="handleSaveType">
-            <i class="bi bi-check-lg" aria-hidden="true"></i>
-            บันทึก
+            <SrIcon name="tick" :size="17" />
+            <span>บันทึก</span>
           </button>
         </div>
       </template>

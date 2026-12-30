@@ -55,6 +55,25 @@ def _scan_files(storage: LocalMediaStorage) -> list[tuple[str, float]]:
     return out
 
 
+def _scan_stale_tmp_parts(storage: LocalMediaStorage, cutoff: float) -> list[str]:
+    """คืน absolute path ของไฟล์ `tmp/*.part` ที่เก่ากว่า cutoff (ค้างจาก crash/OOM)"""
+    tmp_dir = storage.root / "tmp"
+    if not tmp_dir.is_dir():
+        return []
+    out: list[str] = []
+    for dirpath, _dirnames, filenames in os.walk(tmp_dir):
+        for name in filenames:
+            if not name.endswith(".part"):
+                continue
+            full = os.path.join(dirpath, name)
+            try:
+                if os.path.getmtime(full) < cutoff:
+                    out.append(full)
+            except OSError:
+                continue
+    return out
+
+
 async def main() -> int:
     ap = argparse.ArgumentParser(description="ลบไฟล์ที่ soft-delete เกินกำหนด + ไฟล์ orphan")
     ap.add_argument("--database-url", default=os.environ.get("DATABASE_URL"))
@@ -162,12 +181,23 @@ async def main() -> int:
             orphan_errors += 1
             print(f"   ⚠️ ลบ orphan ไม่สำเร็จ {key}: {e}", file=sys.stderr)
 
+    stale_parts = _scan_stale_tmp_parts(storage, cutoff)
+    for part_path in stale_parts:
+        if not args.apply:
+            print(f"   would delete stale tmp part: {part_path}")
+            continue
+        try:
+            os.unlink(part_path)
+        except OSError as e:
+            orphan_errors += 1
+            print(f"   ⚠️ ลบไฟล์ tmp ค้างไม่สำเร็จ {part_path}: {e}", file=sys.stderr)
+
     await pool.close()
 
     verb = "ลบ" if args.apply else "จะลบ"
     print(
         f"🟢 สรุป: {verb}แถวที่เก็บเกินกำหนด {expired_total} แถว ({len(paths)} ไฟล์) · "
-        f"orphan {len(orphans)} ไฟล์"
+        f"orphan {len(orphans)} ไฟล์ · tmp ค้าง {len(stale_parts)} ไฟล์"
     )
     if file_errors or orphan_errors:
         print(f"🔴 ลบไฟล์ล้ม {file_errors + orphan_errors} รายการ — ตรวจสิทธิ์/ดิสก์", file=sys.stderr)

@@ -8,18 +8,20 @@ from datetime import date, datetime, time as dtime, timedelta
 from typing import List, Optional, Dict, Any
 
 from core.logger import AuditLogger
-from core.exceptions import RoomNotFoundError, PaymentNotFoundError, TransactionNotFoundError
+from core.exceptions import (
+    PeriodLockedError, RoomNotFoundError, PaymentNotFoundError, TransactionNotFoundError,
+)
 from core.rbac import require_permission, require_member
 from services.action_service import ActionService
 
 from .constants import (
-    THAI_TZ, CUTOFF_DATE, MONEY_NUM_FMT, PCT_NUM_FMT, ACCOUNT_TYPE_LABELS,
+    BUDDHIST_ERA_OFFSET, THAI_TZ, CUTOFF_DATE, MONEY_NUM_FMT, PCT_NUM_FMT, ACCOUNT_TYPE_LABELS,
     COLLECTION_STATUS_LABELS, REFERENCE_TYPE_LABELS, MANAGEMENT_TAB_COLORS,
     ACCOUNTING_TAB_COLORS, RECONCILE_REFERENCE_TYPE, RECONCILE_EQUITY_CODE,
     RECONCILE_EQUITY_NAME, _CLAMP_START_NOTE, _CLAMP_EMPTY_NOTE,
 )
 from .helpers import (
-    _naive_thai_dt, _clamp_to_cutoff, _ExportPeriodView, _resolve_inclusive_period,
+    _as_utc, _naive_thai_dt, _clamp_to_cutoff, _ExportPeriodView, _resolve_inclusive_period,
     _legacy_id_from_journal, _full_name,
 )
 
@@ -105,6 +107,46 @@ async def _lock_payments_in_order(conn: asyncpg.Connection, payment_ids: List[in
     ids = sorted({int(p) for p in payment_ids if p is not None})
     for pid in ids:
         await conn.fetchval("SELECT id FROM student_payments WHERE id = $1 FOR UPDATE", pid)
+
+
+async def _assert_period_open(
+    conn: asyncpg.Connection,
+    room_id: int,
+    target_at: Optional[object] = None,
+) -> None:
+    """🔒 Server-Side Period Lock — ปฏิเสธการเขียน/ยกเลิกรายการในงวดที่ปิดงบ (`status='final'`) แล้ว
+
+    🗓️ ใช้ปฏิทิน **Asia/Bangkok** เสมอ (ตรงกับ `monthly_reports.py`):
+       - `target_at is None` → อ่าน `CURRENT_TIMESTAMP` จาก DB (ไม่พึ่งนาฬิกาแอป)
+       - `datetime` ที่ naive → ตีเป็น UTC (`_as_utc`) แล้วแปลงเป็น `THAI_TZ`
+       - `date` (ไม่ใช่ `datetime`) → ใช้วันนั้นตรง ๆ
+    """
+    if target_at is None:
+        target_at = await conn.fetchval("SELECT CURRENT_TIMESTAMP")
+
+    if isinstance(target_at, datetime):
+        thai_dt = _as_utc(target_at).astimezone(THAI_TZ)
+        year_be = thai_dt.year + BUDDHIST_ERA_OFFSET
+        month = thai_dt.month
+    elif isinstance(target_at, date):
+        year_be = target_at.year + BUDDHIST_ERA_OFFSET
+        month = target_at.month
+    else:
+        raise ValueError("รูปแบบวันที่ของรายการไม่ถูกต้อง")
+
+    closed_no = await conn.fetchval(
+        """SELECT report_no FROM finance_monthly_reports
+           WHERE room_id = $1 AND year_be = $2 AND month = $3
+             AND status = 'final'
+           LIMIT 1""",
+        room_id, year_be, month,
+    )
+    if closed_no is not None:
+        raise PeriodLockedError(
+            f"งวดเดือนนี้ถูกปิดงบแล้ว ({closed_no}) — "
+            "ไม่สามารถบันทึกหรือยกเลิกรายการในงวดที่ปิดได้ "
+            "(หากต้องการแก้ไขให้ยกเลิกรายงานปิดงบก่อน)"
+        )
 
 
 class BaseMixin:

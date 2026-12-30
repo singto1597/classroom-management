@@ -35,7 +35,7 @@ import asyncpg
 from core.exceptions import RoomNotFoundError
 from core.rbac import require_member, require_permission
 
-from .base import _lock_room_money, service_logger
+from .base import _assert_period_open, _lock_room_money, service_logger
 # 🧾 [FIN-V2 / P4.2] CERT พ่วง PV — ฟังก์ชันระดับโมดูล ไม่ใช่ mixin (ไม่มีชื่อชน)
 from .certificates import issue_certificate_locked
 from .constants import (
@@ -326,6 +326,11 @@ class ExpenseVouchersMixin:
                             "idempotency key นี้ถูกใช้กับใบสำคัญจ่ายใบอื่นแล้ว "
                             "(payload ไม่ตรงกับใบเดิม) — เปิดใบเดิมแทนการสร้างใหม่"
                         )
+
+                    # 🔒 Server-Side Period Lock — ห้ามสร้างใบสำคัญจ่ายในงวดที่ปิดงบเดือนแล้ว
+                    await _assert_period_open(
+                        conn, target_room_id, getattr(req, "voucher_date", None),
+                    )
 
                     # ─────────────────────────────────────────────────
                     # 1) ตรวจทุกอย่างก่อนเขียนแถวแรก

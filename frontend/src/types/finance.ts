@@ -13,6 +13,9 @@ export interface Account {
   bank_name?: string | null;
   bank_account_no?: string | null;
   bank_account_name?: string | null;
+  is_custody?: boolean;
+  owner_person_id?: number | null;
+  is_primary?: boolean;
 }
 
 export interface Category {
@@ -54,6 +57,10 @@ export interface Collection {
   /** จำนวนเงิน (fixed) หรือเปอร์เซ็นต์ (percent) */
   late_fee_amount?: number;
   late_fee_grace_days?: number;
+  /** จำนวนนักเรียนทั้งหมดในแคมเปญ / จ่ายครบแล้ว / มีเงินเข้าแล้ว (ล็อกยอดกลาง) */
+  total_students?: number;
+  paid_students?: number;
+  has_payments?: boolean;
 }
 
 export interface StudentPaymentSummary {
@@ -91,6 +98,10 @@ export interface StudentPaymentDetail {
 
 export interface CollectionStatus {
   collection_id: number;
+  title?: string | null;
+  amount?: number | null;
+  due_date?: string | null;
+  status?: string | null;
   summary: StudentPaymentSummary;
   students: StudentPaymentDetail[];
 }
@@ -118,6 +129,10 @@ export interface StudentDebtItem {
   collection_id: number;
   title: string;
   amount: number;
+  /** ยอดเต็มของบิลก่อนหักจ่ายแล้ว/ส่วนลด (optional สำหรับ backward-compat) */
+  original_amount?: number | null;
+  paid_amount?: number;
+  written_off_amount?: number;
   due_date: string | null;
   /**
    * ⚖️ [P5] `'fine'` = บิลค่าปรับ (โปรเจกต์เก็บเงินซ่อน) — **ห้ามลิงก์ไปหน้าโปรเจกต์**
@@ -132,6 +147,8 @@ export interface StudentDebtProfile {
   student_id: number;
   student_name: string;
   total_pending_amount: number;
+  credit_balance?: number;
+  ready_to_apply?: number;
   debts: StudentDebtItem[]; // ใช้ Type ที่เจาะจงแทนการปล่อยเป็น array กว้าง ๆ
 }
 
@@ -241,6 +258,14 @@ export interface TransferCreate {
   amount: number;
   description: string;
   user_name: string;
+  idempotency_key?: string;
+}
+
+export interface TransferResponse extends ApiSuccessResponse {
+  transfer_group_id?: number | null;
+  tx_from_id?: number | null;
+  tx_to_id?: number | null;
+  reused?: boolean;
 }
 
 export interface FeeCollectionCreate {
@@ -1616,8 +1641,8 @@ export interface AllocationPreviewResponse {
 /** คำขอบันทึกรับเงิน — ต้องมี `idempotency_key` (สร้างครั้งเดียวต่อการกด 1 ครั้ง) */
 export interface PaymentEventCreate extends AllocationPreviewRequest {
   idempotency_key: string;
-  /** กระเป๋าที่รับเงินเข้า — backend บังคับ > 0 */
-  wallet_account_id: number;
+  /** กระเป๋าที่รับเงินเข้า — ส่ง `null` ได้เมื่อรับเงินสด 0 (เครดิตล้วน) */
+  wallet_account_id: number | null;
   payer_name: string | null;
   payer_person_id: number | null;
   receiver_person_id: number | null;
@@ -1625,6 +1650,8 @@ export interface PaymentEventCreate extends AllocationPreviewRequest {
   note: string | null;
   /** ISO timestamp — `null` = ให้ DB ใช้เวลาปัจจุบัน */
   event_at: string | null;
+  /** ยอดค้างที่หน้าจอเห็นตอน preview — backend ตรวจใต้ล็อก (ถ้าเปลี่ยนตอบ 409) */
+  expected_outstanding?: string | null;
 }
 
 /** เอกสารที่ event นี้สร้าง (REC/DEP, `layout_version=2`) */
@@ -1736,7 +1763,7 @@ export interface BulkPaymentEventCreate {
   /** เลขที่รับเงินเดียวติดทุก event (ไม่ unique ใน DB — service บังคับใต้ล็อกห้อง) */
   reference_no: string
   channel_id: number | null
-  wallet_account_id: number
+  wallet_account_id: number | null
   receiver_person_id: number | null
   receiver_name: string
   note: string | null
@@ -1914,6 +1941,7 @@ export interface PaymentHistoryItem {
   id: number
   occurred_at: string
   status: string
+  attachment_count?: number
   event: PaymentHistoryEvent | null
   handover: PaymentHistoryHandover | null
 }
@@ -1932,6 +1960,7 @@ export interface PaymentHistoryQuery {
   person_id?: number
   receiver_id?: number
   q?: string
+  has_attachments?: boolean
   cursor?: string
   limit?: number
 }
@@ -2693,7 +2722,8 @@ export type FinanceAttachmentOwnerType =
   | 'transaction'
   | 'student_payment'
   | 'payment_event'
-  | 'receipt';
+  | 'receipt'
+  | 'custody_handover';
 
 export type FinanceAttachmentKind =
   | 'payment_proof'

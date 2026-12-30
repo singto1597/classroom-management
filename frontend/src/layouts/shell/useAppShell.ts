@@ -29,6 +29,7 @@ export function useAppShell() {
 
   const isSidebarCollapsed = ref(false);
   const activeDropdown = ref<ShellMenu | null>(null);
+  let lastMenuTrigger: HTMLElement | null = null;
   const dropdownStyle = ref<{ top: string; left: string; bottom?: string }>({
     top: '0px',
     left: '0px',
@@ -50,29 +51,41 @@ export function useAppShell() {
    */
   const loadRooms = async () => {
     if (!authStore.userId) return;
+    const hadActiveRoom = authStore.currentRoomId !== null;
     try {
       const list = await ClassroomService.getUserRooms(authStore.userId);
       authStore.setRooms(list);
+      // ห้องที่เปิดอยู่ถูกถอดสิทธิ์ / พ้นสภาพ (inactive) ⇒ พากลับ Lobby ทันที
+      if (hadActiveRoom && authStore.currentRoomId === null && route.path !== '/lobby') {
+        void router.push('/lobby');
+      }
     } catch (error: unknown) {
       // ดึงไม่ได้ = ใช้รายการที่แคชไว้ต่อ ดีกว่าเด้งผู้ใช้ออก
       console.error('Failed to load rooms:', error);
     }
   };
 
-  const closeDropdowns = () => {
+  const closeDropdowns = (restoreFocus?: boolean | Event) => {
+    const shouldRestore = restoreFocus === true;
+    const wasOpen = activeDropdown.value !== null;
     activeDropdown.value = null;
+    if (wasOpen && shouldRestore && lastMenuTrigger?.isConnected) {
+      lastMenuTrigger.focus();
+    }
+    if (wasOpen) lastMenuTrigger = null;
   };
 
   /** เปิด/ปิด dropdown และวางตำแหน่งให้ไม่ล้นจอ */
   const toggleDropdown = (event: MouseEvent, menu: ShellMenu) => {
     if (activeDropdown.value === menu) {
-      closeDropdowns();
+      closeDropdowns(true);
       return;
     }
 
     activeDropdown.value = menu;
 
     const trigger = event.currentTarget as HTMLElement;
+    lastMenuTrigger = trigger;
     const rect = trigger.getBoundingClientRect();
     const panelWidth = 240;
     const panelHeight = 240;
@@ -121,10 +134,30 @@ export function useAppShell() {
    */
   const switchRoom = (room: UserRoom) => {
     closeDropdowns();
+    if (room.status !== 'active') return;
     if (room.room_id === authStore.currentRoomId) return;
 
     authStore.setActiveRoom(room.room_id);
+    void loadRooms();
     if (route.path !== '/dashboard') router.push('/dashboard');
+  };
+
+  let lastRoomsRefreshAt = 0;
+  const handleVisibilityRefresh = () => {
+    if (document.visibilityState !== 'visible' || !authStore.isAuthenticated) return;
+    const now = Date.now();
+    if (now - lastRoomsRefreshAt < 60_000) return;
+    lastRoomsRefreshAt = now;
+    void loadRooms();
+  };
+
+  let lastForbiddenRefreshAt = 0;
+  const handleForbiddenRefresh = () => {
+    if (!authStore.isAuthenticated) return;
+    const now = Date.now();
+    if (now - lastForbiddenRefreshAt < 5_000) return;
+    lastForbiddenRefreshAt = now;
+    void loadRooms();
   };
 
   onMounted(async () => {
@@ -136,14 +169,18 @@ export function useAppShell() {
       await authStore.fetchProfile();
       await loadRooms();
     }
-    // 🔁 ปิด dropdown เมื่อเลื่อน/ย่อขยายหน้าจอ
+    // 🔁 ปิด dropdown เมื่อเลื่อน/ย่อขยายหน้าจอ + รีเฟรชสิทธิ์เมื่อกลับมาเปิดแท็บหรือเจอ 403
     window.addEventListener('scroll', closeDropdowns, true);
     window.addEventListener('resize', closeDropdowns);
+    window.addEventListener('syncroom:forbidden', handleForbiddenRefresh);
+    document.addEventListener('visibilitychange', handleVisibilityRefresh);
   });
 
   onUnmounted(() => {
     window.removeEventListener('scroll', closeDropdowns, true);
     window.removeEventListener('resize', closeDropdowns);
+    window.removeEventListener('syncroom:forbidden', handleForbiddenRefresh);
+    document.removeEventListener('visibilitychange', handleVisibilityRefresh);
   });
 
   watch(

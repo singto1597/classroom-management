@@ -23,6 +23,9 @@ import StateBlock from '@/components/ui/StateBlock.vue';
 import SkeletonRows from '@/components/ui/SkeletonRows.vue';
 import PersonPicker from '@/components/finance/PersonPicker.vue';
 import ExpenseLineEditor from '@/components/finance/ExpenseLineEditor.vue';
+import FinanceFileUploader from '@/components/finance/FinanceFileUploader.vue';
+import SrIcon from '@/components/syncroom/SrIcon.vue';
+import { uploadFinanceFilesWithProgress } from '@/utils/financeAttachmentUpload';
 
 import { FinanceService } from '@/services/finance';
 import { apiStatus } from '@/services/api';
@@ -57,6 +60,7 @@ const categories = ref<Category[]>([]);
 const budgets = ref<Budget[]>([]);
 const isLoading = ref(true);
 const hasError = ref(false);
+const evidenceFiles = ref<File[]>([]);
 
 const payeeName = ref('');
 const payeePersonId = ref<number | null>(null);
@@ -256,6 +260,7 @@ const startNewDraft = () => {
   note.value = '';
   approverPersonId.value = null;
   approverName.value = currentUserName;
+  evidenceFiles.value = [];
   lines.value = [makeLine(0)];
 };
 
@@ -272,6 +277,22 @@ const handleSubmit = async () => {
   needsNewDraft.value = false;
   try {
     const result = await FinanceService.createExpenseVoucher(currentRoomId, buildPayload());
+    if (evidenceFiles.value.length && result.pv_receipt_id) {
+      const uploadRes = await uploadFinanceFilesWithProgress({
+        roomId: currentRoomId,
+        ownerType: 'receipt',
+        ownerId: result.pv_receipt_id,
+        files: evidenceFiles.value,
+        kind: 'expense_evidence',
+      });
+      if (uploadRes.failed.length) {
+        await dialog.alert(
+          `บันทึก ${result.pv_receipt_no} แล้ว แต่แนบไม่สำเร็จ ${uploadRes.failed.length} ไฟล์`,
+          'สามารถแนบไฟล์ที่ค้างเพิ่มเติมได้ในหน้ารายละเอียดใบสำคัญจ่ายโดยไม่บันทึกเงินซ้ำ',
+          'warning',
+        );
+      }
+    }
     dialog.notify(`บันทึกใบสำคัญจ่าย ${result.pv_receipt_no} แล้ว`);
     void router.push({
       name: 'finance-expense-voucher-detail',
@@ -299,36 +320,59 @@ const handleSubmit = async () => {
 };
 
 onMounted(() => {
+  if (!canManageFinance.value) {
+    isLoading.value = false;
+    return;
+  }
   void fetchInitData();
 });
 </script>
 
 <template>
-  <div class="space-y-4 sm:space-y-5">
+  <div class="sr-read space-y-5">
     <PageIntro
-      description="หนึ่งใบสั่งจ่ายได้หลายรายการ — PV ออกทุกครั้ง และ CERT ออกเฉพาะบรรทัดที่ไม่มีใบเสร็จ"
+      title="บันทึกรายจ่าย"
+      description="จดรายจ่ายของห้องได้หลายรายการในครั้งเดียว ระบบจะรวมยอดและออกใบสำคัญจ่ายให้อัตโนมัติ"
     >
       <template #actions>
-        <RouterLink to="/finance/expense-vouchers" class="btn-ghost-ui">
-          <i class="bi bi-arrow-left" aria-hidden="true"></i>
-          กลับรายการ
+        <RouterLink to="/finance/expense-vouchers" class="btn-soft-ui">
+          ดูใบสำคัญจ่ายทั้งหมด
         </RouterLink>
       </template>
     </PageIntro>
 
-    <SkeletonRows v-if="isLoading" :rows="4" height="h-24" />
-    <StateBlock
-      v-else-if="hasError"
-      variant="error"
-      hint="โหลดกระเป๋า/หมวดรายจ่าย/งบประมาณไม่สำเร็จ"
-      @retry="fetchInitData"
-    />
+    <!-- แถบสลับประเภทการบันทึกรายการเงิน — หาง่าย ไม่สับสนระหว่างรายจ่าย / รายรับ / โอนเงิน -->
+    <div
+      v-if="canManageFinance"
+      class="grid grid-cols-3 gap-2 rounded-[15px] border border-line bg-surface p-1.5"
+    >
+      <RouterLink
+        to="/finance/expense-vouchers/new"
+        class="flex min-h-11 items-center justify-center gap-1.5 rounded-[11px] bg-brand px-2 text-center text-sm font-bold text-white no-underline"
+      >
+        <SrIcon name="minus" :size="16" class="hidden sm:inline-block" />
+        <span>รายจ่าย</span>
+      </RouterLink>
+      <RouterLink
+        to="/finance/income-batches/new"
+        class="flex min-h-11 items-center justify-center gap-1.5 rounded-[11px] px-2 text-center text-sm font-bold text-ink-2 no-underline transition-colors hover:bg-canvas hover:text-ink-1"
+      >
+        <SrIcon name="plus" :size="16" class="hidden sm:inline-block" />
+        <span>รายรับอื่น</span>
+      </RouterLink>
+      <RouterLink
+        :to="{ path: '/finance/transactions/add', query: { tab: 'transfer' } }"
+        class="flex min-h-11 items-center justify-center gap-1.5 rounded-[11px] px-2 text-center text-sm font-bold text-ink-2 no-underline transition-colors hover:bg-canvas hover:text-ink-1"
+      >
+        <SrIcon name="swap" :size="16" class="hidden sm:inline-block" />
+        <span>โอนเงิน</span>
+      </RouterLink>
+    </div>
 
-    <!-- 🔒 สมาชิกที่ไม่มี MANAGE_FINANCE เห็นหน้ารายการได้ แต่สร้างไม่ได้ -->
     <StateBlock
-      v-else-if="!canManageFinance"
+      v-if="!canManageFinance"
       variant="error"
-      title="ไม่มีสิทธิ์สร้างใบสำคัญจ่าย"
+      title="ไม่มีสิทธิ์บันทึกรายจ่าย"
       hint="ต้องมีสิทธิ์จัดการการเงิน (MANAGE_FINANCE) — ติดต่อแอดมินของห้อง"
       icon="bi-lock"
     >
@@ -337,26 +381,33 @@ onMounted(() => {
       </RouterLink>
     </StateBlock>
 
+    <SkeletonRows v-else-if="isLoading" :rows="4" height="h-24" />
+    <StateBlock
+      v-else-if="hasError"
+      variant="error"
+      hint="โหลดกระเป๋า/หมวดรายจ่าย/งบประมาณไม่สำเร็จ"
+      @retry="fetchInitData"
+    />
+
     <StateBlock
       v-else-if="!accounts.length"
       variant="empty"
       title="ยังไม่มีกระเป๋าเงิน"
-      hint="เพิ่มกระเป๋าเงินได้ที่หน้าตั้งค่าการเงินก่อนสร้างใบสำคัญจ่าย"
+      hint="เพิ่มกระเป๋าเงินได้ที่หน้าตั้งค่าการเงินก่อนบันทึกรายจ่าย"
       icon="bi-wallet2"
     />
 
-    <form v-else class="space-y-4 sm:space-y-5" @submit.prevent="handleSubmit">
-      <!-- ① หัวใบ -->
-      <div class="page-card p-4 sm:p-6">
-        <h2 class="section-title mb-3 flex items-center gap-2">
-          <i class="bi bi-cash-coin text-brand-700" aria-hidden="true"></i>
-          ข้อมูลหัวใบ
-        </h2>
+    <form v-else class="space-y-4" @submit.prevent="handleSubmit">
+      <!-- ① จ่ายให้ใคร · จากกระเป๋าไหน -->
+      <section class="sr-card space-y-4">
+        <div class="sr-section !mb-0">
+          <h2>1. จ่ายให้ใคร · จากกระเป๋าไหน</h2>
+        </div>
 
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
             <label class="field-label" for="voucherPayee">
-              ผู้รับเงิน <span class="text-danger-600">*</span>
+              จ่ายให้ใคร / ชื่อร้านค้า <span class="text-danger-600">*</span>
             </label>
             <input
               id="voucherPayee"
@@ -364,75 +415,63 @@ onMounted(() => {
               type="text"
               class="field"
               maxlength="150"
-              placeholder="เช่น ร้านวัสดุการเรียน"
+              placeholder="เช่น ร้านเครื่องเขียน, สหกรณ์โรงเรียน, พลอย"
               data-test="payee-name"
             />
             <div class="mt-2">
               <PersonPicker
                 v-model="payeePersonId"
-                placeholder="เลือกผู้รับเงินจากทะเบียน (ไม่บังคับ)"
+                placeholder="หรือเลือกจากรายชื่อในห้อง (ไม่บังคับ)"
                 @change="onPayeePersonChange"
               />
             </div>
           </div>
 
-          <div>
-            <label class="field-label" for="voucherDate">
-              วันที่ใบสำคัญจ่าย <span class="text-danger-600">*</span>
-            </label>
-            <input
-              id="voucherDate"
-              v-model="voucherDate"
-              type="date"
-              class="field"
-              data-test="voucher-date"
-            />
+          <div class="space-y-3">
+            <div>
+              <label class="field-label" for="voucherDate">
+                วันที่จ่าย <span class="text-danger-600">*</span>
+              </label>
+              <input
+                id="voucherDate"
+                v-model="voucherDate"
+                type="date"
+                class="field"
+                data-test="voucher-date"
+              />
+            </div>
 
-            <label class="field-label mt-3" for="defaultWallet">
-              กระเป๋าเริ่มต้น <span class="text-danger-600">*</span>
-            </label>
-            <select
-              id="defaultWallet"
-              v-model.number="defaultWalletId"
-              class="field"
-              data-test="default-wallet"
-              @change="onDefaultWalletChange"
-            >
-              <option :value="0" disabled>— เลือกกระเป๋า —</option>
-              <option v-for="acc in accounts" :key="acc.id" :value="acc.id">
-                {{ acc.account_name }} (เหลือ {{ formatMoney(acc.balance) }})
-              </option>
-            </select>
-            <p class="mt-1 text-xs text-ink-3">
-              ใช้เป็นค่าเริ่มต้นของทุกบรรทัด — บรรทัดที่เลือกกระเป๋าเองแล้วจะไม่ถูกทับ
-            </p>
-          </div>
-
-          <div class="sm:col-span-2">
-            <label class="field-label" for="voucherNote">หมายเหตุ (ไม่บังคับ)</label>
-            <input
-              id="voucherNote"
-              v-model="note"
-              type="text"
-              class="field"
-              maxlength="500"
-              placeholder="เช่น ซื้อของเข้าห้องก่อนกีฬาสี"
-            />
+            <div>
+              <label class="field-label" for="defaultWallet">
+                จ่ายจากกระเป๋า <span class="text-danger-600">*</span>
+              </label>
+              <select
+                id="defaultWallet"
+                v-model.number="defaultWalletId"
+                class="field"
+                data-test="default-wallet"
+                @change="onDefaultWalletChange"
+              >
+                <option :value="0" disabled>— เลือกกระเป๋าที่จ่าย —</option>
+                <option v-for="acc in accounts" :key="acc.id" :value="acc.id">
+                  {{ acc.account_name }} (คงเหลือ {{ formatMoney(acc.balance) }})
+                </option>
+              </select>
+            </div>
           </div>
         </div>
-      </div>
+      </section>
 
-      <!-- ② บรรทัด -->
-      <div class="page-card p-4 sm:p-6">
-        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 class="section-title flex items-center gap-2">
-            <i class="bi bi-list-check text-brand-700" aria-hidden="true"></i>
-            รายการเบิกจ่าย
-            <span class="text-sm font-normal text-ink-3">({{ lines.length }} บรรทัด)</span>
+      <!-- ② รายการที่จ่าย -->
+      <section class="sr-card space-y-4">
+        <div class="sr-section !mb-0">
+          <h2>
+            <span>2. รายการที่จ่าย</span>
+            <span class="sr-count">{{ lines.length }}</span>
           </h2>
-          <button type="button" class="btn-ghost-ui" data-test="add-line" @click="addLine">
-            <i class="bi bi-plus-lg" aria-hidden="true"></i>
-            เพิ่มบรรทัด
+          <button type="button" class="btn-pale-ui !px-3.5 text-sm" data-test="add-line" @click="addLine">
+            <SrIcon name="plus" :size="17" />
+            <span>เพิ่มรายการ</span>
           </button>
         </div>
 
@@ -452,132 +491,140 @@ onMounted(() => {
           />
         </div>
 
-        <!-- 💰 สรุปยอด -->
-        <div class="mt-4 rounded-card bg-canvas p-3 sm:p-4">
+        <!-- สรุปยอดรวมชัดเจน -->
+        <div class="rounded-[14px] border border-brand-200 bg-brand-tint/45 p-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <p class="text-sm font-bold text-ink-2">ยอดรวมทั้งใบ</p>
-            <p class="num text-xl font-bold text-ink-1" data-test="voucher-total">
+            <span class="text-sm font-bold text-ink-1">ยอดจ่ายรวมทั้งหมด</span>
+            <b class="font-display num break-words text-2xl font-bold text-brand" data-test="voucher-total">
               {{ formatMoney(totalAmount) }}
-            </p>
+            </b>
           </div>
-          <p v-if="certLineCount" class="mt-1 text-xs font-bold text-warn-700">
-            {{ certLineCount }} บรรทัดจะอยู่ใน CERT — ระบบคำนวณยอด CERT จากข้อมูลจริงหลังบันทึก
-          </p>
-          <p v-else class="mt-1 text-xs text-ink-3">
-            ทุกบรรทัดมีหลักฐาน ⇒ จะไม่ออกใบรับรองแทนใบเสร็จ
+
+          <p v-if="certLineCount" class="mt-2 text-xs font-semibold text-warn-800">
+            มี {{ certLineCount }} รายการที่ไม่มีใบเสร็จ — ระบบจะออกใบรับรองแทนใบเสร็จ (CERT) ให้อัตโนมัติ
           </p>
 
-          <ul v-if="walletTotals.length" class="mt-2 space-y-1 text-xs text-ink-3">
+          <ul v-if="walletTotals.length" class="mt-2 space-y-1 border-t border-brand-200/70 pt-2 text-xs text-ink-2">
             <li v-for="row in walletTotals" :key="row.accountId" class="flex justify-between gap-2">
-              <span class="min-w-0 truncate">จ่ายจาก {{ row.name }}</span>
-              <span class="num shrink-0 font-bold text-ink-2">{{ formatMoney(row.amount) }}</span>
+              <span class="min-w-0 break-words">หักจาก {{ row.name }}</span>
+              <span class="num shrink-0 font-bold text-ink-1">{{ formatMoney(row.amount) }}</span>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- ③ แนบสลิป / ใบเสร็จ + หมายเหตุ + ผู้อนุมัติแบบพับ -->
+      <section class="sr-card space-y-4">
+        <div class="sr-section !mb-0">
+          <h2>3. แนบรูปใบเสร็จ / สลิป (ไม่บังคับ)</h2>
+        </div>
+
+        <FinanceFileUploader
+          v-model:files="evidenceFiles"
+          owner-type="receipt"
+          kind="expense_evidence"
+          :max-count="20"
+          :image-size-limit-mb="12"
+          :max-per-request="6"
+          :disabled="isSubmitting"
+        />
+
+        <div>
+          <label class="field-label" for="voucherNote">หมายเหตุเพิ่มเติม (ไม่บังคับ)</label>
+          <input
+            id="voucherNote"
+            v-model="note"
+            type="text"
+            class="field"
+            maxlength="500"
+            placeholder="เช่น ซื้อของเตรียมงานกีฬาสี"
+          />
+        </div>
+
+        <details class="border-t border-line pt-3">
+          <summary class="flex min-h-11 cursor-pointer select-none items-center text-sm font-bold text-ink-2 hover:text-brand">
+            ชื่อผู้จัดทำและผู้อนุมัติบนเอกสาร
+          </summary>
+          <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <p class="field-label">ผู้จัดทำ</p>
+              <p class="field flex items-center bg-canvas text-ink-2">
+                {{ currentUserName || '—' }}
+              </p>
+            </div>
+            <div>
+              <label class="field-label" for="approverName">ผู้อนุมัติ (ถ้ามี)</label>
+              <input
+                id="approverName"
+                v-model="approverName"
+                type="text"
+                class="field"
+                maxlength="150"
+                placeholder="เช่น หัวหน้าห้อง หรือ ครูที่ปรึกษา"
+                data-test="approver-name"
+              />
+              <div class="mt-2">
+                <PersonPicker
+                  v-model="approverPersonId"
+                  :roles="['approve']"
+                  placeholder="เลือกผู้อนุมัติจากทะเบียน"
+                  @change="onApproverPersonChange"
+                />
+              </div>
+            </div>
+          </div>
+        </details>
+      </section>
+
+      <!-- คำเตือนเงินไม่พอ / 409 -->
+      <div
+        v-if="insufficientWallets.length"
+        class="sr-quiet warn flex items-start gap-2.5"
+        role="alert"
+        data-test="insufficient-warning"
+      >
+        <SrIcon name="alert" :size="18" class="mt-0.5 shrink-0" />
+        <div class="min-w-0 space-y-1">
+          <p class="font-bold">เงินในกระเป๋าไม่พอสำหรับรายการนี้ (ระบบจะไม่ตัดกระเป๋าใดหากยอดไม่พอ)</p>
+          <ul class="space-y-0.5 text-xs">
+            <li v-for="row in insufficientWallets" :key="row.accountId" class="break-words">
+              {{ row.name }}: ต้องจ่าย <b class="num">{{ formatMoney(row.amount) }}</b> แต่คงเหลือ
+              <b class="num">{{ formatMoney(row.balance) }}</b>
             </li>
           </ul>
         </div>
       </div>
 
-      <!-- ③ ลายเซ็น -->
-      <div class="page-card p-4 sm:p-6">
-        <h2 class="section-title mb-3 flex items-center gap-2">
-          <i class="bi bi-pen text-brand-700" aria-hidden="true"></i>
-          ลายเซ็นบนเอกสาร
-        </h2>
-
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
-          <div>
-            <p class="field-label">ผู้จัดทำ</p>
-            <p class="field flex items-center bg-canvas text-ink-2">
-              {{ currentUserName || '—' }}
-            </p>
-            <p class="mt-1 text-xs text-ink-3">ชื่อผู้ใช้ที่เข้าสู่ระบบ (แก้ไม่ได้)</p>
-          </div>
-
-          <div>
-            <label class="field-label" for="approverName">ผู้อนุมัติ</label>
-            <input
-              id="approverName"
-              v-model="approverName"
-              type="text"
-              class="field"
-              maxlength="150"
-              placeholder="เช่น หัวหน้าห้อง"
-              data-test="approver-name"
-            />
-            <div class="mt-2">
-              <PersonPicker
-                v-model="approverPersonId"
-                :roles="['approve']"
-                placeholder="เลือกผู้อนุมัติจากทะเบียน"
-                @change="onApproverPersonChange"
-              />
-            </div>
-          </div>
-
-          <div>
-            <p class="field-label">ผู้รับเงิน</p>
-            <p class="field flex min-w-0 items-center truncate bg-canvas text-ink-2">
-              {{ payeeName.trim() || '—' }}
-            </p>
-            <p class="mt-1 text-xs text-ink-3">ใช้ชื่อเดียวกับช่องผู้รับเงินด้านบน</p>
-          </div>
-        </div>
-      </div>
-
-      <!-- ④ แถบเตือน -->
-      <div class="page-card border-warn-200 bg-warn-50 p-4 text-sm text-warn-700 sm:p-5">
-        <p class="flex items-start gap-2">
-          <i class="bi bi-info-circle mt-0.5 shrink-0" aria-hidden="true"></i>
-          <span>
-            PV จะถูกออกทุกครั้ง · CERT จะถูกออกเฉพาะบรรทัดที่ไม่มีใบเสร็จ
-            (ยอด CERT ไม่เท่ากับยอดรวมทั้งใบเสมอ)
-          </span>
-        </p>
-        <p v-if="insufficientWallets.length" class="mt-2 flex items-start gap-2" data-test="insufficient-warning">
-          <i class="bi bi-exclamation-triangle mt-0.5 shrink-0" aria-hidden="true"></i>
-          <span>
-            เงินในกระเป๋าอาจไม่พอ:
-            <span v-for="row in insufficientWallets" :key="row.accountId" class="font-bold">
-              {{ row.name }} ต้องจ่าย {{ formatMoney(row.amount) }} แต่เหลือ {{ formatMoney(row.balance) }}
-            </span>
-            — ระบบจะตรวจซ้ำตอนบันทึก
-          </span>
-        </p>
-      </div>
-
-      <!-- ⑤ ส่ง -->
-      <div class="page-card p-4 sm:p-5">
-        <!-- 🔁 409: คีย์เดิม payload ต่าง — ทางออกเดียวคือเริ่มใบใหม่ (คีย์ใหม่) -->
-        <div
-          v-if="needsNewDraft"
-          class="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-control bg-danger-50 p-3 text-sm text-danger-700"
-          data-test="conflict-banner"
-        >
-          <p>คีย์นี้ถูกใช้กับข้อมูลชุดเดิมแล้ว — ต้องเริ่มใบใหม่เพื่อเปลี่ยนข้อมูล</p>
-          <button type="button" class="btn-ghost-ui" data-test="new-draft" @click="startNewDraft">
-            <i class="bi bi-file-earmark-plus" aria-hidden="true"></i>
-            เริ่มใบใหม่
-          </button>
-        </div>
-
-        <p class="mb-3 flex items-start gap-1.5 text-xs leading-relaxed text-ink-3">
-          <i class="bi bi-paperclip mt-0.5 shrink-0" aria-hidden="true"></i>
-          <span>แนบไฟล์หลักฐาน (รูปภาพ/PDF) ของแต่ละบรรทัดได้ที่หน้ารายละเอียดใบสำคัญจ่ายหลังบันทึก</span>
-        </p>
-
-        <button
-          type="submit"
-          class="btn-primary w-full py-3"
-          :disabled="isSubmitting"
-          data-test="submit-voucher"
-        >
-          <span
-            v-if="isSubmitting"
-            class="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white"
-            aria-hidden="true"
-          ></span>
-          <span>{{ isSubmitting ? 'กำลังบันทึก...' : 'บันทึกใบสำคัญจ่าย' }}</span>
+      <div
+        v-if="needsNewDraft"
+        class="sr-card flex flex-wrap items-center justify-between gap-3 !border-danger-200 !bg-danger-50 !p-4 text-sm text-danger-700"
+        data-test="conflict-banner"
+      >
+        <p class="font-semibold">รายการนี้ถูกส่งออกไปแล้วด้วยรหัสเดิม กรุณากดเริ่มใบใหม่เพื่อบันทึกใบถัดไป</p>
+        <button type="button" class="btn-ghost-ui" data-test="new-draft" @click="startNewDraft">
+          เริ่มใบใหม่
         </button>
       </div>
+
+      <button
+        type="submit"
+        class="btn-primary min-h-[50px] w-full rounded-[14px] text-base"
+        :disabled="isSubmitting"
+        data-test="submit-voucher"
+      >
+        <span
+          v-if="isSubmitting"
+          class="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white"
+          aria-hidden="true"
+        ></span>
+        <span>
+          {{
+            isSubmitting
+              ? 'กำลังบันทึกรายจ่าย...'
+              : `บันทึกรายจ่าย${totalAmount > 0 ? ` · ${formatMoney(totalAmount)}` : ''}`
+          }}
+        </span>
+      </button>
     </form>
   </div>
 </template>

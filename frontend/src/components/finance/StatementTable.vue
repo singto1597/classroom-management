@@ -111,8 +111,8 @@ const isNegative = (row: StatementRow, key: StatementColumnKey): boolean => {
         </p>
         <div
           v-else
-          class="page-card p-3.5"
-          :class="row.isTotal ? 'border-s-4 border-s-brand-700' : ''"
+          class="sr-card !p-3.5"
+          :class="row.isTotal ? 'border-s-4 border-s-brand' : ''"
         >
           <div class="flex items-start justify-between gap-3">
             <div class="min-w-0">

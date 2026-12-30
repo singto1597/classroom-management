@@ -5,6 +5,7 @@ export interface Task {
   task_detail: string;
   due_date: string;
   status: 'pending' | 'done';
+  my_completed?: boolean;
   created_at: string;
   updated_at: string;
   deleted_at?: string | null;

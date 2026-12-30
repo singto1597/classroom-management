@@ -12,6 +12,7 @@ export interface HomeTaskItem {
   /** YYYY-MM-DD */
   due_date: string;
   status: string;
+  my_completed?: boolean;
 }
 
 export interface HomeTaskSummary {

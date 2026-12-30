@@ -18,13 +18,15 @@ import type {
 } from '@/types/finance'
 
 /**
- * 💸 `ReceiveMoneyModal` — หน้าจอรับเงินของการเงิน v2 (FIN-V2 / P2.3)
+ * 💸 `ReceiveMoneyModal` — หน้าจอรับเงินของการเงิน v2 (FIN-V2 / Phase 2A–2C)
  *
- * สิ่งที่ล็อกไว้ (ทุกข้อล้วนเป็นเรื่อง "เงินถูกบันทึกผิดรายการ"):
- *   1. **พรีวิว debounce เดียว ยอดล่าสุด** — ไม่ยิง backend ทุกตัวอักษร และไม่ใช้ผลเก่า
- *   2. **`idempotency_key` คงค่าเดิมตอน retry** — เน็ตสะดุดแล้วกดซ้ำต้องไม่กลายเป็นรายการใหม่
- *   3. **409 ระหว่าง commit = โหลดข้อมูลใหม่** ไม่ใช่ยอดเก่าเงียบ ๆ
- *   4. **เครดิตล้วน (`receipt_no = null`) ไม่มีปุ่มดาวน์โหลด REC** — ไม่มีใบเสร็จให้โหลด
+ * สิ่งที่ล็อกไว้:
+ *   1. เติมยอดแนะนำอัตโนมัติ (ค้าง − เครดิตที่ใช้) และปรับทันทีเมื่อเปิด/ปิดเครดิตหากยังไม่พิมพ์เอง
+ *   2. ถ้าพิมพ์เองแล้ว คงยอดที่กรอกไว้ และกด "ยอดพอดี" กลับไปยอดแนะนำได้
+ *   3. เครดิตล้วน (amount = 0) ซ่อนช่องเลือกกระเป๋าและส่ง wallet_account_id = null
+ *   4. หน้าตรวจยอด (2-step) สรุปครบ และกด "กลับไปแก้ไข" คงค่าที่กรอกไว้ครบ
+ *   5. idempotency_key คงค่าเดิมตอน retry + ส่ง expected_outstanding
+ *   6. 409 ระหว่าง commit ⇒ โหลดใหม่ + คงยอดที่พิมพ์ไว้ + กลับหน้าฟอร์ม
  */
 const { alertMock } = vi.hoisted(() => ({
   alertMock: vi.fn<(title: string, text?: string, icon?: string) => Promise<unknown>>(),
@@ -56,7 +58,6 @@ vi.mock('@/composables/useDialog', () => ({
 
 vi.mock('@/utils/download', () => ({ downloadBlob: vi.fn<(blob: Blob, filename: string) => void>() }))
 
-/** แทน AppSheet (Teleport) — เทสต์นี้สนใจเนื้อหา/พฤติกรรม ไม่ใช่การจัดชั้นของแผ่น */
 const AppSheetStub = defineComponent({
   name: 'AppSheet',
   props: { open: { type: Boolean, default: false } },
@@ -146,7 +147,6 @@ const PEOPLE: FinancePerson[] = [
 
 const ACCOUNTS: Account[] = [{ id: 5, account_name: 'เงินสดห้อง', balance: 0 }]
 
-/** Error ที่ `apiStatus()` (axios) มองว่าเป็น AxiosError จริง */
 const apiError = (status: number, message = 'boom'): Error => {
   const err = new Error(message) as Error & {
     isAxiosError: boolean
@@ -157,12 +157,6 @@ const apiError = (status: number, message = 'boom'): Error => {
   return err
 }
 
-/**
- * ปล่อยให้ promise ที่ค้างอยู่จบ (init → set state → watcher) ก่อน assert
- *
- * ใช้ `advanceTimersByTimeAsync(0)` สองรอบเพราะ ref assignment → watcher callback
- * → schedulePreview เป็นอีกชั้นของ microtask ที่ต้องรอให้ครบก่อนเทสต์อ่านค่า
- */
 const flush = async () => {
   await vi.advanceTimersByTimeAsync(0)
   await vi.advanceTimersByTimeAsync(0)
@@ -176,9 +170,9 @@ const prime = (account: IndividualAccountItem = ACCOUNT) => {
   vi.mocked(FinanceService.previewPaymentEvent).mockResolvedValue(PREVIEW)
 }
 
-const mountModal = async () => {
+const mountModal = async (extraProps: Record<string, unknown> = {}) => {
   const wrapper = mount(ReceiveMoneyModal, {
-    props: { open: true, studentId: 11, studentName: 'อาร์ม' },
+    props: { open: true, studentId: 11, studentName: 'อาร์ม', ...extraProps },
     global: { stubs: { AppSheet: AppSheetStub } },
   })
   await flush()
@@ -195,6 +189,13 @@ const buttonByText = (wrapper: Wrapper, text: string) => {
   const btn = wrapper.findAll('button').find((b) => b.text().includes(text))
   if (!btn) throw new Error(`ไม่พบปุ่ม "${text}"`)
   return btn
+}
+
+const goToReviewAndConfirm = async (wrapper: Wrapper) => {
+  await buttonByText(wrapper, 'ตรวจยอดก่อนบันทึก').trigger('click')
+  await flush()
+  await buttonByText(wrapper, 'ยืนยันรับเงิน').trigger('click')
+  await flush()
 }
 
 beforeEach(() => {
@@ -215,8 +216,6 @@ afterEach(() => {
 })
 
 describe('ReceiveMoneyModal', () => {
-  // 💰 ผู้ใช้สั่ง 2026-11-26: เปิดแผ่นรับเงินแล้วช่อง "เงินสดที่รับ" ต้องเติมยอดคงค้างเอง
-  //    (ทั้งหน้าบัญชีรายบุคคลแบบรวมและรายคนใช้ modal ตัวเดียวกัน)
   it('💰 เติมยอดเงินคงค้างลงช่องเงินสดอัตโนมัติเมื่อไม่มีเครดิต', async () => {
     prime()
     const wrapper = await mountModal()
@@ -224,19 +223,70 @@ describe('ReceiveMoneyModal', () => {
     expect(wrapper.findComponent(MoneyInput).props('modelValue')).toBe(250)
   })
 
-  it('💰 มีเครดิตที่ตัดบิลได้ ⇒ เติมเฉพาะส่วนที่ยังต้องเก็บเป็นเงินสด', async () => {
-    // outstanding 250 − ready_to_apply 80 = 170 (ระบบติ๊กใช้เครดิตให้เอง)
-    prime({ ...ACCOUNT, credit_balance: '80.00', ready_to_apply: '80.00' })
+  it('💰 มีเครดิตที่ตัดบิลได้ ⇒ เติมเฉพาะส่วนที่ยังต้องเก็บเป็นเงินสด และเอาติ๊กออกเปลี่ยนยอดทันที', async () => {
+    prime({ ...ACCOUNT, credit_balance: '50.00', ready_to_apply: '50.00' })
     const wrapper = await mountModal()
 
-    expect(wrapper.findComponent(MoneyInput).props('modelValue')).toBe(170)
+    expect(wrapper.findComponent(MoneyInput).props('modelValue')).toBe(200)
+
+    // เอาติ๊กใช้เครดิตออกก่อนพิมพ์เอง ⇒ แนะนำ 250 ทันที (Case 2)
+    const creditCheckbox = wrapper.findAll('input[type="checkbox"]')[0]!
+    await creditCheckbox.setValue(false)
+    await flush()
+    expect(wrapper.findComponent(MoneyInput).props('modelValue')).toBe(250)
   })
 
-  it('💰 เครดิตครอบยอดค้างทั้งหมด ⇒ ไม่เติมยอดเงินสด (ปล่อยว่างตามเดิม)', async () => {
+  it('💰 พิมพ์ยอดเองแล้วเปลี่ยนตัวเลือกเครดิต ⇒ คงยอดที่พิมพ์ไว้ และกด "ยอดพอดี" กลับค่าแนะนำ', async () => {
+    prime({ ...ACCOUNT, credit_balance: '50.00', ready_to_apply: '50.00' })
+    const wrapper = await mountModal()
+
+    await typeAmount(wrapper, '75')
+    await flush()
+    expect(wrapper.findComponent(MoneyInput).props('modelValue')).toBe(75)
+
+    const creditCheckbox = wrapper.findAll('input[type="checkbox"]')[0]!
+    await creditCheckbox.setValue(false)
+    await flush()
+    // ยังคง 75 ไม่ถูกเขียนทับ
+    expect(wrapper.findComponent(MoneyInput).props('modelValue')).toBe(75)
+
+    // กด "ยอดพอดี" ⇒ กลับเป็น 250 (เพราะปิดเครดิตอยู่)
+    await buttonByText(wrapper, 'ยอดพอดี').trigger('click')
+    await flush()
+    expect(wrapper.findComponent(MoneyInput).props('modelValue')).toBe(250)
+  })
+
+  it('💰 เครดิตครอบยอดค้างทั้งหมด ⇒ ปล่อยว่างและซ่อนช่องเลือกกระเป๋า', async () => {
     prime({ ...ACCOUNT, credit_balance: '250.00', ready_to_apply: '250.00' })
     const wrapper = await mountModal()
 
     expect(wrapper.findComponent(MoneyInput).props('modelValue')).toBeNull()
+    expect(wrapper.find('#receive-wallet').exists()).toBe(false)
+    expect(wrapper.element.textContent).toContain('เครดิตครอบคลุมยอดทั้งหมด')
+  })
+
+  it('💰 เปิดจากบิลเฉพาะ (initialBillId) ⇒ เลือกเฉพาะบิลใบนั้นและคำนวณยอดจากบิลนั้น', async () => {
+    prime({
+      ...ACCOUNT,
+      outstanding_total: '250.00',
+      credit_balance: '50.00',
+      ready_to_apply: '50.00',
+      open_bills: [
+        { ...ACCOUNT.open_bills[0]!, student_payment_id: 21, title: 'บิล 150', amount: '150.00', outstanding: '150.00' },
+        { ...ACCOUNT.open_bills[0]!, student_payment_id: 22, title: 'บิล 100', amount: '100.00', outstanding: '100.00' },
+      ],
+    })
+    const wrapper = await mountModal({ initialBillId: 21 })
+
+    // บิล 150 − เครดิต 50 = แนะนำรับ 100 (Case 9)
+    expect(wrapper.findComponent(MoneyInput).props('modelValue')).toBe(100)
+    await vi.advanceTimersByTimeAsync(350)
+    expect(vi.mocked(FinanceService.previewPaymentEvent).mock.calls[0]![1]).toMatchObject({
+      bill_selection: 'manual',
+      bill_ids: [21],
+      amount_received: '100.00',
+      use_credit: true,
+    })
   })
 
   it('พรีวิว debounce 350ms — ยิงครั้งเดียวด้วยยอดล่าสุด + payload ครบตามสัญญา', async () => {
@@ -259,25 +309,37 @@ describe('ReceiveMoneyModal', () => {
       student_id: 11,
       amount_received: '250.00',
       use_credit: false,
-      excess_action: 'none',
+      excess_action: 'credit',
       bill_selection: 'auto',
       bill_ids: [],
       channel_id: null,
     })
   })
 
-  it('แสดงตารางจัดสรร + คำเตือนจาก preview เมื่อผลกลับมา', async () => {
+  it('แสดงหน้าตรวจยอด และกด "กลับไปแก้ไข" คงค่าที่พิมพ์ไว้ทุกช่อง', async () => {
     prime()
     const wrapper = await mountModal()
 
     await typeAmount(wrapper, '100')
+    await wrapper.find('#receive-note').setValue('จ่ายสดตอนพักเที่ยง')
     await vi.advanceTimersByTimeAsync(350)
 
-    expect(wrapper.text()).toContain('ค่าอาหาร')
-    expect(wrapper.text()).toContain('ยังปิดบิลไม่ครบ')
+    await buttonByText(wrapper, 'ตรวจยอดก่อนบันทึก').trigger('click')
+    await flush()
+
+    const reviewText = wrapper.element.textContent ?? ''
+    expect(reviewText).toContain('รับเงินจริงเข้ากระเป๋า')
+    expect(reviewText).toContain('จ่ายสดตอนพักเที่ยง')
+    expect(reviewText).toContain('ยอดคงค้างหลังรับ')
+
+    await buttonByText(wrapper, 'กลับไปแก้ไข').trigger('click')
+    await flush()
+
+    expect(wrapper.findComponent(MoneyInput).props('modelValue')).toBe(100)
+    expect((wrapper.find('#receive-note').element as HTMLInputElement).value).toBe('จ่ายสดตอนพักเที่ยง')
   })
 
-  it('🔴 retry หลัง commit ล้มเหลวใช้ `idempotency_key` เดิม (ไม่สร้างรายการใหม่)', async () => {
+  it('🔴 retry หลัง commit ล้มเหลวใช้ `idempotency_key` เดิม + ส่ง expected_outstanding', async () => {
     prime()
     vi.mocked(FinanceService.createPaymentEvent)
       .mockRejectedValueOnce(apiError(500, 'network'))
@@ -287,8 +349,7 @@ describe('ReceiveMoneyModal', () => {
     await typeAmount(wrapper, '100')
     await vi.advanceTimersByTimeAsync(350)
 
-    await buttonByText(wrapper, 'ยืนยันรับเงิน').trigger('click')
-    await flush()
+    await goToReviewAndConfirm(wrapper)
     expect(alertMock).toHaveBeenCalled()
 
     await buttonByText(wrapper, 'ยืนยันรับเงิน').trigger('click')
@@ -300,17 +361,17 @@ describe('ReceiveMoneyModal', () => {
     const second = calls[1]![1]
     expect(first.idempotency_key).toMatch(/^[0-9a-f]{32}$/)
     expect(second.idempotency_key).toBe(first.idempotency_key)
-    // กระเป๋า/ผู้รับเงินตั้งต้นมาจาก settings — ไม่ปล่อยว่างให้ backend 400
     expect(second).toMatchObject({
       wallet_account_id: 5,
       receiver_person_id: 1,
       receiver_name: 'ครูเอ',
       payer_name: 'อาร์ม',
       amount_received: '100.00',
+      expected_outstanding: '250.00',
     })
   })
 
-  it('409 ระหว่าง commit ⇒ โหลดบัญชีใหม่ + พรีวิวใหม่ ไม่ขึ้นหน้าสำเร็จ', async () => {
+  it('409 ระหว่าง commit ⇒ โหลดบัญชีใหม่ + กลับหน้าฟอร์มพร้อมคงยอดที่พิมพ์ไว้', async () => {
     prime()
     vi.mocked(FinanceService.createPaymentEvent).mockRejectedValue(apiError(409))
 
@@ -319,16 +380,17 @@ describe('ReceiveMoneyModal', () => {
     await vi.advanceTimersByTimeAsync(350)
     expect(FinanceService.getIndividualAccount).toHaveBeenCalledTimes(1)
 
-    await buttonByText(wrapper, 'ยืนยันรับเงิน').trigger('click')
-    await flush()
+    await goToReviewAndConfirm(wrapper)
     await vi.advanceTimersByTimeAsync(350)
 
     expect(FinanceService.getIndividualAccount).toHaveBeenCalledTimes(2)
     expect(FinanceService.previewPaymentEvent).toHaveBeenCalledTimes(2)
-    expect(wrapper.text()).not.toContain('บันทึกรับเงินแล้ว')
+    expect(wrapper.element.textContent).not.toContain('บันทึกรับเงินแล้ว')
+    // กลับมาหน้าฟอร์มและยังเก็บยอด 100 ที่พิมพ์ไว้
+    expect(wrapper.findComponent(MoneyInput).props('modelValue')).toBe(100)
   })
 
-  it('🔴 เครดิตล้วน (receipt_no = null) ⇒ ไม่มีปุ่มดาวน์โหลด REC + บอกเหตุผล', async () => {
+  it('🔴 เครดิตล้วน (receipt_no = null) ⇒ ส่ง wallet_account_id=null, ไม่มีปุ่มดาวน์โหลด REC', async () => {
     prime({ ...ACCOUNT, credit_balance: '250.00', ready_to_apply: '250.00' })
     vi.mocked(FinanceService.createPaymentEvent).mockResolvedValue({
       ...RESULT,
@@ -339,19 +401,20 @@ describe('ReceiveMoneyModal', () => {
     })
 
     const wrapper = await mountModal()
-    // เครดิตมี ⇒ ระบบเลือก "ใช้เครดิต" ให้เองและพรีวิวได้โดยไม่ต้องพิมพ์เงินสด
     await vi.advanceTimersByTimeAsync(350)
     expect(FinanceService.previewPaymentEvent).toHaveBeenCalledTimes(1)
     expect(
       vi.mocked(FinanceService.previewPaymentEvent).mock.calls[0]![1],
     ).toMatchObject({ amount_received: '0.00', use_credit: true })
 
-    await buttonByText(wrapper, 'ยืนยันรับเงิน').trigger('click')
-    await flush()
+    await goToReviewAndConfirm(wrapper)
 
-    expect(wrapper.text()).toContain('บันทึกรับเงินแล้ว')
-    expect(wrapper.text()).toContain('ไม่มีใบเสร็จใหม่')
-    expect(wrapper.text()).not.toContain('ดาวน์โหลดใบเสร็จ')
+    expect(
+      vi.mocked(FinanceService.createPaymentEvent).mock.calls[0]![1].wallet_account_id,
+    ).toBeNull()
+    expect(wrapper.element.textContent).toContain('บันทึกรับเงินแล้ว')
+    expect(wrapper.element.textContent).toContain('ไม่มีใบเสร็จใหม่')
+    expect(wrapper.element.textContent).not.toContain('ดาวน์โหลดใบเสร็จ')
   })
 
   it('สำเร็จแล้วกดดาวน์โหลด ⇒ เรียก API + ส่ง blob ให้ downloadBlob พร้อมชื่อไฟล์', async () => {
@@ -364,8 +427,7 @@ describe('ReceiveMoneyModal', () => {
     await typeAmount(wrapper, '100')
     await vi.advanceTimersByTimeAsync(350)
 
-    await buttonByText(wrapper, 'ยืนยันรับเงิน').trigger('click')
-    await flush()
+    await goToReviewAndConfirm(wrapper)
 
     await buttonByText(wrapper, 'ดาวน์โหลดใบเสร็จ').trigger('click')
     await flush()

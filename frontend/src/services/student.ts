@@ -80,11 +80,13 @@ export const StudentService = {
   async bulkAddStudents(
     roomId: number,
     students: StudentQuickAdd[],
-    userName: string
+    userName: string,
+    options?: { strict_no_duplicates?: boolean }
   ): Promise<void> {
     await api.post(`/api/classroom/${roomId}/students/bulk?target_type=room`, {
       students,
-      user_name: userName
+      user_name: userName,
+      strict_no_duplicates: options?.strict_no_duplicates ?? false,
     })
   },
 
@@ -109,10 +111,16 @@ export const StudentService = {
   /**
    * ขอไฟล์ Export นักเรียนเป็น Excel (รับกลับมาเป็น Blob)
    */
-  async exportStudentsExcel(roomId: number, fields: string[], userName: string): Promise<Blob> {
+  async exportStudentsExcel(
+    roomId: number,
+    fields: string[],
+    userName: string,
+    options?: { include_inactive?: boolean }
+  ): Promise<Blob> {
     const response = await api.post(`/api/classroom/${roomId}/export?target_type=room`, {
       fields: fields,
-      user_name: userName
+      user_name: userName,
+      include_inactive: options?.include_inactive ?? false,
     }, {
       // 🚨 สำคัญมาก! บังคับให้ Axios รับข้อมูลมาเป็นไฟล์ไบนารี
       responseType: 'blob' 

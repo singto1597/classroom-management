@@ -37,7 +37,7 @@ import asyncpg
 from core.rbac import require_permission
 
 from .allocation import assert_plan_equation, to_satang
-from .base import _lock_payments_in_order, _lock_room_money, service_logger
+from .base import _assert_period_open, _lock_payments_in_order, _lock_room_money, service_logger
 
 _MAX_STUDENTS = 100
 _MIN_KEY_LEN = 8
@@ -156,6 +156,7 @@ class CreditRoundsMixin:
             receiver_name = person["display_name"]
 
         # 7) กระเป๋าอ้างอิงของ event (NOT NULL) — **ไม่แตะยอด** เพียงบันทึกว่าอ้างถึงไหน
+        await _assert_period_open(conn, target_room_id)
         wallet_account_id = await cls._resolve_round_wallet(
             conn, target_room_id=target_room_id, requested=req.wallet_account_id,
         )

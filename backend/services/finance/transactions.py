@@ -8,7 +8,9 @@ from datetime import date, datetime, time as dtime, timedelta
 from typing import List, Optional, Dict, Any
 
 from core.logger import AuditLogger
-from core.exceptions import RoomNotFoundError, PaymentNotFoundError, TransactionNotFoundError
+from core.exceptions import (
+    ConflictError, RoomNotFoundError, PaymentNotFoundError, TransactionNotFoundError,
+)
 from core.rbac import require_permission, require_member
 from services.action_service import ActionService
 
@@ -26,7 +28,7 @@ from .helpers import (
     _naive_thai_dt, _clamp_to_cutoff, _ExportPeriodView, _resolve_inclusive_period,
     _legacy_id_from_journal, _thai_day_start, _thai_day_end, _as_utc,
 )
-from .base import _lock_room_money, service_logger
+from .base import _assert_period_open, _lock_room_money, service_logger
 
 
 class TransactionsMixin:
@@ -59,6 +61,7 @@ class TransactionsMixin:
 
                     # 🔒 ล็อกห้องก่อนแตะแถวใด ๆ (protocol เดียวกันทั้งระบบ — ดู `_lock_room_money`)
                     await _lock_room_money(conn, target_room_id)
+                    await _assert_period_open(conn, target_room_id)
 
                     current_balance = await conn.fetchval(
                         "SELECT balance FROM finance_accounts WHERE id = $1 AND room_id = $2 AND deleted_at IS NULL FOR UPDATE",
@@ -225,6 +228,47 @@ class TransactionsMixin:
                     #    ⚠️ เส้นทางนี้ยึด `from` แล้วค่อยยึด `to` ⇒ ลำดับขึ้นกับ **ทิศทางที่ผู้ใช้ส่ง**
                     #    ⇒ โอนสองรายการทิศตรงข้ามบนบัญชีคู่เดียวกันจะวนรอกันเอง ถ้าไม่มีล็อกห้อง
                     await _lock_room_money(conn, target_room_id)
+                    await _assert_period_open(conn, target_room_id)
+
+                    # 🔁 idempotency (optional) — ตรวจใต้ล็อกห้องผ่าน journal metadata
+                    idem_key = (getattr(req, "idempotency_key", None) or "").strip() or None
+                    if idem_key:
+                        existing_je = await conn.fetchrow(
+                            """SELECT reference_id, metadata FROM journal_entries
+                               WHERE room_id = $1 AND reference_type = 'transfer'
+                                 AND status <> 'voided' AND deleted_at IS NULL
+                                 AND metadata->>'idempotency_key' = $2
+                               ORDER BY id LIMIT 1""",
+                            target_room_id, idem_key,
+                        )
+                        if existing_je:
+                            meta = existing_je["metadata"]
+                            if isinstance(meta, str):
+                                try:
+                                    meta = json.loads(meta)
+                                except (TypeError, ValueError):
+                                    meta = {}
+                            meta = meta if isinstance(meta, dict) else {}
+                            tx_ids = meta.get("legacy_transaction_ids") or []
+                            if (
+                                meta.get("from_account_id") not in (None, req.from_account_id)
+                                or meta.get("to_account_id") not in (None, req.to_account_id)
+                                or (
+                                    meta.get("amount") is not None
+                                    and round(float(meta["amount"]), 2) != round(float(req.amount), 2)
+                                )
+                            ):
+                                raise ConflictError(
+                                    "รหัสกันโอนซ้ำนี้ถูกใช้กับรายการโอนอื่นแล้ว — กรุณาใช้รหัสใหม่"
+                                )
+                            return {
+                                "status": "success",
+                                "message": "โอนเงินสำเร็จ (รายการเดิม)",
+                                "transfer_group_id": meta.get("transfer_group_id") or int(existing_je["reference_id"]),
+                                "tx_from_id": meta.get("legacy_transaction_id") or (tx_ids[0] if len(tx_ids) > 0 else None),
+                                "tx_to_id": tx_ids[1] if len(tx_ids) > 1 else None,
+                                "reused": True,
+                            }
 
                     current_balance = await conn.fetchval(
                         "SELECT balance FROM finance_accounts WHERE id = $1 AND room_id = $2 AND deleted_at IS NULL FOR UPDATE",
@@ -273,6 +317,10 @@ class TransactionsMixin:
                             "transfer_group_id": group_id,
                             "legacy_transaction_id": tx_from_id,
                             "legacy_transaction_ids": [tx_from_id, tx_to_id],
+                            "from_account_id": req.from_account_id,
+                            "to_account_id": req.to_account_id,
+                            "amount": round(float(req.amount), 2),
+                            **({"idempotency_key": idem_key} if idem_key else {}),
                         },
                         lines=[
                             {"ledger_id": ledger_id_to, "debit": req.amount, "credit": 0, "line_description": f"รับโอนเข้าบัญชี: {req.to_account_id}"},
@@ -287,7 +335,14 @@ class TransactionsMixin:
                         room_id=target_room_id, user_id=user_id, entity_type="FINANCE_TRANSFER", entity_id=str(group_id), status="success",
                         new_values=new_values, endpoint_or_command="FinanceService.transfer_money", execution_time_ms=exec_time
                     )
-                    return {"status": "success", "message": "โอนเงินสำเร็จ"}
+                    return {
+                        "status": "success",
+                        "message": "โอนเงินสำเร็จ",
+                        "transfer_group_id": int(group_id),
+                        "tx_from_id": int(tx_from_id),
+                        "tx_to_id": int(tx_to_id),
+                        "reused": False,
+                    }
         except Exception as e:
             exec_time = int((time.time() - start_time) * 1000)
             try:
@@ -681,6 +736,26 @@ class TransactionsMixin:
                         transaction_id, target_room_id
                     )
                     if not t: raise TransactionNotFoundError("ไม่พบรายการธุรกรรมนี้")
+
+                    # 🔒 Server-Side Period Lock — ห้ามยกเลิกรายการในงวดที่ปิดงบแล้ว
+                    await _assert_period_open(conn, target_room_id, t["created_at"])
+
+                    # 🛡️ ห้ามย้อนรายการลูกของเอกสาร v2 ตรง ๆ — ต้องยกเลิกที่เอกสารแม่ (void engine)
+                    if t.get("payment_event_id") is not None:
+                        raise ConflictError(
+                            "รายการนี้เป็นส่วนหนึ่งของรายการรับเงิน — "
+                            "กรุณายกเลิกผ่านรายการรับเงิน (void payment event) แทน"
+                        )
+                    if t.get("expense_voucher_id") is not None:
+                        raise ConflictError(
+                            "รายการนี้เป็นส่วนหนึ่งของใบสำคัญจ่าย — "
+                            "กรุณายกเลิกผ่านใบสำคัญจ่ายแทน"
+                        )
+                    if t.get("income_batch_id") is not None:
+                        raise ConflictError(
+                            "รายการนี้เป็นส่วนหนึ่งของใบรับเงิน — "
+                            "กรุณายกเลิกผ่านใบรับเงินแทน"
+                        )
 
                     # 🚫 คืนเงินค่าปรับ (PV-) เป็นธุรกรรมที่ผูกกับ `fine_refunds` —
                     #    การย้อนมันตรง ๆ จะทำให้ `fines.refunded_amount` ไม่ตรงกับเงินที่จ่ายจริง

@@ -5,7 +5,7 @@ export interface Student {
   discord_id: number | null
   discord_id_str: string | null
   student_no: number
-  student_id: number | null
+  student_id: string | number | null
   prefix: string | null
   first_name: string
   last_name: string
@@ -86,6 +86,8 @@ export type StudentUpdatePayload = StudentForm & {
  */
 export interface StudentQuickAdd {
   student_no: number;
+  student_id?: string | null;
+  prefix?: string | null;
   first_name: string;
   last_name: string;
   nickname?: string | null;

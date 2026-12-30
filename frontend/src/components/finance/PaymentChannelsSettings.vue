@@ -480,15 +480,15 @@ onBeforeUnmount(closeQr)
   <div class="space-y-4">
     <!-- ═══════════════════════════════════════════════════════════════
          💳 รายการช่องทางชำระเงิน -->
-    <div class="page-card overflow-hidden">
+    <section class="sr-card overflow-hidden !p-0">
       <div
-        class="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-canvas px-4 py-3 sm:px-5"
+        class="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-canvas px-4 py-3.5 sm:px-5"
       >
         <div class="min-w-0">
           <h2 class="section-title flex flex-wrap items-center gap-2">
-            <i class="bi bi-credit-card-2-front text-brand-700" aria-hidden="true"></i>
+            <i class="bi bi-credit-card-2-front text-brand" aria-hidden="true"></i>
             <span class="truncate">ช่องทางชำระเงิน</span>
-            <span class="chip bg-surface text-ink-2">
+            <span class="sr-tag">
               <span class="num">{{ activeCount }}/{{ MAX_ACTIVE_CHANNELS }}</span>
               เปิดใช้งาน
             </span>
@@ -505,7 +505,7 @@ onBeforeUnmount(closeQr)
           @click="handleAdd"
         >
           <i class="bi bi-plus-lg" aria-hidden="true"></i>
-          เพิ่มช่องทาง
+          <span>เพิ่มช่องทาง</span>
         </button>
       </div>
 
@@ -528,7 +528,7 @@ onBeforeUnmount(closeQr)
         >
           <button v-if="canWrite" type="button" class="btn-primary" @click="handleAdd">
             <i class="bi bi-plus-lg" aria-hidden="true"></i>
-            เพิ่มช่องทางแรก
+            <span>เพิ่มช่องทางแรก</span>
           </button>
         </StateBlock>
 
@@ -536,19 +536,18 @@ onBeforeUnmount(closeQr)
           <div
             v-for="channel in channels"
             :key="channel.id"
-            class="group flex flex-wrap items-start justify-between gap-3 rounded-control border border-line p-3 transition-colors hover:border-ink-3/30"
+            class="flex flex-wrap items-start justify-between gap-3 rounded-control border border-line p-3.5 transition-colors hover:border-brand-200"
           >
             <div class="min-w-0 flex-1">
               <p class="flex flex-wrap items-center gap-2">
                 <span class="truncate font-bold text-ink-1">{{ channel.label }}</span>
-                <span class="chip bg-canvas text-ink-2">
+                <span class="sr-tag">
                   {{ CHANNEL_TYPE_LABELS[channel.channel_type] }}
                 </span>
-                <span v-if="channel.is_primary" class="chip bg-brand-tint text-brand">
-                  <i class="bi bi-star-fill" aria-hidden="true"></i>
+                <span v-if="channel.is_primary" class="sr-tag brand">
                   หลัก
                 </span>
-                <span v-if="!channel.is_active" class="chip bg-canvas text-ink-3">
+                <span v-if="!channel.is_active" class="sr-tag">
                   ปิดใช้งาน
                 </span>
               </p>
@@ -572,7 +571,7 @@ onBeforeUnmount(closeQr)
                 <span v-if="channel.promptpay_id_masked" class="num">
                   {{ channel.promptpay_id_masked }}
                 </span>
-                <span v-if="channel.qr_mode" class="chip bg-canvas text-ink-2">
+                <span v-if="channel.qr_mode" class="sr-tag">
                   QR {{ qrModeLabel(channel) }}
                 </span>
               </p>
@@ -587,7 +586,7 @@ onBeforeUnmount(closeQr)
               <button
                 v-if="channel.has_qr"
                 type="button"
-                class="flex h-11 w-11 items-center justify-center rounded-control text-ink-3 transition-colors hover:bg-canvas hover:text-brand-700"
+                class="flex h-11 w-11 items-center justify-center rounded-control text-ink-3 transition-colors hover:bg-canvas hover:text-brand"
                 title="ดู QR"
                 :aria-label="`ดู QR ของ ${channel.label}`"
                 @click="openQr(channel)"
@@ -601,8 +600,8 @@ onBeforeUnmount(closeQr)
                   class="flex h-11 w-11 items-center justify-center rounded-control transition-colors hover:bg-canvas"
                   :class="
                     channel.is_primary
-                      ? 'text-brand-700'
-                      : 'text-ink-3 hover:text-brand-700 disabled:cursor-not-allowed disabled:opacity-40'
+                      ? 'text-brand'
+                      : 'text-ink-3 hover:text-brand disabled:cursor-not-allowed disabled:opacity-40'
                   "
                   title="ตั้งเป็นช่องทางหลัก"
                   :aria-label="`ตั้ง ${channel.label} เป็นช่องทางหลัก`"
@@ -617,7 +616,7 @@ onBeforeUnmount(closeQr)
 
                 <button
                   type="button"
-                  class="flex h-11 w-11 items-center justify-center rounded-control text-ink-3 transition-colors hover:bg-canvas hover:text-brand-700"
+                  class="flex h-11 w-11 items-center justify-center rounded-control text-ink-3 transition-colors hover:bg-canvas hover:text-brand"
                   :title="channel.is_active ? 'ปิดใช้งาน' : 'เปิดใช้งาน'"
                   :aria-label="`${channel.is_active ? 'ปิด' : 'เปิด'}ใช้งาน ${channel.label}`"
                   @click="toggleActive(channel)"
@@ -630,7 +629,7 @@ onBeforeUnmount(closeQr)
 
                 <button
                   type="button"
-                  class="flex h-11 w-11 items-center justify-center rounded-control text-ink-3 transition-colors hover:bg-canvas hover:text-brand-700"
+                  class="flex h-11 w-11 items-center justify-center rounded-control text-ink-3 transition-colors hover:bg-canvas hover:text-brand"
                   title="แก้ไข"
                   :aria-label="`แก้ไข ${channel.label}`"
                   @click="handleEdit(channel)"
@@ -648,7 +647,7 @@ onBeforeUnmount(closeQr)
           </div>
         </div>
       </div>
-    </div>
+    </section>
 
     <!-- ═══════════════════════════════════════════════════════════════
          📝 ฟอร์มเพิ่ม/แก้ช่องทาง -->

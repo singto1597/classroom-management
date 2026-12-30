@@ -22,7 +22,9 @@ import { formatMoney, newIdempotencyKey, roundMoney } from '@/utils/money'
 
 import AppSheet from '@/components/ui/AppSheet.vue'
 import AppButton from '@/components/ui/AppButton.vue'
+import FinanceFileUploader from '@/components/finance/FinanceFileUploader.vue'
 import { useDialog } from '@/composables/useDialog'
+import { uploadFinanceFilesWithProgress } from '@/utils/financeAttachmentUpload'
 
 const props = defineProps<{
   open: boolean
@@ -46,6 +48,10 @@ const canManageFinance = computed(() => authStore.canManageFinance)
 const topUpAmount = ref('')
 const topUpAccountId = ref('')
 const topUpNote = ref('')
+const evidenceFiles = ref<File[]>([])
+const savedEventIdForRetry = ref<number | null>(null)
+const pendingRetryFiles = ref<File[]>([])
+const isRetryingAttachments = ref(false)
 const isToppingUp = ref(false)
 
 /** 🔑 คีย์ของการกดครั้งนี้ — สร้างครั้งเดียวตอนเปิดแผ่น (ดูหัวไฟล์ข้อ 3) */
@@ -60,6 +66,9 @@ const topUpAmountNumber = computed(() => {
 const initForm = () => {
   topUpAmount.value = ''
   topUpNote.value = ''
+  evidenceFiles.value = []
+  savedEventIdForRetry.value = null
+  pendingRetryFiles.value = []
   topUpAccountId.value = props.accounts[0]?.id.toString() ?? ''
   try {
     topUpKey.value = newIdempotencyKey()
@@ -142,6 +151,24 @@ const handleTopUp = async () => {
       })
     }
 
+    // 📎 อัปโหลดสลิปหลักฐานหลังบันทึกเติมเครดิตสำเร็จ
+    if (evidenceFiles.value.length) {
+      const uploadRes = await uploadFinanceFilesWithProgress({
+        roomId: currentRoomId,
+        ownerType: 'payment_event',
+        ownerId: res.event_id,
+        files: evidenceFiles.value,
+        kind: 'payment_proof',
+      })
+      if (uploadRes.failed.length) {
+        savedEventIdForRetry.value = res.event_id
+        pendingRetryFiles.value = uploadRes.failed.map((f) => f.file)
+        topUpKey.value = ''
+        emit('saved', res)
+        return
+      }
+    }
+
     // ⚠️ ล้างคีย์หลังสำเร็จ ⇒ การเปิดแผ่นครั้งถัดไปคือ "รายการใหม่" จริง ๆ
     topUpKey.value = ''
     emit('saved', res)
@@ -157,8 +184,32 @@ const handleTopUp = async () => {
   }
 }
 
+const retryPendingAttachments = async () => {
+  const eventId = savedEventIdForRetry.value
+  if (eventId == null || !pendingRetryFiles.value.length || isRetryingAttachments.value) return
+  isRetryingAttachments.value = true
+  try {
+    const uploadRes = await uploadFinanceFilesWithProgress({
+      roomId: currentRoomId,
+      ownerType: 'payment_event',
+      ownerId: eventId,
+      files: pendingRetryFiles.value,
+      kind: 'payment_proof',
+    })
+    pendingRetryFiles.value = uploadRes.failed.map((f) => f.file)
+    if (!pendingRetryFiles.value.length) {
+      dialog.notify('แนบไฟล์หลักฐานครบแล้ว')
+      emit('close')
+    }
+  } finally {
+    isRetryingAttachments.value = false
+  }
+}
+
 const closeSheet = () => {
-  if (isToppingUp.value) return
+  if (isToppingUp.value || isRetryingAttachments.value) return
+  savedEventIdForRetry.value = null
+  pendingRetryFiles.value = []
   emit('close')
 }
 </script>
@@ -177,7 +228,33 @@ const closeSheet = () => {
     :dismissible="!isToppingUp"
     @close="closeSheet"
   >
-    <div class="space-y-3">
+    <div
+      v-if="savedEventIdForRetry !== null && pendingRetryFiles.length"
+      class="space-y-3 rounded-control border border-warn-200 bg-warn-50 p-3.5 text-sm text-warn-700"
+    >
+      <p class="font-bold">
+        บันทึกเติมเงินล่วงหน้าแล้ว แต่แนบไม่สำเร็จ {{ pendingRetryFiles.length }} ไฟล์
+      </p>
+      <p class="text-xs text-ink-2">
+        กดลองแนบไฟล์ที่ค้างใหม่ได้เลยโดยไม่บันทึกเงินซ้ำ:
+        {{ pendingRetryFiles.map((f) => f.name).join(', ') }}
+      </p>
+      <div class="flex flex-wrap gap-2">
+        <AppButton
+          variant="primary"
+          :loading="isRetryingAttachments"
+          @click="retryPendingAttachments"
+        >
+          <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+          ลองแนบ {{ pendingRetryFiles.length }} ไฟล์ใหม่
+        </AppButton>
+        <AppButton variant="secondary" :disabled="isRetryingAttachments" @click="closeSheet">
+          ข้ามและปิด
+        </AppButton>
+      </div>
+    </div>
+
+    <div v-else class="space-y-3">
       <div>
         <label class="field-label" for="topup-amount">จำนวนเงินที่รับมา (บาท)</label>
         <input
@@ -213,6 +290,19 @@ const closeSheet = () => {
         />
       </div>
 
+      <div>
+        <label class="field-label">ไฟล์หลักฐาน / สลิป (ไม่บังคับ)</label>
+        <FinanceFileUploader
+          v-model:files="evidenceFiles"
+          owner-type="payment_event"
+          kind="payment_proof"
+          :max-count="6"
+          :image-size-limit-mb="12"
+          :max-per-request="6"
+          :disabled="isToppingUp"
+        />
+      </div>
+
       <!-- 💡 เตือนความหมายให้ถูกตั้งแต่ก่อนกด — กันเข้าใจว่า "รายได้เข้าแล้ว" -->
       <p class="rounded-control bg-canvas p-3 text-caption text-ink-2">
         เงินก้อนนี้จะถูกเก็บเป็น <b>เครดิตคงเหลือ</b> ของนักเรียน และยัง
@@ -221,7 +311,7 @@ const closeSheet = () => {
       </p>
     </div>
 
-    <template #footer>
+    <template v-if="savedEventIdForRetry === null" #footer>
       <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <AppButton variant="secondary" :disabled="isToppingUp" @click="closeSheet">ยกเลิก</AppButton>
         <AppButton

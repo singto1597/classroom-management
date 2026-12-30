@@ -1,37 +1,50 @@
 <script setup lang="ts">
 /**
- * PageIntro — คำโปรยและปุ่มประจำหน้า
+ * PageIntro — แถบหัวหน้าแบบ SyncRoom v2 (.sr-title)
  *
- * 🔑 ตั้งแต่ Stage 2 หัวข้อ `<h1>` ของทุกหน้าเป็นของ `AppHeader` แล้ว
- * ⇒ หน้างานไม่ต้องพิมพ์ชื่อหน้าซ้ำ ใช้คอมโพเนนต์นี้วาง "คำอธิบาย" กับ "ปุ่มหลัก"
- * ให้อยู่ในตำแหน่งเดียวกันทั้งระบบ (PIRIvoice วาง lede + actions ใต้ header)
- *
- * @example
- * <PageIntro description="รายชื่อนักเรียนทั้งหมดในห้องนี้">
- *   <template #actions>
- *     <RouterLink to="/students/add" class="btn-primary">เพิ่มนักเรียน</RouterLink>
- *   </template>
- * </PageIntro>
+ * แสดง `<h1>` ชื่อหน้าจาก prop `title` หรือจาก route meta / pageTitleOverride อัตโนมัติ
+ * ใช้ `$route` ผ่าน instance เพื่อไม่ผูกกับ `routeLocationKey` (ปลอดภัยกับ unit test mock)
  */
-withDefaults(
+import { computed, getCurrentInstance } from 'vue';
+import { pageTitleOverride } from '@/composables/usePageTitle';
+
+const props = withDefaults(
   defineProps<{
-    /** คำอธิบาย 1–2 บรรทัด — ไม่ใช่ชื่อหน้า (ชื่อหน้าอยู่บน header) */
+    title?: string;
     description?: string;
+    hideTitle?: boolean;
   }>(),
-  { description: '' },
+  {
+    title: '',
+    description: '',
+    hideTitle: false,
+  },
 );
+
+const instance = getCurrentInstance();
+
+const resolvedTitle = computed(() => {
+  if (props.hideTitle) return '';
+  if (props.title) return props.title;
+  if (pageTitleOverride.value) return pageTitleOverride.value;
+  const route = instance?.proxy?.$route as { meta?: { title?: string } } | undefined;
+  return route?.meta?.title ?? '';
+});
 </script>
 
 <template>
   <header
-    v-if="description || $slots.actions"
-    class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between sm:gap-4"
+    v-if="resolvedTitle || description || $slots.actions"
+    class="sr-title"
   >
-    <p v-if="description" class="min-w-0 max-w-2xl text-sm leading-relaxed text-ink-2">
-      {{ description }}
-    </p>
+    <div class="sr-title-main">
+      <h1 v-if="resolvedTitle">{{ resolvedTitle }}</h1>
+      <p v-if="description" class="mt-1 max-w-2xl text-sm leading-relaxed text-ink-3">
+        {{ description }}
+      </p>
+    </div>
 
-    <div v-if="$slots.actions" class="flex flex-wrap items-center gap-2 sm:shrink-0">
+    <div v-if="$slots.actions" class="sr-title-actions">
       <slot name="actions" />
     </div>
   </header>

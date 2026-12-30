@@ -10,7 +10,7 @@
 """
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Optional
 
 import asyncpg
@@ -23,6 +23,7 @@ from .constants import (
     COLLECTION_KIND_FINE,
     COLLECTION_KIND_PROJECT,
     FINE_STATUS_CANCELLED,
+    THAI_TZ,
 )
 
 _EPS = 0.005
@@ -73,7 +74,7 @@ class ReceivablesMixin:
         ⚠️ ยอดค้างคิดจาก `FC.amount - SP.paid_amount` **ต่อบิล** ไม่ใช่ยอดหลังหักเครดิต
            (เครดิตที่ยังไม่ถูกใช้ไม่ใช่การชำระ — หน้าลูกหนี้มี `net_pending_amount` แยก)
         """
-        as_of = as_of or date.today()
+        as_of = as_of or datetime.now(THAI_TZ).date()
         async with pool.acquire() as conn:
             target_room_id = await cls.resolve_room_id(conn, server_id, room_id)
             await require_member(conn, target_room_id, user_id)
@@ -180,7 +181,7 @@ class ReceivablesMixin:
         ⚠️ ค่าปรับ `cancelled` ยังนับ "จำนวน" ใน `by_status` แต่ **ไม่มียอดค้าง**
            (บิลถูก soft-delete; `fines.amount` คงเดิมไว้เป็นประวัติ)
         """
-        as_of = as_of or date.today()
+        as_of = as_of or datetime.now(THAI_TZ).date()
         soon_limit = as_of + timedelta(days=3)
         async with pool.acquire() as conn:
             target_room_id = await cls.resolve_room_id(conn, server_id, room_id)

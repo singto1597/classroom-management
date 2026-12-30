@@ -114,6 +114,18 @@ class TransferCreate(BaseModel):
     amount: float = Field(..., gt=0.0)
     description: str = Field(..., max_length=255)
     user_name: str
+    idempotency_key: Optional[str] = Field(
+        None, min_length=8, max_length=64,
+        description="คีย์กันโอนซ้ำจาก client (ไม่บังคับ — ส่งมาเพื่อเปิด idempotency)",
+    )
+
+
+class TransferResponse(SuccessResponse):
+    """ผลของ `POST /finance/transfer` — คืน id รายการเพื่อให้แนบหลักฐานต่อได้"""
+    transfer_group_id: Optional[int] = None
+    tx_from_id: Optional[int] = None
+    tx_to_id: Optional[int] = None
+    reused: bool = False
 
 # ⏰ นโยบายค่าปรับจ่ายล่าช้า (Phase 6.5) — กำหนดแยกรายโปรเจกต์เก็บเงิน
 #    `none`    = ไม่ปรับ (ค่าเริ่มต้น — พฤติกรรมเดิมทุกประการ)
@@ -181,6 +193,9 @@ class AccountResponse(BaseModel):
     bank_name: Optional[str] = None
     bank_account_no: Optional[str] = None
     bank_account_name: Optional[str] = None
+    is_custody: bool = False
+    owner_person_id: Optional[int] = None
+    is_primary: bool = False
 
 class TransactionResponse(BaseModel):
     id: int
@@ -229,6 +244,10 @@ class StudentPaymentDetail(BaseModel):
 
 class CollectionStatusResponse(BaseModel):
     collection_id: int
+    title: Optional[str] = None
+    amount: Optional[float] = None
+    due_date: Optional[date] = None
+    status: Optional[str] = None
     summary: StudentPaymentSummary
     students: List[StudentPaymentDetail]
 
@@ -276,6 +295,9 @@ class StudentDebtItem(BaseModel):
     collection_id: int
     title: str
     amount: float
+    original_amount: Optional[float] = None
+    paid_amount: float = 0.0
+    written_off_amount: float = 0.0
     due_date: Optional[date] = None
     collection_status: str
     # ⚖️ [P5] บิลค่าปรับ: frontend ต้องพาไป `/finance/fines/{fine_id}` ไม่ใช่หน้าโปรเจกต์ซ่อน
@@ -286,6 +308,8 @@ class StudentDebtProfileResponse(BaseModel):
     student_id: int
     student_name: str
     total_pending_amount: float
+    credit_balance: float = 0.0
+    ready_to_apply: float = 0.0
     debts: List[StudentDebtItem]
 
 class FeeCollectionResponse(BaseModel):
@@ -299,6 +323,9 @@ class FeeCollectionResponse(BaseModel):
     late_fee_mode: str = "none"
     late_fee_amount: float = 0.0
     late_fee_grace_days: int = 0
+    total_students: int = 0
+    paid_students: int = 0
+    has_payments: bool = False
 
 class FeeCollectionUpdate(BaseModel):
     title: Optional[str] = None
@@ -1381,7 +1408,10 @@ class PaymentEventCreate(BaseModel):
         description="คีย์กันส่งซ้ำจาก client (สร้างครั้งเดียวต่อการกดยืนยัน)",
     )
     student_id: int = Field(..., gt=0)
-    wallet_account_id: int = Field(..., gt=0, description="กระเป๋าที่รับเงินเข้า")
+    wallet_account_id: Optional[int] = Field(
+        None, gt=0,
+        description="กระเป๋าที่รับเงินเข้า (ไม่บังคับเมื่อ amount_received = 0 / เครดิตล้วน)",
+    )
     payer_name: Optional[str] = Field(None, max_length=200)
     payer_person_id: Optional[int] = Field(None, gt=0)
     receiver_person_id: Optional[int] = Field(None, gt=0)
@@ -1400,6 +1430,10 @@ class PaymentEventCreate(BaseModel):
     )
     bill_ids: Optional[List[int]] = Field(
         None, description="ใช้เมื่อ bill_selection='manual' — ต้องเป็นบิลที่ยังเปิด"
+    )
+    expected_outstanding: Optional[Decimal] = Field(
+        None, ge=0,
+        description="ยอดค้างที่หน้าจอเห็นตอน preview (optimistic lock — ถ้าเปลี่ยนตอบ 409)",
     )
     note: Optional[str] = Field(None, max_length=1000)
     event_at: Optional[datetime] = Field(
@@ -1647,7 +1681,10 @@ class BulkPaymentEventCreate(BaseModel):
     idempotency_key: str = Field(..., min_length=8, max_length=64)
     reference_no: str = Field(..., min_length=1, max_length=64)
     channel_id: Optional[int] = Field(None, gt=0)
-    wallet_account_id: int = Field(..., gt=0, description="กระเป๋าที่รับเงินเข้า (ทุกคน)")
+    wallet_account_id: Optional[int] = Field(
+        None, gt=0,
+        description="กระเป๋าที่รับเงินเข้า (ไม่บังคับเมื่อทุกแถวเป็นเครดิตล้วน / amount_received = 0)",
+    )
     receiver_person_id: Optional[int] = Field(None, gt=0)
     receiver_name: str = Field(..., min_length=1, max_length=100)
     note: Optional[str] = Field(None, max_length=255)
@@ -1811,6 +1848,7 @@ class PaymentHistoryItem(BaseModel):
     id: int
     occurred_at: datetime
     status: str
+    attachment_count: int = 0
     event: Optional[PaymentHistoryEvent] = None
     handover: Optional[PaymentHistoryHandover] = None
 

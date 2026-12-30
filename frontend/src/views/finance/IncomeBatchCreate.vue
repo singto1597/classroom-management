@@ -23,6 +23,9 @@ import StateBlock from '@/components/ui/StateBlock.vue';
 import SkeletonRows from '@/components/ui/SkeletonRows.vue';
 import PersonPicker from '@/components/finance/PersonPicker.vue';
 import IncomeLineEditor from '@/components/finance/IncomeLineEditor.vue';
+import FinanceFileUploader from '@/components/finance/FinanceFileUploader.vue';
+import SrIcon from '@/components/syncroom/SrIcon.vue';
+import { uploadFinanceFilesWithProgress } from '@/utils/financeAttachmentUpload';
 
 import { FinanceService } from '@/services/finance';
 import { apiStatus } from '@/services/api';
@@ -44,7 +47,6 @@ const router = useRouter();
 const dialog = useDialog();
 
 const currentRoomId = authStore.currentRoomId!;
-const currentUserName = authStore.currentUserName ?? '';
 const canManageFinance = computed(() => authStore.canManageFinance);
 
 const accounts = ref<Account[]>([]);
@@ -52,6 +54,7 @@ const categories = ref<Category[]>([]);
 const channels = ref<PaymentChannel[]>([]);
 const isLoading = ref(true);
 const hasError = ref(false);
+const evidenceFiles = ref<File[]>([]);
 
 // ── หัวใบ ────────────────────────────────────────────────────────────
 const payerName = ref('');
@@ -223,6 +226,7 @@ const startNewDraft = () => {
   channelId.value = null;
   incomeDate.value = todayIso();
   note.value = '';
+  evidenceFiles.value = [];
   lines.value = [makeLine()];
 };
 
@@ -239,6 +243,22 @@ const handleSubmit = async () => {
   needsNewDraft.value = false;
   try {
     const result = await FinanceService.createIncomeBatch(currentRoomId, buildPayload());
+    if (evidenceFiles.value.length && result.inc_receipt_id) {
+      const uploadRes = await uploadFinanceFilesWithProgress({
+        roomId: currentRoomId,
+        ownerType: 'receipt',
+        ownerId: result.inc_receipt_id,
+        files: evidenceFiles.value,
+        kind: 'payment_proof',
+      });
+      if (uploadRes.failed.length) {
+        await dialog.alert(
+          `บันทึก ${result.inc_receipt_no} แล้ว แต่แนบไม่สำเร็จ ${uploadRes.failed.length} ไฟล์`,
+          'สามารถแนบไฟล์ที่ค้างเพิ่มเติมได้ในหน้ารายละเอียดใบรับเงินโดยไม่บันทึกซ้ำ',
+          'warning',
+        );
+      }
+    }
     dialog.notify(`บันทึกใบรับเงิน ${result.inc_receipt_no} แล้ว`);
     void router.push({
       name: 'finance-income-batch-detail',
@@ -266,36 +286,59 @@ const handleSubmit = async () => {
 };
 
 onMounted(() => {
+  if (!canManageFinance.value) {
+    isLoading.value = false;
+    return;
+  }
   void fetchInitData();
 });
 </script>
 
 <template>
-  <div class="space-y-4 sm:space-y-5">
+  <div class="sr-read space-y-5">
     <PageIntro
-      description="รายรับอื่นที่ไม่ใช่บิลนักเรียน — หลายหมวดในใบเดียว เงินเข้าที่กระเป๋าเดียว และออก INC 1 ใบ"
+      title="บันทึกรายรับอื่น"
+      description="สำหรับเงินสนับสนุน เงินบริจาค หรือรายรับนอกเหนือจากการเก็บเงินนักเรียน (ออกใบรับเงินอัตโนมัติ)"
     >
       <template #actions>
-        <RouterLink to="/finance/income-batches" class="btn-ghost-ui">
-          <i class="bi bi-arrow-left" aria-hidden="true"></i>
-          กลับรายการ
+        <RouterLink to="/finance/income-batches" class="btn-soft-ui">
+          ดูใบรับเงินทั้งหมด
         </RouterLink>
       </template>
     </PageIntro>
 
-    <SkeletonRows v-if="isLoading" :rows="4" height="h-24" />
-    <StateBlock
-      v-else-if="hasError"
-      variant="error"
-      hint="โหลดกระเป๋า/หมวดรายรับ/ช่องทางชำระเงินไม่สำเร็จ"
-      @retry="fetchInitData"
-    />
+    <!-- แถบสลับประเภทการบันทึกรายการเงิน -->
+    <div
+      v-if="canManageFinance"
+      class="grid grid-cols-3 gap-2 rounded-[15px] border border-line bg-surface p-1.5"
+    >
+      <RouterLink
+        to="/finance/expense-vouchers/new"
+        class="flex min-h-11 items-center justify-center gap-1.5 rounded-[11px] px-2 text-center text-sm font-bold text-ink-2 no-underline transition-colors hover:bg-canvas hover:text-ink-1"
+      >
+        <SrIcon name="minus" :size="16" class="hidden sm:inline-block" />
+        <span>รายจ่าย</span>
+      </RouterLink>
+      <RouterLink
+        to="/finance/income-batches/new"
+        class="flex min-h-11 items-center justify-center gap-1.5 rounded-[11px] bg-brand px-2 text-center text-sm font-bold text-white no-underline"
+      >
+        <SrIcon name="plus" :size="16" class="hidden sm:inline-block" />
+        <span>รายรับอื่น</span>
+      </RouterLink>
+      <RouterLink
+        :to="{ path: '/finance/transactions/add', query: { tab: 'transfer' } }"
+        class="flex min-h-11 items-center justify-center gap-1.5 rounded-[11px] px-2 text-center text-sm font-bold text-ink-2 no-underline transition-colors hover:bg-canvas hover:text-ink-1"
+      >
+        <SrIcon name="swap" :size="16" class="hidden sm:inline-block" />
+        <span>โอนเงิน</span>
+      </RouterLink>
+    </div>
 
-    <!-- 🔒 สมาชิกที่ไม่มี MANAGE_FINANCE ดูรายการได้ แต่สร้างไม่ได้ -->
     <StateBlock
-      v-else-if="!canManageFinance"
+      v-if="!canManageFinance"
       variant="error"
-      title="ไม่มีสิทธิ์สร้างใบรับเงิน"
+      title="ไม่มีสิทธิ์บันทึกรายรับ"
       hint="ต้องมีสิทธิ์จัดการการเงิน (MANAGE_FINANCE) — ติดต่อแอดมินของห้อง"
       icon="bi-lock"
     >
@@ -304,26 +347,33 @@ onMounted(() => {
       </RouterLink>
     </StateBlock>
 
+    <SkeletonRows v-else-if="isLoading" :rows="4" height="h-24" />
+    <StateBlock
+      v-else-if="hasError"
+      variant="error"
+      hint="โหลดกระเป๋า/หมวดรายรับ/ช่องทางชำระเงินไม่สำเร็จ"
+      @retry="fetchInitData"
+    />
+
     <StateBlock
       v-else-if="!accounts.length"
       variant="empty"
       title="ยังไม่มีกระเป๋าเงิน"
-      hint="เพิ่มกระเป๋าเงินได้ที่หน้าตั้งค่าการเงินก่อนสร้างใบรับเงิน"
+      hint="เพิ่มกระเป๋าเงินได้ที่หน้าตั้งค่าการเงินก่อนบันทึกรายรับ"
       icon="bi-wallet2"
     />
 
-    <form v-else class="space-y-4 sm:space-y-5" @submit.prevent="handleSubmit">
-      <!-- ① หัวใบ -->
-      <div class="page-card p-4 sm:p-6">
-        <h2 class="section-title mb-3 flex items-center gap-2">
-          <i class="bi bi-cash-stack text-brand-700" aria-hidden="true"></i>
-          ข้อมูลหัวใบ
-        </h2>
+    <form v-else class="space-y-4" @submit.prevent="handleSubmit">
+      <!-- ① รับจากใคร · เข้ากระเป๋าไหน -->
+      <section class="sr-card space-y-4">
+        <div class="sr-section !mb-0">
+          <h2>1. รับเงินจากใคร · เข้ากระเป๋าไหน</h2>
+        </div>
 
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
             <label class="field-label" for="incomePayer">
-              ผู้จ่าย <span class="text-danger-600">*</span>
+              รับเงินจากใคร / แหล่งที่มา <span class="text-danger-600">*</span>
             </label>
             <input
               id="incomePayer"
@@ -331,12 +381,9 @@ onMounted(() => {
               type="text"
               class="field"
               maxlength="150"
-              placeholder="เช่น ผู้ปกครองกลุ่ม 6/1, สมาคมผู้ปกครอง"
+              placeholder="เช่น สมาคมผู้ปกครอง, ขายของงานกีฬาสี"
               data-test="payer-name"
             />
-            <p class="mt-1 text-xs text-ink-3">
-              ชื่ออิสระ — พิมพ์ลงเอกสารตามที่กรอก ไม่ผูกกับบัญชีนักเรียน
-            </p>
           </div>
 
           <div>
@@ -353,7 +400,26 @@ onMounted(() => {
           </div>
 
           <div>
-            <label class="field-label" for="incomeReceiver">ผู้รับเงิน <span class="text-danger-600">*</span></label>
+            <label class="field-label" for="incomeWallet">
+              เข้ากระเป๋าไหน <span class="text-danger-600">*</span>
+            </label>
+            <select
+              id="incomeWallet"
+              v-model.number="walletAccountId"
+              class="field"
+              data-test="wallet"
+            >
+              <option :value="0" disabled>— เลือกกระเป๋าที่เงินเข้า —</option>
+              <option v-for="acc in accounts" :key="acc.id" :value="acc.id">
+                {{ acc.account_name }} (คงเหลือ {{ formatMoney(acc.balance) }})
+              </option>
+            </select>
+          </div>
+
+          <div>
+            <label class="field-label" for="incomeReceiver">
+              ผู้รับเงิน <span class="text-danger-600">*</span>
+            </label>
             <PersonPicker
               v-model="receiverPersonId"
               :roles="['receive']"
@@ -372,28 +438,10 @@ onMounted(() => {
             />
             <p v-if="receiverPersonId !== null" class="mt-1 text-xs text-ink-3">
               ใช้ชื่อจากทะเบียน —
-              <button type="button" class="font-bold text-brand-700 hover:underline" @click="onClearReceiverPerson">
+              <button type="button" class="font-bold text-brand hover:underline" @click="onClearReceiverPerson">
                 พิมพ์เองแทน
               </button>
             </p>
-          </div>
-
-          <div>
-            <label class="field-label" for="incomeWallet">
-              กระเป๋าที่เงินเข้า <span class="text-danger-600">*</span>
-            </label>
-            <select
-              id="incomeWallet"
-              v-model.number="walletAccountId"
-              class="field"
-              data-test="wallet"
-            >
-              <option :value="0" disabled>— เลือกกระเป๋า —</option>
-              <option v-for="acc in accounts" :key="acc.id" :value="acc.id">
-                {{ acc.account_name }} (เหลือ {{ formatMoney(acc.balance) }})
-              </option>
-            </select>
-            <p class="mt-1 text-xs text-ink-3">กระเป๋าเดียวทั้งใบ — ทุกบรรทัดเข้าที่นี่</p>
           </div>
 
           <div class="sm:col-span-2">
@@ -411,44 +459,28 @@ onMounted(() => {
             </select>
             <div
               v-if="channelWalletMismatch"
-              class="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-control bg-warn-50 p-2 text-sm text-warn-700"
+              class="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-control bg-warn-50 p-2.5 text-sm text-warn-700"
               data-test="channel-wallet-warning"
             >
-              <span>
-                <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
-                ช่องทางนี้ผูกกับกระเป๋าอื่น — บันทึกไม่ได้จนกว่าจะเลือกให้ตรง
-              </span>
-              <button type="button" class="btn-ghost-ui !py-1" data-test="clear-channel" @click="clearChannel">
+              <span>ช่องทางนี้ผูกกับกระเป๋าอื่น — กรุณาเลือกให้ตรงกันหรือล้างช่องทาง</span>
+              <button type="button" class="btn-ghost-ui text-xs" data-test="clear-channel" @click="clearChannel">
                 ล้างช่องทาง
               </button>
             </div>
           </div>
-
-          <div class="sm:col-span-2">
-            <label class="field-label" for="incomeNote">หมายเหตุ (ไม่บังคับ)</label>
-            <input
-              id="incomeNote"
-              v-model="note"
-              type="text"
-              class="field"
-              maxlength="500"
-              placeholder="เช่น รายรับจากการขายของงานกีฬาสี"
-            />
-          </div>
         </div>
-      </div>
+      </section>
 
-      <!-- ② บรรทัด -->
-      <div class="page-card p-4 sm:p-6">
-        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 class="section-title flex items-center gap-2">
-            <i class="bi bi-list-check text-brand-700" aria-hidden="true"></i>
-            รายการรับเงิน
-            <span class="text-sm font-normal text-ink-3">({{ lines.length }} บรรทัด)</span>
+      <!-- ② รายการรายรับ -->
+      <section class="sr-card space-y-4">
+        <div class="sr-section !mb-0">
+          <h2>
+            <span>2. รายการรายรับ</span>
+            <span class="sr-count">{{ lines.length }}</span>
           </h2>
-          <button type="button" class="btn-ghost-ui" data-test="add-line" @click="addLine">
-            <i class="bi bi-plus-lg" aria-hidden="true"></i>
-            เพิ่มบรรทัด
+          <button type="button" class="btn-pale-ui !px-3.5 text-sm" data-test="add-line" @click="addLine">
+            <SrIcon name="plus" :size="17" />
+            <span>เพิ่มรายการ</span>
           </button>
         </div>
 
@@ -465,73 +497,75 @@ onMounted(() => {
           />
         </div>
 
-        <div class="mt-4 rounded-card bg-canvas p-3 sm:p-4">
+        <div class="rounded-[14px] border border-ok-200 bg-ok-50/70 p-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <p class="text-sm font-bold text-ink-2">ยอดรวมทั้งใบ</p>
-            <p class="num text-xl font-bold text-ink-1" data-test="income-total">
+            <span class="text-sm font-bold text-ink-1">ยอดรับรวมทั้งหมด</span>
+            <b class="font-display num break-words text-2xl font-bold text-ok-700" data-test="income-total">
               {{ formatMoney(totalAmount) }}
-            </p>
-          </div>
-          <p class="mt-1 text-xs text-ink-3">
-            เงินเข้าที่กระเป๋าที่เลือกด้านบนครั้งเดียวเท่ายอดรวม — INC ออก 1 ใบ
-          </p>
-        </div>
-      </div>
-
-      <!-- ③ ลายเซ็น -->
-      <div class="page-card p-4 sm:p-6">
-        <h2 class="section-title mb-3 flex items-center gap-2">
-          <i class="bi bi-pen text-brand-700" aria-hidden="true"></i>
-          ลายเซ็นบนเอกสาร
-        </h2>
-
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
-          <div>
-            <p class="field-label">ผู้ออก</p>
-            <p class="field flex items-center bg-canvas text-ink-2">
-              {{ currentUserName || '—' }}
-            </p>
-            <p class="mt-1 text-xs text-ink-3">ชื่อผู้ใช้ที่เข้าสู่ระบบ (แก้ไม่ได้)</p>
-          </div>
-
-          <div>
-            <p class="field-label">ผู้รับเงิน</p>
-            <p class="field flex min-w-0 items-center truncate bg-canvas text-ink-2">
-              {{ receiverPersonId ? receiverName : receiverName.trim() || '—' }}
-            </p>
-            <p class="mt-1 text-xs text-ink-3">ใช้ชื่อเดียวกับช่องผู้รับเงินด้านบน</p>
+            </b>
           </div>
         </div>
-      </div>
+      </section>
 
-      <!-- ④ ส่ง -->
-      <div class="page-card p-4 sm:p-5">
-        <div
-          v-if="needsNewDraft"
-          class="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-control bg-danger-50 p-3 text-sm text-danger-700"
-          data-test="conflict-banner"
-        >
-          <p>คีย์นี้ถูกใช้กับข้อมูลชุดเดิมแล้ว — ต้องเริ่มใบใหม่เพื่อเปลี่ยนข้อมูล</p>
-          <button type="button" class="btn-ghost-ui" data-test="new-draft" @click="startNewDraft">
-            <i class="bi bi-file-earmark-plus" aria-hidden="true"></i>
-            เริ่มใบใหม่
-          </button>
+      <!-- ③ แนบหลักฐาน & หมายเหตุ -->
+      <section class="sr-card space-y-4">
+        <div class="sr-section !mb-0">
+          <h2>3. แนบสลิป / หลักฐาน (ไม่บังคับ)</h2>
         </div>
 
-        <button
-          type="submit"
-          class="btn-primary w-full py-3"
+        <FinanceFileUploader
+          v-model:files="evidenceFiles"
+          owner-type="receipt"
+          kind="payment_proof"
+          :max-count="20"
+          :image-size-limit-mb="12"
+          :max-per-request="6"
           :disabled="isSubmitting"
-          data-test="submit-batch"
-        >
-          <span
-            v-if="isSubmitting"
-            class="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white"
-            aria-hidden="true"
-          ></span>
-          <span>{{ isSubmitting ? 'กำลังบันทึก...' : 'บันทึกใบรับเงิน' }}</span>
+        />
+
+        <div>
+          <label class="field-label" for="incomeNote">หมายเหตุเพิ่มเติม (ไม่บังคับ)</label>
+          <input
+            id="incomeNote"
+            v-model="note"
+            type="text"
+            class="field"
+            maxlength="500"
+            placeholder="เช่น เงินสนับสนุนงานกิจกรรมห้อง"
+          />
+        </div>
+      </section>
+
+      <div
+        v-if="needsNewDraft"
+        class="sr-card flex flex-wrap items-center justify-between gap-3 !border-danger-200 !bg-danger-50 !p-4 text-sm text-danger-700"
+        data-test="conflict-banner"
+      >
+        <p class="font-semibold">รายการนี้ถูกส่งออกไปแล้วด้วยรหัสเดิม กรุณากดเริ่มใบใหม่เพื่อบันทึกใบถัดไป</p>
+        <button type="button" class="btn-ghost-ui" data-test="new-draft" @click="startNewDraft">
+          เริ่มใบใหม่
         </button>
       </div>
+
+      <button
+        type="submit"
+        class="btn-primary min-h-[50px] w-full rounded-[14px] text-base"
+        :disabled="isSubmitting"
+        data-test="submit-batch"
+      >
+        <span
+          v-if="isSubmitting"
+          class="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white"
+          aria-hidden="true"
+        ></span>
+        <span>
+          {{
+            isSubmitting
+              ? 'กำลังบันทึกรายรับ...'
+              : `บันทึกรายรับ${totalAmount > 0 ? ` · ${formatMoney(totalAmount)}` : ''}`
+          }}
+        </span>
+      </button>
     </form>
   </div>
 </template>

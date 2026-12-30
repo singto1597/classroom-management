@@ -14,11 +14,12 @@ withDefaults(
     title?: string
     description?: string
     canManage?: boolean
+    includeRelated?: boolean
   }>(),
-  { title: 'ไฟล์หลักฐาน', description: '', canManage: false },
+  { title: 'ไฟล์หลักฐาน', description: '', canManage: false, includeRelated: false },
 )
 
-const emit = defineEmits<{ close: [] }>()
+const emit = defineEmits<{ close: []; changed: [] }>()
 </script>
 
 <template>
@@ -30,6 +31,11 @@ const emit = defineEmits<{ close: [] }>()
     size="dialog"
     @close="emit('close')"
   >
-    <FinanceEvidence :owner-type="ownerType" :owner-id="ownerId" :can-manage="canManage" />
+    <FinanceEvidence
+      :owner-type="ownerType"
+      :owner-id="ownerId"
+      :can-manage="canManage"
+      :include-related="includeRelated"
+    />
   </AppSheet>
 </template>

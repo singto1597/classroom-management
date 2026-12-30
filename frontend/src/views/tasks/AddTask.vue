@@ -1,370 +1,401 @@
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted } from 'vue'
-import { onBeforeRouteLeave } from 'vue-router'
-import { isAxiosError } from 'axios'
-import { useAuthStore } from '@/stores/auth'
-import { TaskService } from '@/services/task'
-import { todayIso } from '@/utils/datetime'
-import AppTabs from '@/components/ui/AppTabs.vue'
-import PageIntro from '@/components/ui/PageIntro.vue'
-import FormSuccess from '@/components/ui/FormSuccess.vue'
-import { useDialog } from '@/composables/useDialog'
-import { confirmLeave, useFormDraft, useUnsavedGuard } from '@/composables/useFormDraft'
+import { ref, reactive, computed, onMounted } from 'vue';
+import { onBeforeRouteLeave } from 'vue-router';
+import { isAxiosError } from 'axios';
+import { useAuthStore } from '@/stores/auth';
+import { TaskService } from '@/services/task';
+import { formatThaiDate, todayIso } from '@/utils/datetime';
+import AppTabs from '@/components/ui/AppTabs.vue';
+import PageIntro from '@/components/ui/PageIntro.vue';
+import FormSuccess from '@/components/ui/FormSuccess.vue';
+import StateBlock from '@/components/ui/StateBlock.vue';
+import SrIcon from '@/components/syncroom/SrIcon.vue';
+import { useDialog } from '@/composables/useDialog';
+import { confirmLeave, useFormDraft, useUnsavedGuard } from '@/composables/useFormDraft';
 
-const authStore = useAuthStore()
-const dialog = useDialog()
+const authStore = useAuthStore();
+const dialog = useDialog();
 
-// ดึงข้อความ error จาก backend แบบปลอดภัย (catch ได้ unknown) — คงรูปแบบเดิมของโปรเจค
-// ที่อ่าน detail จาก response ของ axios ไว้
 const apiErrorDetail = (error: unknown): string | undefined => {
-  if (!isAxiosError<{ detail?: unknown }>(error)) return undefined
-  const detail = error.response?.data?.detail
-  return typeof detail === 'string' ? detail : undefined
-}
+  if (!isAxiosError<{ detail?: unknown }>(error)) return undefined;
+  const detail = error.response?.data?.detail;
+  return typeof detail === 'string' ? detail : undefined;
+};
 
-// --- ถอด Mock Data เปลี่ยนมาดึงจาก Store ---
-const currentRoomId = authStore.currentRoomId!
-const currentUserName = authStore.currentUserName!
+const currentRoomId = authStore.currentRoomId!;
+const currentUserName = authStore.currentUserName!;
 
-// สิทธิ์: แอดมิน หรือผู้ที่มี permission จัดการงาน/ตาราง
 const canManageTasks = computed(
-  () => authStore.isAdmin || authStore.currentPermissions.includes('MANAGE_CLASSROOM_TASKS')
-)
+  () => authStore.isAdmin || authStore.currentPermissions.includes('MANAGE_CLASSROOM_TASKS'),
+);
 
-const activeTab = ref<'task' | 'note'>('task')
+const activeTab = ref<'task' | 'note'>('task');
 const tabs = [
   { value: 'task', label: 'งาน / การบ้าน' },
-  { value: 'note', label: 'โน้ต / ประกาศ' },
-] as const
+  { value: 'note', label: 'โน้ตประจำวัน' },
+] as const;
+
 const setTab = (value: string) => {
-  activeTab.value = value === 'note' ? 'note' : 'task'
-}
-const isSubmitting = ref(false)
-const showErrors = ref(false)
-// แตะแล้วแต่ยังไม่กรอก → แสดงข้อความทันที (ปุ่มบันทึกถูก disable ตั้งแต่แรก)
-const touchedName = ref(false)
-const touchedDue = ref(false)
-const touchedNoteDate = ref(false)
-const submitted = ref<{ title: string; hint: string } | null>(null)
+  activeTab.value = value === 'note' ? 'note' : 'task';
+  showErrors.value = false;
+};
+
+const isSubmitting = ref(false);
+const showErrors = ref(false);
+const touchedName = ref(false);
+const touchedDue = ref(false);
+const touchedNoteDate = ref(false);
+const touchedNoteContent = ref(false);
+const submitted = ref<{ title: string; hint: string } | null>(null);
 
 const taskForm = reactive({
   task_name: '',
   task_detail: '',
-  // 🗓️ ค่าเริ่มต้น = "วันนี้" ตามเวลาไทย ไม่ใช่ปฏิทินของอุปกรณ์ผู้ใช้
-  //    เดิมใช้ getLocalDate() ที่คิดจาก timezone ของเครื่อง (แก้ UTC Bug ได้เฉพาะเครื่อง
-  //    ที่ตั้ง TZ เป็นไทย) ⇒ เครื่องที่ตั้ง TZ ตามหลังไทย เช่น UTC-5 เปิดตอนเช้าตามเวลาไทย
-  //    จะได้ "เมื่อวาน" ⇒ งานกลายเป็นเลยกำหนดทันทีที่สร้าง
-  //    ใช้ todayIso() จาก utils/datetime เพื่อให้มีแหล่งความจริงเดียวเรื่องโซนเวลา
   due_date: todayIso(),
-})
+});
 
 const noteForm = reactive({
   target_date: todayIso(),
   bring_items: '',
   announcement: '',
-})
+});
 
-// 📝 ร่างแยกตามแท็บ — สลับแท็บแล้วงานที่พิมพ์ค้างไม่หาย และไม่ปนกัน
 const taskDraft = useFormDraft(
   taskForm,
   () => `cls:draft:add-task:${currentRoomId}:task`,
-  () => activeTab.value === 'task' && canManageTasks.value
-)
+  () => activeTab.value === 'task' && canManageTasks.value,
+);
 const noteDraft = useFormDraft(
   noteForm,
   () => `cls:draft:add-task:${currentRoomId}:note`,
-  () => activeTab.value === 'note' && canManageTasks.value
-)
+  () => activeTab.value === 'note' && canManageTasks.value,
+);
 
 onMounted(() => {
-  taskDraft.restore()
-  noteDraft.restore()
-})
+  if (!canManageTasks.value) return;
+  taskDraft.restore();
+  noteDraft.restore();
+});
 
-const taskNameError = computed(() => (taskForm.task_name.trim() ? '' : 'กรุณากรอกชื่องาน'))
-const dueDateError = computed(() => (taskForm.due_date ? '' : 'กรุณาเลือกกำหนดส่ง'))
-const noteDateError = computed(() => (noteForm.target_date ? '' : 'กรุณาเลือกวันที่'))
+const taskNameError = computed(() => (taskForm.task_name.trim() ? '' : 'กรุณากรอกชื่องาน'));
+const dueDateError = computed(() => (taskForm.due_date ? '' : 'กรุณาเลือกกำหนดส่ง'));
+const noteDateError = computed(() => (noteForm.target_date ? '' : 'กรุณาเลือกวันที่'));
+const noteContentError = computed(() =>
+  noteForm.bring_items.trim() || noteForm.announcement.trim()
+    ? ''
+    : 'กรุณากรอกสิ่งที่ต้องเตรียมหรือข้อความโน้ตอย่างน้อย 1 ช่อง',
+);
 
-const taskValid = computed(() => !taskNameError.value && !dueDateError.value)
-const noteValid = computed(() => !noteDateError.value)
+const taskValid = computed(() => !taskNameError.value && !dueDateError.value);
+const noteValid = computed(() => !noteDateError.value && !noteContentError.value);
 
 const isDirty = () => {
-  if (submitted.value) return false
+  if (submitted.value) return false;
   if (activeTab.value === 'task') {
     return (
       taskForm.task_name.trim() !== '' ||
       taskForm.task_detail.trim() !== '' ||
       taskForm.due_date !== todayIso()
-    )
+    );
   }
   return (
     noteForm.bring_items.trim() !== '' ||
     noteForm.announcement.trim() !== '' ||
     noteForm.target_date !== todayIso()
-  )
-}
+  );
+};
 
-useUnsavedGuard(isDirty)
-onBeforeRouteLeave(() => confirmLeave(isDirty))
+useUnsavedGuard(isDirty);
+onBeforeRouteLeave(() => confirmLeave(isDirty));
 
 const resetTask = () => {
-  taskForm.task_name = ''
-  taskForm.task_detail = ''
-  taskForm.due_date = todayIso()
-  showErrors.value = false
-  taskDraft.clear()
-}
+  taskForm.task_name = '';
+  taskForm.task_detail = '';
+  taskForm.due_date = todayIso();
+  showErrors.value = false;
+  touchedName.value = false;
+  touchedDue.value = false;
+  taskDraft.clear();
+};
 
 const resetNote = () => {
-  noteForm.target_date = todayIso()
-  noteForm.bring_items = ''
-  noteForm.announcement = ''
-  showErrors.value = false
-  noteDraft.clear()
-}
+  noteForm.target_date = todayIso();
+  noteForm.bring_items = '';
+  noteForm.announcement = '';
+  showErrors.value = false;
+  touchedNoteDate.value = false;
+  touchedNoteContent.value = false;
+  noteDraft.clear();
+};
+
+const startAnother = () => {
+  submitted.value = null;
+  if (activeTab.value === 'task') resetTask();
+  else resetNote();
+};
 
 const handleAddTask = async () => {
   if (!canManageTasks.value) {
-    return dialog.alert('ไม่มีสิทธิ์', 'เฉพาะแอดมินเท่านั้นที่สามารถเพิ่มงานได้', 'error')
+    return dialog.alert('ไม่มีสิทธิ์', 'เฉพาะผู้ที่มีสิทธิ์จัดการงานเท่านั้นที่เพิ่มงานได้', 'error');
   }
 
   if (!taskValid.value) {
-    showErrors.value = true
-    return
+    showErrors.value = true;
+    return;
   }
 
-  isSubmitting.value = true
+  isSubmitting.value = true;
   try {
+    const cleanName = taskForm.task_name.trim();
+    const cleanDetail = taskForm.task_detail.trim();
     await TaskService.createTask(currentRoomId, {
-      ...taskForm,
-      task_name: taskForm.task_name.trim(),
-      task_detail: taskForm.task_detail.trim(),
+      task_name: cleanName,
+      task_detail: cleanDetail,
+      due_date: taskForm.due_date,
       user_name: currentUserName,
-    })
-    // ✅ แสดงผลค้างบนจอ แทน Swal ที่ปิดเองใน 1.5 วิ — ผู้ใช้เลือกได้ว่าจะไปต่อหรือสร้างอีก
+    });
     submitted.value = {
       title: 'เพิ่มงานเรียบร้อยแล้ว',
-      hint: `"${taskForm.task_name.trim()}" กำหนดส่ง ${taskForm.due_date} — ปรากฏในรายการงานของห้องแล้ว`,
-    }
-    taskDraft.clear()
+      hint: `"${cleanName}" กำหนดส่ง ${formatThaiDate(taskForm.due_date)} — ปรากฏในรายการงานของห้องแล้ว`,
+    };
+    taskDraft.clear();
   } catch (error: unknown) {
-    void dialog.alert('เกิดข้อผิดพลาด', apiErrorDetail(error) || 'ไม่สามารถเพิ่มงานได้', 'error')
+    void dialog.alert('เกิดข้อผิดพลาด', apiErrorDetail(error) || 'ไม่สามารถเพิ่มงานได้', 'error');
   } finally {
-    isSubmitting.value = false
+    isSubmitting.value = false;
   }
-}
+};
 
 const handleAddNote = async () => {
   if (!canManageTasks.value) {
-    return dialog.alert('ไม่มีสิทธิ์', 'เฉพาะแอดมินเท่านั้นที่สามารถเพิ่มประกาศได้', 'error')
+    return dialog.alert('ไม่มีสิทธิ์', 'เฉพาะผู้ที่มีสิทธิ์จัดการงานเท่านั้นที่เพิ่มโน้ตได้', 'error');
   }
 
   if (!noteValid.value) {
-    showErrors.value = true
-    return
+    showErrors.value = true;
+    return;
   }
 
-  isSubmitting.value = true
+  isSubmitting.value = true;
   try {
     await TaskService.createDailyNote(currentRoomId, {
-      ...noteForm,
+      target_date: noteForm.target_date,
       bring_items: noteForm.bring_items.trim(),
       announcement: noteForm.announcement.trim(),
       user_name: currentUserName,
-    })
+    });
     submitted.value = {
       title: 'บันทึกโน้ตเรียบร้อยแล้ว',
-      hint: `โน้ตสำหรับวันที่ ${noteForm.target_date} ถูกเพิ่มในรายการแล้ว`,
-    }
-    noteDraft.clear()
+      hint: `โน้ตสำหรับวันที่ ${formatThaiDate(noteForm.target_date)} ถูกเพิ่มในรายการแล้ว`,
+    };
+    noteDraft.clear();
   } catch (error: unknown) {
-    void dialog.alert('เกิดข้อผิดพลาด', apiErrorDetail(error) || 'ไม่สามารถเพิ่มโน้ตได้', 'error')
+    void dialog.alert('เกิดข้อผิดพลาด', apiErrorDetail(error) || 'ไม่สามารถเพิ่มโน้ตได้', 'error');
   } finally {
-    isSubmitting.value = false
+    isSubmitting.value = false;
   }
-}
+};
 </script>
 
 <template>
   <div class="space-y-4 sm:space-y-5">
     <PageIntro
+      :title="activeTab === 'task' ? 'เพิ่มงานใหม่' : 'เพิ่มโน้ตประจำวัน'"
       :description="
         activeTab === 'task'
-          ? 'เพิ่มงานพร้อมกำหนดส่งให้สมาชิกในห้อง'
-          : 'บันทึกโน้ตหรือประกาศสั้น ๆ ให้สมาชิกเห็นบนหน้าแรก'
+          ? 'เพิ่มงานพร้อมกำหนดส่งให้สมาชิกในห้องติดตามได้ทุกคน'
+          : 'บันทึกสิ่งที่ต้องเตรียมหรือหมายเหตุสั้น ๆ ประจำวัน'
       "
-    />
+    >
+      <template #actions>
+        <RouterLink to="/tasks" class="btn-soft-ui">
+          <SrIcon name="task" :size="17" />
+          <span>รายการงาน</span>
+        </RouterLink>
+      </template>
+    </PageIntro>
 
-    <!-- ✅ ผลลัพธ์ค้างบนจอ พร้อมทางไปต่อ -->
-    <FormSuccess v-if="submitted" :title="submitted.title" :hint="submitted.hint">
-      <RouterLink to="/tasks" class="btn-primary">
-        <i class="bi bi-list-ul" aria-hidden="true" /> ดูรายการงาน
+    <StateBlock
+      v-if="!canManageTasks"
+      variant="error"
+      icon="bi-shield-lock"
+      title="คุณไม่มีสิทธิ์เพิ่มงานหรือโน้ต"
+      hint="ต้องมีสิทธิ์จัดการงานและตารางเรียน (MANAGE_CLASSROOM_TASKS) — ติดต่อผู้ดูแลห้องหากจำเป็น"
+    >
+      <RouterLink to="/tasks" class="btn-soft-ui mt-1.5">
+        กลับรายการงาน
       </RouterLink>
-      <button
-        type="button"
-        class="btn-ghost-ui"
-        @click="
-          () => {
-            submitted = null
-            if (activeTab === 'task') resetTask()
-            else resetNote()
-          }
-        "
-      >
-        <i class="bi bi-plus-lg" aria-hidden="true" />
-        {{ activeTab === 'task' ? 'สร้างงานอีก' : 'บันทึกโน้ตอีก' }}
+    </StateBlock>
+
+    <FormSuccess v-else-if="submitted" :title="submitted.title" :hint="submitted.hint">
+      <RouterLink :to="activeTab === 'note' ? '/tasks?tab=notes' : '/tasks'" class="btn-primary">
+        <SrIcon name="task" :size="17" />
+        <span>{{ activeTab === 'note' ? 'ดูโน้ตทั้งหมด' : 'ดูรายการงาน' }}</span>
+      </RouterLink>
+      <button type="button" class="btn-soft-ui" @click="startAnother">
+        <SrIcon name="plus" :size="17" />
+        <span>{{ activeTab === 'task' ? 'สร้างงานอีก' : 'บันทึกโน้ตอีก' }}</span>
       </button>
     </FormSuccess>
 
-    <div v-else class="page-card overflow-hidden">
-      <!-- สลับฟอร์ม: งาน / โน้ต -->
-      <div class="border-b border-line p-3 sm:px-6">
-        <AppTabs
-          :model-value="activeTab"
-          :tabs="tabs"
-          group-label="ประเภทที่ต้องการเพิ่ม"
-          variant="segmented"
-          @update:model-value="setTab"
-        />
-      </div>
+    <section v-else class="sr-card space-y-4">
+      <AppTabs
+        :model-value="activeTab"
+        :tabs="tabs"
+        group-label="ประเภทที่ต้องการเพิ่ม"
+        @update:model-value="setTab"
+      />
 
-      <div class="p-4 sm:p-6">
-        <form v-if="activeTab === 'task'" class="space-y-4" @submit.prevent="handleAddTask">
-          <div>
-            <label class="field-label" for="taskName">
-              ชื่องาน <span class="text-danger-600">*</span>
-            </label>
-            <input
-              id="taskName"
-              :disabled="!canManageTasks"
-              v-model="taskForm.task_name"
-              type="text"
-              class="field"
-              placeholder="เช่น การบ้านคณิตศาสตร์ หน้า 45"
-              :aria-invalid="(showErrors || touchedName) && !!taskNameError"
-              :aria-describedby="(showErrors || touchedName) && taskNameError ? 'taskNameError' : undefined"
-              @blur="touchedName = true"
-            />
-            <p v-if="(showErrors || touchedName) && taskNameError" id="taskNameError" class="mt-1 text-xs font-bold text-danger-600">
-              {{ taskNameError }}
-            </p>
-          </div>
+      <form v-if="activeTab === 'task'" class="space-y-4" @submit.prevent="handleAddTask">
+        <div>
+          <label class="field-label" for="taskName">
+            ชื่องาน / วิชา <span class="text-danger-600">*</span>
+          </label>
+          <input
+            id="taskName"
+            v-model="taskForm.task_name"
+            type="text"
+            class="field"
+            placeholder="เช่น การบ้านคณิตศาสตร์ หน้า 45"
+            :aria-invalid="(showErrors || touchedName) && !!taskNameError"
+            :aria-describedby="(showErrors || touchedName) && taskNameError ? 'taskNameError' : undefined"
+            @blur="touchedName = true"
+          />
+          <p
+            v-if="(showErrors || touchedName) && taskNameError"
+            id="taskNameError"
+            class="mt-1 text-xs font-bold text-danger-600"
+          >
+            {{ taskNameError }}
+          </p>
+        </div>
 
-          <div>
-            <label class="field-label" for="taskDetail">รายละเอียด</label>
-            <textarea
-              id="taskDetail"
-              :disabled="!canManageTasks"
-              v-model="taskForm.task_detail"
-              class="field h-32 resize-none"
-              placeholder="อธิบายรายละเอียดงาน, ขั้นตอนการทำ, หรือแนบลิงก์ที่เกี่ยวข้อง..."
-            ></textarea>
-          </div>
+        <div>
+          <label class="field-label" for="taskDetail">รายละเอียด</label>
+          <textarea
+            id="taskDetail"
+            v-model="taskForm.task_detail"
+            rows="4"
+            class="field"
+            placeholder="อธิบายรายละเอียดงาน ขั้นตอนการทำ หรือลิงก์อ้างอิง..."
+          ></textarea>
+        </div>
 
-          <div>
-            <label class="field-label" for="taskDueDate">
-              กำหนดส่ง <span class="text-danger-600">*</span>
-            </label>
-            <input
-              id="taskDueDate"
-              :disabled="!canManageTasks"
-              v-model="taskForm.due_date"
-              type="date"
-              class="field"
-              :aria-invalid="(showErrors || touchedDue) && !!dueDateError"
-              :aria-describedby="(showErrors || touchedDue) && dueDateError ? 'taskDueDateError' : undefined"
-              @blur="touchedDue = true"
-            />
-            <p v-if="(showErrors || touchedDue) && dueDateError" id="taskDueDateError" class="mt-1 text-xs font-bold text-danger-600">
-              {{ dueDateError }}
-            </p>
-          </div>
+        <div>
+          <label class="field-label" for="taskDueDate">
+            กำหนดส่ง <span class="text-danger-600">*</span>
+          </label>
+          <input
+            id="taskDueDate"
+            v-model="taskForm.due_date"
+            type="date"
+            class="field"
+            :aria-invalid="(showErrors || touchedDue) && !!dueDateError"
+            :aria-describedby="(showErrors || touchedDue) && dueDateError ? 'taskDueDateError' : undefined"
+            @blur="touchedDue = true"
+          />
+          <p
+            v-if="(showErrors || touchedDue) && dueDateError"
+            id="taskDueDateError"
+            class="mt-1 text-xs font-bold text-danger-600"
+          >
+            {{ dueDateError }}
+          </p>
+        </div>
 
-          <div class="flex flex-col-reverse gap-2 border-t border-line pt-3 sm:flex-row sm:justify-end sm:pt-4">
-            <template v-if="canManageTasks">
-              <RouterLink to="/tasks" class="btn-ghost-ui">ยกเลิก</RouterLink>
-              <button type="submit" class="btn-primary w-full sm:w-auto" :disabled="isSubmitting || !taskValid">
-                <span
-                  v-if="isSubmitting"
-                  class="inline-block h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white"
-                  aria-hidden="true"
-                ></span>
-                <template v-else><i class="bi bi-plus-lg" aria-hidden="true" /> บันทึกงานใหม่</template>
-              </button>
+        <div class="flex flex-col-reverse gap-2 border-t border-line pt-4 sm:flex-row sm:justify-end">
+          <RouterLink to="/tasks" class="btn-soft-ui">ยกเลิก</RouterLink>
+          <button
+            type="submit"
+            class="btn-primary w-full sm:w-auto"
+            :disabled="isSubmitting || !taskValid"
+          >
+            <span
+              v-if="isSubmitting"
+              class="inline-block h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white"
+              aria-hidden="true"
+            ></span>
+            <template v-else>
+              <SrIcon name="plus" :size="17" />
+              <span>บันทึกงานใหม่</span>
             </template>
-            <p
-              v-else
-              class="flex w-full items-center justify-center gap-2 rounded-control bg-canvas py-2.5 text-sm font-bold text-ink-3"
-            >
-              <i class="bi bi-lock-fill" aria-hidden="true" /> เฉพาะแอดมิน
-            </p>
-          </div>
-        </form>
+          </button>
+        </div>
+      </form>
 
-        <form v-else class="space-y-4" @submit.prevent="handleAddNote">
-          <div>
-            <label class="field-label" for="noteDate">
-              วันที่เป้าหมาย <span class="text-danger-600">*</span>
-            </label>
-            <input
-              id="noteDate"
-              :disabled="!canManageTasks"
-              v-model="noteForm.target_date"
-              type="date"
-              class="field"
-              :aria-invalid="(showErrors || touchedNoteDate) && !!noteDateError"
-              :aria-describedby="(showErrors || touchedNoteDate) && noteDateError ? 'noteDateError' : undefined"
-              @blur="touchedNoteDate = true"
-            />
-            <p v-if="(showErrors || touchedNoteDate) && noteDateError" id="noteDateError" class="mt-1 text-xs font-bold text-danger-600">
-              {{ noteDateError }}
-            </p>
-          </div>
+      <form v-else class="space-y-4" @submit.prevent="handleAddNote">
+        <div>
+          <label class="field-label" for="noteDate">
+            วันที่เป้าหมาย <span class="text-danger-600">*</span>
+          </label>
+          <input
+            id="noteDate"
+            v-model="noteForm.target_date"
+            type="date"
+            class="field"
+            :aria-invalid="(showErrors || touchedNoteDate) && !!noteDateError"
+            :aria-describedby="(showErrors || touchedNoteDate) && noteDateError ? 'noteDateError' : undefined"
+            @blur="touchedNoteDate = true"
+          />
+          <p
+            v-if="(showErrors || touchedNoteDate) && noteDateError"
+            id="noteDateError"
+            class="mt-1 text-xs font-bold text-danger-600"
+          >
+            {{ noteDateError }}
+          </p>
+        </div>
 
-          <div>
-            <label class="field-label" for="noteBringItems">สิ่งที่ต้องเตรียม</label>
-            <input
-              id="noteBringItems"
-              :disabled="!canManageTasks"
-              v-model="noteForm.bring_items"
-              type="text"
-              class="field"
-              placeholder="เช่น สีไม้, อุปกรณ์พละ (ถ้าไม่มีให้เว้นว่างไว้)"
-            />
-          </div>
+        <div>
+          <label class="field-label" for="noteBringItems">สิ่งที่ต้องเตรียม</label>
+          <input
+            id="noteBringItems"
+            v-model="noteForm.bring_items"
+            type="text"
+            class="field"
+            placeholder="เช่น สีไม้, อุปกรณ์พละ (ถ้าไม่มีให้เว้นว่างไว้)"
+            @blur="touchedNoteContent = true"
+          />
+        </div>
 
-          <div>
-            <label class="field-label" for="noteAnnouncement">ประกาศ / หมายเหตุ</label>
-            <textarea
-              id="noteAnnouncement"
-              :disabled="!canManageTasks"
-              v-model="noteForm.announcement"
-              class="field h-32 resize-none"
-              placeholder="ประกาศแจ้งเตือนเพื่อนๆ ในห้อง... (ถ้าไม่มีให้เว้นว่างไว้)"
-            ></textarea>
-          </div>
+        <div>
+          <label class="field-label" for="noteAnnouncement">ข้อความ / หมายเหตุ</label>
+          <textarea
+            id="noteAnnouncement"
+            v-model="noteForm.announcement"
+            rows="4"
+            class="field"
+            placeholder="หมายเหตุแจ้งเพื่อนในห้อง... (ถ้าไม่มีให้เว้นว่างไว้)"
+            @blur="touchedNoteContent = true"
+          ></textarea>
+          <p
+            v-if="(showErrors || touchedNoteContent) && noteContentError"
+            id="noteContentError"
+            class="mt-1 text-xs font-bold text-danger-600"
+          >
+            {{ noteContentError }}
+          </p>
+        </div>
 
-          <div class="flex flex-col-reverse gap-2 border-t border-line pt-3 sm:flex-row sm:justify-end sm:pt-4">
-            <template v-if="canManageTasks">
-              <RouterLink to="/tasks" class="btn-ghost-ui">ยกเลิก</RouterLink>
-              <button type="submit" class="btn-primary w-full sm:w-auto" :disabled="isSubmitting || !noteValid">
-                <span
-                  v-if="isSubmitting"
-                  class="inline-block h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white"
-                  aria-hidden="true"
-                ></span>
-                <template v-else><i class="bi bi-plus-lg" aria-hidden="true" /> บันทึกโน้ต/ประกาศ</template>
-              </button>
+        <div class="flex flex-col-reverse gap-2 border-t border-line pt-4 sm:flex-row sm:justify-end">
+          <RouterLink to="/tasks?tab=notes" class="btn-soft-ui">ยกเลิก</RouterLink>
+          <button
+            type="submit"
+            class="btn-primary w-full sm:w-auto"
+            :disabled="isSubmitting || !noteValid"
+          >
+            <span
+              v-if="isSubmitting"
+              class="inline-block h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white"
+              aria-hidden="true"
+            ></span>
+            <template v-else>
+              <SrIcon name="plus" :size="17" />
+              <span>บันทึกโน้ต</span>
             </template>
-            <p
-              v-else
-              class="flex w-full items-center justify-center gap-2 rounded-control bg-canvas py-2.5 text-sm font-bold text-ink-3"
-            >
-              <i class="bi bi-lock-fill" aria-hidden="true" /> เฉพาะแอดมิน
-            </p>
-          </div>
-        </form>
-      </div>
-    </div>
+          </button>
+        </div>
+      </form>
+    </section>
   </div>
 </template>

@@ -465,6 +465,10 @@ export function buildActivityMeta(
         meta[key] = null
       }
     }
+    // ถ้าลบ custom_fields ออกหมด → ส่ง null เพื่อล้างคีย์เดิมใน merge PATCH
+    if (priorMeta.custom_fields !== undefined && !('custom_fields' in meta)) {
+      meta.custom_fields = null
+    }
   }
 
   // 4) positions + required_fields (เก็บแยกเป็นคีย์เฉพาะ — source of truth)

@@ -30,8 +30,14 @@ async def add_student(req: StudentAddRequest, request: Request, target: TargetRe
             last_name_en=req.last_name_en or "",
             nickname=req.nickname or "",
             nickname_en=req.nickname_en or "",
+            student_id=req.student_id,
+            prefix=req.prefix or "",
         )
         return SuccessResponse(message=f"Added student No. {req.student_no}")
+    except ForbiddenError as e:
+        raise HTTPException(status_code=403, detail=str(e))
+    except ValidationError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     except RoomNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e))
     except Exception as e:
@@ -46,9 +52,14 @@ async def bulk_add_students(req: StudentBulkAddRequest, request: Request, target
             pool, students_dict, req.user_name,
             client_source=client_source, actor_identifier=actor,
             server_id=target.server_id, room_id=target.room_id,
-            actor_user_id=user_ctx["user_id"]
+            actor_user_id=user_ctx["user_id"],
+            strict_no_duplicates=req.strict_no_duplicates,
         )
         return SuccessResponse(message=f"Successfully bulk added {len(req.students)} students.")
+    except ForbiddenError as e:
+        raise HTTPException(status_code=403, detail=str(e))
+    except ValidationError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     except RoomNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e))
     except Exception as e:
@@ -85,6 +96,7 @@ async def update_student(student_no: int, req: StudentUpdateRequest, request: Re
         )
         return SuccessResponse(message="Student updated successfully.")
     except ForbiddenError as e: raise HTTPException(status_code=403, detail=str(e))
+    except ValidationError as e: raise HTTPException(status_code=400, detail=str(e))
     except (StudentNotFoundError, RoomNotFoundError) as e: raise HTTPException(status_code=404, detail=str(e))
     except Exception as e: raise HTTPException(status_code=400, detail=str(e))
 
@@ -126,6 +138,7 @@ async def get_my_profile(request: Request, target: TargetResolution = Depends(ge
             client_source=client_source, actor_identifier=actor,
             server_id=target.server_id, room_id=target.room_id
         )
+    except ForbiddenError as e: raise HTTPException(status_code=403, detail=str(e))
     except (StudentNotFoundError, RoomNotFoundError) as e: raise HTTPException(status_code=404, detail=str(e))
     except Exception as e: raise HTTPException(status_code=400, detail=str(e))
 
@@ -149,7 +162,8 @@ async def export_students(req: StudentExportRequest, request: Request, target: T
         excel_file = await StudentService.export_students_excel(
             pool, req.fields, req.user_name, user_ctx["user_id"],
             client_source=client_source, actor_identifier=actor,
-            server_id=target.server_id, room_id=target.room_id
+            server_id=target.server_id, room_id=target.room_id,
+            include_inactive=req.include_inactive,
         )
         ref_id = target.server_id or target.room_id
         return StreamingResponse(
@@ -157,7 +171,8 @@ async def export_students(req: StudentExportRequest, request: Request, target: T
             media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             headers={"Content-Disposition": f"attachment; filename=students_export_{ref_id}.xlsx"}
         )
-    except (ForbiddenError, ValidationError) as e: raise HTTPException(status_code=403, detail=str(e))
+    except ForbiddenError as e: raise HTTPException(status_code=403, detail=str(e))
+    except ValidationError as e: raise HTTPException(status_code=400, detail=str(e))
     except (StudentNotFoundError, RoomNotFoundError) as e: raise HTTPException(status_code=404, detail=str(e))
     except Exception as e: raise HTTPException(status_code=500, detail=f"Export failed: {str(e)}")
 
@@ -171,6 +186,7 @@ async def search_students(request: Request, target: TargetResolution = Depends(g
             server_id=target.server_id, room_id=target.room_id,
             user_id=user_ctx["user_id"]
         )
+    except ForbiddenError as e: raise HTTPException(status_code=403, detail=str(e))
     except (StudentNotFoundError, RoomNotFoundError) as e: raise HTTPException(status_code=404, detail=str(e))
     except Exception as e: raise HTTPException(status_code=400, detail=str(e))
 

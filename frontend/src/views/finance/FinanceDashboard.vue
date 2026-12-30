@@ -1,205 +1,241 @@
 <script setup lang="ts">
-import { ref, onMounted, computed, watch } from 'vue';
+/**
+ * 💰 ภาพรวมการเงิน — SyncRoom v2 Phase 1
+ *
+ * โครงสร้างหลัก:
+ *  - แยกมุมมองตั้งแต่คำขอข้อมูล:
+ *    • ผู้ดูแลการเงิน (`canManageFinance`) เริ่มที่ "การเงินห้อง" (สลับไป "บิลของฉัน" ได้)
+ *    • นักเรียนทั่วไปเริ่มที่ "การเงินของฉัน" (บิล + เครดิต + ช่องทางชำระ) และสลับดู
+ *      "การเงินห้อง" แบบอ่านอย่างเดียวได้เพื่อความโปร่งใสของห้อง
+ *  - จากหน้าแรกแตะการเงิน 1 ครั้ง → แตะชื่อนักเรียนใน "รอรับเงิน" อีก 1 ครั้งถึงฟอร์ม
+ *    `ReceiveMoneyModal` ทันที (คงกระบวนการรับเงินเดิมที่ตรวจผ่านแล้วไว้ระหว่างพัฒนา)
+ *  - การ์ดยอดเงินห้องแสดงเฉพาะ **เงินห้องทั้งหมด (`total_cash`)** และ **ลูกหนี้ (`receivable_total`)**
+ *    พร้อมปุ่ม `(i)` เปิดดูแยกรายกระเป๋าและผู้ถือเงิน
+ */
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+
 import { FinanceService } from '@/services/finance';
-import type { FinanceSummary, Account, BudgetOverview, MoneyOwnership } from '@/types/finance';
-import { Doughnut } from 'vue-chartjs';
-import { Chart as ChartJS, Title, Tooltip, Legend, ArcElement, CategoryScale } from 'chart.js';
-import type { ChartOptions } from 'chart.js';
+import { apiStatus } from '@/services/api';
+import type {
+  Account,
+  BudgetOverview,
+  FinanceSummary,
+  IndividualAccountItem,
+  MoneyOwnership,
+  PaymentChannel,
+  PaymentHistoryItem,
+  StudentDebtItem,
+} from '@/types/finance';
 
 import PageIntro from '@/components/ui/PageIntro.vue';
 import StateBlock from '@/components/ui/StateBlock.vue';
 import SkeletonRows from '@/components/ui/SkeletonRows.vue';
-// 📊 [FIN-V2 / P6.4] เงินของห้อง "ตอนนี้" + ทางลัดที่ backend กำหนด
-import MoneyOwnershipCards from '@/components/finance/MoneyOwnershipCards.vue';
-import QuickActions from '@/components/finance/QuickActions.vue';
+import AppEmptyState from '@/components/ui/AppEmptyState.vue';
+import AppSheet from '@/components/ui/AppSheet.vue';
+import AppChip from '@/components/ui/AppChip.vue';
+import RoomBalanceCard from '@/components/finance/RoomBalanceCard.vue';
+import PayerRowItem from '@/components/finance/PayerRowItem.vue';
+import FinanceToolsCard from '@/components/finance/FinanceToolsCard.vue';
+import ReceiveMoneyModal from '@/components/finance/ReceiveMoneyModal.vue';
+import MyBillDetailSheet from '@/components/finance/MyBillDetailSheet.vue';
+import SrIcon from '@/components/syncroom/SrIcon.vue';
+import SrAvatar from '@/components/syncroom/SrAvatar.vue';
+import SrWalletArt from '@/components/syncroom/SrWalletArt.vue';
 
 import { useAuthStore } from '@/stores/auth';
 import { monthToRange, todayThaiYearMonth } from '@/utils/period';
+import { daysFromThaiToday, formatThaiDate, formatThaiDateTime, relativeThaiDay } from '@/utils/datetime';
+import { formatMoney } from '@/utils/money';
+import { filterPayers } from '@/utils/payerSearch';
 import { downloadBlob } from '@/utils/download';
 import { createLatestGuard } from '@/utils/latest';
 import { useDialog } from '@/composables/useDialog';
-import { CHART_COLORS, UI_COLOR } from '@/constants/theme'
-
-ChartJS.register(Title, Tooltip, Legend, ArcElement, CategoryScale);
+import { CHART_COLORS } from '@/constants/theme';
 
 const authStore = useAuthStore();
 const dialog = useDialog();
-const currentServerId = authStore.currentRoomId!;
+const currentRoomId = authStore.currentRoomId!;
 const currentUserName = authStore.currentUserName || 'ผู้ดูแลระบบ';
+const canManageFinance = computed(() => authStore.canManageFinance);
 
+// ── มุมมองหลัก: ผู้ดูแลเริ่มที่การเงินห้อง · สมาชิกเริ่มที่ยอดส่วนตัว ──────────
+type ViewMode = 'room' | 'personal';
+const viewMode = ref<ViewMode>(canManageFinance.value ? 'room' : 'personal');
+
+// ── State: มุมการเงินห้อง ───────────────────────────────────────────────────
 const summary = ref<FinanceSummary | null>(null);
 const accounts = ref<Account[]>([]);
-// 📊 [FIN-V2 / P6.4] snapshot เงินของห้อง ณ ตอนนี้ — ยิงพร้อม summary/accounts
-//    ใน `Promise.all` ชุดเดียว เพื่อให้ตัวเลขทั้งหน้าจอมาจากช่วงเวลาเดียวกัน
 const ownership = ref<MoneyOwnership | null>(null);
-const isLoading = ref(true);
+const pendingPayers = ref<IndividualAccountItem[]>([]);
+const recentHistory = ref<PaymentHistoryItem[]>([]);
 
-// สถานะผิดพลาดสำหรับ StateBlock (แสดงผลเท่านั้น ไม่กระทบการเรียก API)
-const hasError = ref(false);
+const isLoadingRoom = ref(false);
+const hasRoomError = ref(false);
+const roomLoadedOnce = ref(false);
 
+const payerSearch = ref('');
+const isToolsSheetOpen = ref(false);
+const isPayerPickerOpen = ref(false);
+const pickerSearch = ref('');
+
+// โมดัลรับเงินตัวเดิม (เปิดทันทีเมื่อแตะชื่อใน "รอรับเงิน")
+const receiveModalOpen = ref(false);
+const receiveTarget = ref<{ studentId: number; studentName: string } | null>(null);
+
+// ── State: มุมการเงินของฉัน (สมาชิก) ────────────────────────────────────────
+const myDebts = ref<StudentDebtItem[]>([]);
+const myTotalPending = ref(0);
+const myCreditBalance = ref(0);
+const myReadyToApply = ref(0);
+const myStudentName = ref('');
+const myNotLinked = ref(false);
+const paymentChannels = ref<PaymentChannel[]>([]);
+const isChannelsSheetOpen = ref(false);
+const selectedMyBill = ref<StudentDebtItem | null>(null);
+const isMyBillSheetOpen = ref(false);
+
+// PromptPay QR จริงสำหรับหน้าวิธีชำระเงิน (revoke object URL เมื่อปิด/เปลี่ยน)
+const channelQrId = ref<number | null>(null);
+const channelQrUrl = ref<string | null>(null);
+const channelQrLoading = ref(false);
+const channelQrError = ref('');
+
+const revokeChannelQr = () => {
+  if (channelQrUrl.value) {
+    URL.revokeObjectURL(channelQrUrl.value);
+    channelQrUrl.value = null;
+  }
+  channelQrId.value = null;
+  channelQrError.value = '';
+};
+
+const isPromptPayChannel = (ch: PaymentChannel): boolean =>
+  ch.channel_type === 'promptpay' || Boolean(ch.promptpay_id_masked);
+
+const toggleChannelQr = async (ch: PaymentChannel) => {
+  if (channelQrId.value === ch.id && channelQrUrl.value) {
+    revokeChannelQr();
+    return;
+  }
+  revokeChannelQr();
+  channelQrId.value = ch.id;
+  channelQrLoading.value = true;
+  channelQrError.value = '';
+  try {
+    const amountForQr =
+      ch.qr_mode === 'fixed' && myRemainingAfterCredit.value > 0
+        ? myRemainingAfterCredit.value
+        : undefined;
+    const blob = await FinanceService.getPaymentChannelQr(currentRoomId, ch.id, amountForQr);
+    channelQrUrl.value = URL.createObjectURL(blob);
+  } catch (err) {
+    channelQrError.value =
+      err instanceof Error && err.message ? err.message : 'ไม่สามารถสร้าง QR พร้อมเพย์ได้';
+  } finally {
+    channelQrLoading.value = false;
+  }
+};
+
+const openMyBill = (item: StudentDebtItem) => {
+  selectedMyBill.value = item;
+  isMyBillSheetOpen.value = true;
+};
+
+watch(isChannelsSheetOpen, (open) => {
+  if (!open) revokeChannelQr();
+});
+
+onBeforeUnmount(revokeChannelQr);
+
+const isLoadingPersonal = ref(false);
+const hasPersonalError = ref(false);
+const personalErrorMessage = ref('');
+const personalLoadedOnce = ref(false);
+
+// ── เดือน/ปีสำหรับสรุปรายเดือน + งบประมาณ + ส่งออก ──────────────────────────
+type ExportKind = 'summary' | 'journal';
 const isExporting = ref(false);
 const isExportMenuOpen = ref(false);
 
-// 📥 Export แต่ละแบบ: 'summary' = สรุปรายการเดิม, 'journal' = สมุดรายวัน (นักบัญชี)
-type ExportKind = 'summary' | 'journal';
-
-// [TIMEZONE] ค่าเริ่มต้นต้องมาจาก "วันนี้ตามเวลาไทย" ไม่ใช่ปฏิทินของอุปกรณ์ผู้ใช้
-// ไม่งั้นเครื่องที่ TZ ไม่ใช่ UTC+7 จะเปิดหน้ามาผิดเดือน แล้วติดป้ายเดือนไทยทับตัวเลขของอีกเดือน
-// (ดู utils/period.todayThaiYearMonth) — ให้ตรงกับ FinancialStatements.vue ที่ใช้ todayIso()
 const initialPeriod = todayThaiYearMonth();
 const selectedMonth = ref(initialPeriod.month);
 const selectedYear = ref(initialPeriod.year);
 
 const thaiMonths = [
   'มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน',
-  'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'
+  'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม',
 ];
 
-// ✨ ปีที่เลือก: ตั้งแต่ปีที่แล้วถึงปีหน้า (รอบปีปัจจุบัน) ไม่ต้องแก้โค้ดทุกปี
-// [TIMEZONE] ใช้ปีไทย (!) ให้เป็นชุดเดียวกับ selectedYear ที่ seed มาจาก todayThaiYearMonth
 const yearOptions = computed(() => {
   const currentYear = todayThaiYearMonth().year;
   return [currentYear - 1, currentYear, currentYear + 1];
 });
 
-// 🏁 กันคำตอบของคำขอเก่ามาทับคำตอบของคำขอใหม่ (ดู utils/latest.ts)
-//    หน้านี้มี **สองตัวโหลดอิสระ** (สรุปหลัก กับแบนเนอร์งบประมาณ) ⇒ ต้องมี guard คนละตัว
-//    ใช้ตัวร่วมกันไม่ได้ เพราะ `begin()` ของตัวหนึ่งจะทำให้อีกตัวกลายเป็น "เก่า" ทันที
-//    แล้วตัวที่ถูกฆ่าจะไม่ปิด `isLoading` ของตัวเอง → สปินเนอร์ค้างถาวร
-const summaryGuard = createLatestGuard();
+// แบนเนอร์งบประมาณ (แยก guard อิสระไม่ถ่วงหน้าหลัก)
+const budgetOverview = ref<BudgetOverview | null>(null);
+const isLoadingBudget = ref(false);
+const isBudgetError = ref(false);
+
+const roomGuard = createLatestGuard();
+const personalGuard = createLatestGuard();
 const budgetGuard = createLatestGuard();
 
-const fetchDashboardData = async () => {
-  // 🏁 ผู้ใช้กวาดเดือน/ปีรัว ๆ ได้ ⇒ คำขอซ้อนกัน และคำตอบไม่ได้กลับตามลำดับที่ส่ง
-  //    `summary` กับ `accounts` เป็น `Promise.all` ชุดเดียวกัน ⇒ ทิ้งทั้งชุดพร้อมกัน
-  //    ไม่งั้นตัวเลขสรุปกับยอดในบัญชีจะมาจากเดือนคนละเดือนในจอเดียวกัน
-  const token = summaryGuard.begin();
+// ── โหลดข้อมูลการเงินห้อง ───────────────────────────────────────────────────
+const fetchRoomData = async () => {
+  const token = roomGuard.begin();
+  isLoadingRoom.value = true;
+  hasRoomError.value = false;
 
-  isLoading.value = true;
-  hasError.value = false;
   try {
-    // ⚠️ ใช้ `summaryGuard` ตัวเดิม (ไม่เพิ่ม guard ที่สาม) — ตัวเลขทั้งสามบล็อก
-    //    อยู่บนจอเดียวกัน ต้องเป็น snapshot ชุดเดียว และ guard ใหม่จะฆ่าคำขอของ
-    //    summary แล้วทำให้ `isLoading` ค้าง (กับดักที่คอมเมนต์ด้านบนเตือนไว้)
-    //    ถ้าตัวใดตัวหนึ่งล้ม ทั้งหน้าจะขึ้น StateBlock error — ยอมรับได้เพราะ
-    //    "เงินของห้อง" คือคำตอบหลักของหน้า ถ้าขาดตัวใดไปตัวเลขจะขัดกัน
-    const [summaryRes, accountsRes, ownershipRes] = await Promise.all([
-      FinanceService.getSummary(currentServerId, selectedMonth.value, selectedYear.value),
-      FinanceService.getAccounts(currentServerId),
-      FinanceService.getMoneyOwnership(currentServerId)
+    const corePromise = Promise.all([
+      FinanceService.getSummary(currentRoomId, selectedMonth.value, selectedYear.value),
+      FinanceService.getAccounts(currentRoomId),
+      FinanceService.getMoneyOwnership(currentRoomId),
+      FinanceService.getPaymentHistory(currentRoomId, { limit: 5 }),
     ]);
-    if (!summaryGuard.isCurrent(token)) return;
+
+    const payersPromise = canManageFinance.value
+      ? FinanceService.getIndividualAccounts(currentRoomId, { status: 'outstanding' })
+      : Promise.resolve(null);
+
+    const [[summaryRes, accountsRes, ownershipRes, historyRes], payersRes] = await Promise.all([
+      corePromise,
+      payersPromise,
+    ]);
+
+    if (!roomGuard.isCurrent(token)) return;
     summary.value = summaryRes;
     accounts.value = accountsRes;
     ownership.value = ownershipRes;
+    recentHistory.value = historyRes.items;
+    pendingPayers.value = payersRes
+      ? payersRes.items.filter((item) => Number(item.outstanding_total || 0) > 0)
+      : [];
+    roomLoadedOnce.value = true;
   } catch (error) {
-    // error ของคำขอเก่าไม่ควรขึ้นจอ ถ้าคำขอใหม่กว่าไปถึงแล้ว
-    if (!summaryGuard.isCurrent(token)) return;
-    console.error('Failed to fetch dashboard data:', error);
-    hasError.value = true;
+    if (!roomGuard.isCurrent(token)) return;
+    console.error('Failed to fetch room finance data:', error);
+    hasRoomError.value = true;
   } finally {
-    if (summaryGuard.isCurrent(token)) isLoading.value = false;
+    if (roomGuard.isCurrent(token)) isLoadingRoom.value = false;
   }
 };
-
-const chartData = computed(() => {
-  if (!summary.value || summary.value.expense_breakdown.length === 0) {
-    return {
-      labels: ['ยังไม่มีรายจ่าย'],
-      datasets: [{
-        data: [1],
-        backgroundColor: [UI_COLOR.border],
-        borderWidth: 0
-      }]
-    };
-  }
-
-  return {
-    labels: summary.value.expense_breakdown.map(item => item.category_name),
-    datasets: [{
-      data: summary.value.expense_breakdown.map(item => item.total_amount),
-      // 🎨 เฉดน้ำเงิน brand ไล่ระดับแล้วจางลงเป็นเทา (ไม่ใช้สีรุ้ง)
-      backgroundColor: [
-        ...CHART_COLORS
-      ],
-      borderWidth: 0,
-      hoverOffset: 6
-    }]
-  };
-});
-
-const chartOptions: ChartOptions<'doughnut'> = {
-  responsive: true,
-  maintainAspectRatio: false,
-  plugins: {
-    legend: {
-      position: 'bottom',
-      labels: {
-        usePointStyle: true,
-        padding: 20,
-        boxWidth: 8,
-        font: {
-          family: "'Noto Sans Thai', sans-serif",
-          size: 11,
-          weight: 'bold'
-        },
-        color: UI_COLOR.neutral
-      }
-    },
-    tooltip: {
-      enabled: () => (summary.value?.expense_breakdown.length ?? 0) > 0,
-      backgroundColor: 'rgba(31, 35, 40, 0.92)', // ink-1
-      titleFont: { family: "'Noto Sans Thai', sans-serif", size: 13 },
-      bodyFont: { family: "'Noto Sans Thai', sans-serif", size: 13, weight: 'bold' },
-      padding: 12,
-      cornerRadius: 12,
-      displayColors: true,
-      boxPadding: 6
-    }
-  },
-  cutout: '75%',
-  animation: {
-    animateScale: true,
-    animateRotate: true
-  }
-};
-
-const formatNumber = (num: number) => {
-  return new Intl.NumberFormat('th-TH', { minimumFractionDigits: 2 }).format(num);
-};
-
-// ==========================================
-// 💰 งบประมาณ (F2) — แบนเนอร์เตือนเกินงบ
-// ==========================================
-//
-// ⚠️ แยกสถานะโหลดของตัวเองออกจาก `isLoading` ของหน้าอย่างจงใจ
-//    ถ้าเอาไปรวมกับ skeleton หลัก ผู้ใช้จะเสียเวลารอหน้าโหลดทั้งหน้าเพราะ "ของแถม"
-//    ที่แค่เป็นคำเตือน — ยิงไม่สำเร็จก็แค่ไม่ต้องมีแบนเนอร์ ไม่ใช่หน้าที่พัง
-const budgetOverview = ref<BudgetOverview | null>(null);
-const isLoadingBudget = ref(true);
-const isBudgetError = ref(false);
 
 const fetchBudgetOverview = async () => {
-  // 🏁 เป็นตัวโหลดที่สองของหน้า ⇒ ต้องมี token ของตัวเอง (ดูคำอธิบายที่ `summaryGuard`)
-  //    เบากว่าตัวหลักแต่ไม่ใช่ของประดับ: `budgetOverview` เป็นค่าที่ **ซ่อนแบนเนอร์เตือนเกินงบ**
-  //    ⇒ ถ้าคำตอบเก่ามาทับ = แบนเนอร์หายไปทั้งที่เดือนที่กำลังดูอยู่มีการใช้งบเกิน
   const token = budgetGuard.begin();
-
   isLoadingBudget.value = true;
   isBudgetError.value = false;
   try {
-    // ใช้เดือน/ปีที่ผู้ใช้เลือกอยู่ ไม่ใช่เดือนนี้เสมอ — แบนเนอร์ต้องพูดถึงช่วงที่กำลังดู
     const range = monthToRange(selectedYear.value, selectedMonth.value);
     const res = await FinanceService.getBudgetOverview(
-      currentServerId,
+      currentRoomId,
       range.startDate,
-      range.endDate
+      range.endDate,
     );
     if (!budgetGuard.isCurrent(token)) return;
     budgetOverview.value = res;
   } catch (error) {
     if (!budgetGuard.isCurrent(token)) return;
-    // 403 (ไม่ใช่สมาชิกห้อง) หรือ 404 (resolve ห้องไม่ได้) เป็นเรื่องปกติ — ไม่ต้องรบกวนผู้ใช้
     console.error('Failed to fetch budget overview:', error);
     isBudgetError.value = true;
   } finally {
@@ -207,35 +243,165 @@ const fetchBudgetOverview = async () => {
   }
 };
 
-// 📥 สร้างลิงก์ดาวน์โหลดจาก Blob แล้วคลิกให้เบราว์เซอร์โหลดไฟล์ — ตัวช่วยกลางดู utils/download.ts
-// 📥 ส่งออกของเดือนที่เลือกเป็นไฟล์ Excel ตามชนิดที่เลือก
-//   'summary' = สรุปรายการแบบเดิม (POST /finance/export)
-//   'journal' = สมุดรายวันทั่วไปสำหรับนักบัญชี (GET /finance/export/journal)
+// ── โหลดข้อมูลการเงินของฉัน (แยกจากคำขอของห้อง) ────────────────────────────
+const fetchPersonalData = async () => {
+  const token = personalGuard.begin();
+  isLoadingPersonal.value = true;
+  hasPersonalError.value = false;
+  myNotLinked.value = false;
+  personalErrorMessage.value = '';
+
+  try {
+    const [debtsRes, channelsRes] = await Promise.all([
+      FinanceService.getMyDebts(currentRoomId),
+      FinanceService.getPaymentChannels(currentRoomId).catch(() => [] as PaymentChannel[]),
+    ]);
+    if (!personalGuard.isCurrent(token)) return;
+    myDebts.value = debtsRes.debts;
+    myTotalPending.value = debtsRes.total_pending_amount;
+    myCreditBalance.value = debtsRes.credit_balance ?? 0;
+    myReadyToApply.value = debtsRes.ready_to_apply ?? 0;
+    myStudentName.value = debtsRes.student_name;
+    paymentChannels.value = channelsRes.filter((ch) => ch.is_active);
+    personalLoadedOnce.value = true;
+  } catch (err) {
+    if (!personalGuard.isCurrent(token)) return;
+    if (apiStatus(err) === 404) {
+      myNotLinked.value = true;
+      personalLoadedOnce.value = true;
+    } else {
+      hasPersonalError.value = true;
+      personalErrorMessage.value =
+        err instanceof Error && err.message ? err.message : 'โหลดข้อมูลการเงินไม่สำเร็จ';
+    }
+  } finally {
+    if (personalGuard.isCurrent(token)) isLoadingPersonal.value = false;
+  }
+};
+
+// ── การกรองรายชื่อ "รอรับเงิน" (ค้นเลขที่ตรงตัวไม่ติดยอดเงิน) ────────────────
+const filteredPayers = computed(() => filterPayers(pendingPayers.value, payerSearch.value));
+const filteredPickerPayers = computed(() => filterPayers(pendingPayers.value, pickerSearch.value));
+
+const openReceiveFor = (item: IndividualAccountItem) => {
+  isPayerPickerOpen.value = false;
+  receiveTarget.value = { studentId: item.student_id, studentName: item.name };
+  receiveModalOpen.value = true;
+};
+
+const closeReceiveModal = () => {
+  receiveModalOpen.value = false;
+};
+
+const handleReceiveSaved = () => {
+  void fetchRoomData();
+  if (personalLoadedOnce.value) void fetchPersonalData();
+};
+
+const switchMode = (target: ViewMode) => {
+  if (viewMode.value === target) return;
+  viewMode.value = target;
+  if (target === 'room' && !roomLoadedOnce.value) {
+    void fetchRoomData();
+    void fetchBudgetOverview();
+  } else if (target === 'personal' && !personalLoadedOnce.value) {
+    void fetchPersonalData();
+  }
+};
+
+// ── ข้อมูลส่วนตัว computed ──────────────────────────────────────────────────
+const myRemainingAfterCredit = computed(() =>
+  Math.max(0, Math.round(myTotalPending.value * 100) - Math.round(myReadyToApply.value * 100)) / 100,
+);
+
+const dueBadge = (item: StudentDebtItem): { text: string; classes: string } | null => {
+  if (!item.due_date) return null;
+  const diff = daysFromThaiToday(item.due_date);
+  if (diff === null) return null;
+  if (diff < 0) {
+    return {
+      text: `เลยกำหนด ${Math.abs(diff)} วัน`,
+      classes: 'bg-danger-50 text-danger-700',
+    };
+  }
+  const relative = relativeThaiDay(item.due_date);
+  if (!relative) return null;
+  return { text: `ครบกำหนด${relative}`, classes: 'bg-warn-50 text-warn-800' };
+};
+
+const isFineDebt = (item: StudentDebtItem) =>
+  item.collection_kind === 'fine' || !!item.fine_id;
+
+// ── แถวรายการล่าสุด ────────────────────────────────────────────────────────
+const historyTitle = (item: PaymentHistoryItem): string => {
+  if (item.kind === 'handover' && item.handover) {
+    const from = item.handover.from_account_name || 'กระเป๋าต้นทาง';
+    const to = item.handover.to_account_name || 'กระเป๋าปลายทาง';
+    return `ส่งมอบเงิน · ${from} → ${to}`;
+  }
+  if (item.event) {
+    return item.event.student_name || item.event.payer_name || 'รายการรับเงิน';
+  }
+  return 'รายการการเงิน';
+};
+
+const historySubtitle = (item: PaymentHistoryItem): string => {
+  const when = formatThaiDateTime(item.occurred_at);
+  if (item.kind === 'handover') return `${when} · ส่งมอบเงิน`;
+  if (item.event) {
+    const recNo = item.event.documents[0]?.receipt_no;
+    return recNo ? `${when} · ${recNo}` : `${when} · ใช้เครดิต`;
+  }
+  return when;
+};
+
+const historyAmount = (item: PaymentHistoryItem): number => {
+  if (item.kind === 'handover' && item.handover) return item.handover.amount;
+  if (item.event) {
+    return item.event.amount_received > 0 ? item.event.amount_received : item.event.credit_used;
+  }
+  return 0;
+};
+
+const historyLink = (item: PaymentHistoryItem): string => {
+  const recNo = item.event?.documents[0]?.receipt_no;
+  if (recNo) return `/finance/documents/by-no/${encodeURIComponent(recNo)}`;
+  return '/finance/payment-history';
+};
+
+const monthlyNet = computed(() => {
+  if (!summary.value) return 0;
+  return summary.value.total_income - summary.value.total_expense;
+});
+
+// ── ส่งออก Excel ────────────────────────────────────────────────────────────
 const runExport = async (kind: ExportKind) => {
   if (isExporting.value) return;
-
   isExporting.value = true;
   isExportMenuOpen.value = false;
 
   const isJournal = kind === 'journal';
   void dialog.loading(
-    isJournal ? 'กำลังคราฟต์สมุดรายวัน...' : 'กำลังคราฟต์ไฟล์ Excel...',
+    isJournal ? 'กำลังสร้างสมุดรายวัน...' : 'กำลังสร้างไฟล์ Excel...',
     isJournal
-      ? 'ระบบกำลังรวบรวมรายการเดบิต/เครดิตของเดือนที่เลือกให้คุณ'
-      : 'ระบบกำลังรวบรวมประวัติการทำรายการให้คุณ',
+      ? 'ระบบกำลังรวบรวมรายการเดบิต/เครดิตของเดือนที่เลือก'
+      : 'ระบบกำลังรวบรวมประวัติการทำรายการของเดือนที่เลือก',
   );
 
   try {
     const blob = isJournal
-      ? await FinanceService.exportJournalExcel(currentServerId, selectedMonth.value, selectedYear.value)
+      ? await FinanceService.exportJournalExcel(
+          currentRoomId,
+          selectedMonth.value,
+          selectedYear.value,
+        )
       : await FinanceService.exportTransactionsExcel(
-        currentServerId,
-        selectedMonth.value,
-        selectedYear.value,
-        currentUserName
-      );
+          currentRoomId,
+          selectedMonth.value,
+          selectedYear.value,
+          currentUserName,
+        );
 
-    // ตั้งชื่อไฟล์สวยๆ (ใช้เดือน/ปีที่เลือกบนหน้า)
     const mm = String(selectedMonth.value).padStart(2, '0');
     const beYear = selectedYear.value + 543;
     const filename = isJournal
@@ -243,20 +409,16 @@ const runExport = async (kind: ExportKind) => {
       : `ประวัติการเงิน_${mm}-${beYear}.xlsx`;
 
     downloadBlob(blob, filename);
-
     dialog.close();
     await dialog.fire({
       icon: 'success',
       title: 'สำเร็จ!',
       text: 'ดาวน์โหลดไฟล์ Excel เรียบร้อยแล้ว',
-      timer: 1500
+      timer: 1500,
     });
   } catch (error) {
     console.error(error);
     dialog.close();
-    // แสดงข้อความจริงจาก backend ก่อน — interceptor ใน `services/api.ts` คลี่ Blob error body
-    // ออกมาเป็นภาษาไทยแล้ว (คำขอนี้เป็น `responseType: 'blob'` จึงเข้าเส้นทางนั้น)
-    // ถ้าทับด้วยข้อความกลาง ๆ ผู้ใช้จะไม่รู้ว่าติดสิทธิ์ (403) หรือแค่ลองใหม่ก็หาย
     void dialog.alert(
       'เกิดข้อผิดพลาด',
       error instanceof Error && error.message
@@ -270,451 +432,721 @@ const runExport = async (kind: ExportKind) => {
 };
 
 onMounted(() => {
-  fetchDashboardData();
-  // ไม่ await — แบนเนอร์งบประมาณต้องไม่ถ่วง skeleton หลัก
-  void fetchBudgetOverview();
+  if (viewMode.value === 'room') {
+    void fetchRoomData();
+    void fetchBudgetOverview();
+  } else {
+    void fetchPersonalData();
+  }
 });
 
 watch([selectedMonth, selectedYear], () => {
-  fetchDashboardData();
-  void fetchBudgetOverview();
+  if (viewMode.value === 'room') {
+    void fetchRoomData();
+    void fetchBudgetOverview();
+  }
 });
 </script>
 
 <template>
-  <div class="space-y-4 sm:space-y-5">
+  <div>
     <PageIntro
-      :description="`สรุปการเงินประจำเดือน ${thaiMonths[selectedMonth - 1]} ${selectedYear + 543}`"
+      :title="viewMode === 'room' ? 'การเงินห้อง' : 'การเงินของฉัน'"
     >
       <template #actions>
-        <!-- ตัวกรองเดือน/ปี -->
-        <div class="relative w-[calc(50%_-_0.25rem)] sm:w-auto">
-          <select v-model="selectedMonth" class="field appearance-none pe-9 sm:w-36" aria-label="เลือกเดือน">
-            <option v-for="(month, index) in thaiMonths" :key="index" :value="index + 1">
-              {{ month }}
-            </option>
-          </select>
-          <i
-            class="bi bi-chevron-down pointer-events-none absolute inset-y-0 end-3 flex items-center text-xs text-ink-3"
-            aria-hidden="true"
-          ></i>
-        </div>
+        <button
+          v-if="viewMode === 'room'"
+          type="button"
+          class="sr-link"
+          @click="switchMode('personal')"
+        >
+          <span>บิลของฉัน</span>
+        </button>
 
-        <div class="relative w-[calc(50%_-_0.25rem)] sm:w-auto">
-          <select v-model="selectedYear" class="field appearance-none pe-9 sm:w-32" aria-label="เลือกปีการศึกษา">
-            <option v-for="y in yearOptions" :key="y" :value="y">
-              พ.ศ. {{ y + 543 }}
-            </option>
-          </select>
-          <i
-            class="bi bi-chevron-down pointer-events-none absolute inset-y-0 end-3 flex items-center text-xs text-ink-3"
-            aria-hidden="true"
-          ></i>
-        </div>
+        <button
+          v-else
+          type="button"
+          class="btn-soft-ui"
+          @click="switchMode('room')"
+        >
+          <SrIcon name="wallet" :size="18" />
+          <span>เงินห้อง</span>
+        </button>
 
-        <!-- 📥 ปุ่มส่งออก Excel (ตามเดือน/ปีที่เลือก) — Dropdown เลือกแบบสรุปรายการ หรือสมุดรายวัน -->
-        <div class="relative w-full sm:w-auto">
-          <button
-            @click="isExportMenuOpen = !isExportMenuOpen"
-            :disabled="isExporting"
-            class="btn-primary w-full sm:w-auto"
-            title="ส่งออกข้อมูลการเงินของเดือนนี้เป็น Excel"
-          >
-            <i class="bi bi-file-earmark-excel" aria-hidden="true"></i>
-            <span>ส่งออก Excel</span>
-            <i class="bi bi-chevron-down text-xs" aria-hidden="true"></i>
-          </button>
-
-          <!-- Overlay ไว้ปิดเมนูเมื่อคลิกข้างนอก -->
-          <div v-if="isExportMenuOpen" class="fixed inset-0 z-20" @click="isExportMenuOpen = false"></div>
-
-          <!-- Dropdown Menu: 2 ตัวเลือก -->
-          <div
-            v-if="isExportMenuOpen"
-            class="absolute end-0 top-full z-30 mt-2 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-card border border-line bg-surface"
-          >
-            <!-- แบบที่ 1: สรุปรายการ (แบบปกติ) -->
-            <button
-              @click="runExport('summary')"
-              class="group flex w-full items-center gap-3 p-3.5 text-left transition-colors hover:bg-canvas active:scale-[0.99]"
-              title="ดาวน์โหลดสรุป รายรับ/รายจ่าย + ยอดคงเหลือรายบัญชี"
-            >
-              <div
-                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-control bg-brand-50 text-brand-700 transition-colors group-hover:bg-brand-700 group-hover:text-white"
-              >
-                <i class="bi bi-file-earmark-excel text-xl" aria-hidden="true"></i>
-              </div>
-              <div class="min-w-0 flex-1">
-                <p class="truncate text-sm font-bold text-ink">ดาวน์โหลดสรุปรายการ (แบบปกติ)</p>
-                <p class="mt-0.5 text-xs text-ink-3">รายรับ/รายจ่าย แยกหมวดหมู่ + ยอดคงเหลือบัญชี</p>
-              </div>
-              <i class="bi bi-chevron-right shrink-0 self-center text-line" aria-hidden="true"></i>
-            </button>
-
-            <div class="mx-4 border-t border-line"></div>
-
-            <!-- แบบที่ 2: สมุดรายวัน (แบบนักบัญชี) -->
-            <button
-              @click="runExport('journal')"
-              class="group flex w-full items-center gap-3 p-3.5 text-left transition-colors hover:bg-canvas active:scale-[0.99]"
-              title="ดาวน์โหลดสมุดรายวันทั่วไป (เดบิต/เครดิต) สำหรับนักบัญชี"
-            >
-              <div
-                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-control bg-canvas text-ink-3 transition-colors group-hover:bg-ink group-hover:text-white"
-              >
-                <i class="bi bi-journal-text text-xl" aria-hidden="true"></i>
-              </div>
-              <div class="min-w-0 flex-1">
-                <p class="truncate text-sm font-bold text-ink">ดาวน์โหลดสมุดรายวัน (แบบนักบัญชี)</p>
-                <p class="mt-0.5 text-xs text-ink-3">รายการ เดบิต/เครดิต รายบัญชี (สมุดรายวันทั่วไป)</p>
-              </div>
-              <i class="bi bi-chevron-right shrink-0 self-center text-line" aria-hidden="true"></i>
-            </button>
-          </div>
-        </div>
+        <button
+          v-if="viewMode === 'room'"
+          type="button"
+          class="btn-ghost-ui sr-mobile-only"
+          @click="isToolsSheetOpen = true"
+        >
+          <SrIcon name="grid" :size="18" />
+          <span>เครื่องมือ</span>
+        </button>
       </template>
     </PageIntro>
 
-    <!--
-      🚨 แบนเนอร์เตือนเกินงบ — อยู่นอก skeleton หลักโดยเจตนา
-      โผล่ทันทีที่ข้อมูลงบมาถึง ไม่ต้องรอให้หน้าโหลดครบ (และเงียบ ๆ ถ้ายิงไม่สำเร็จ)
-    -->
-    <!--
-      📌 P1.10 — แบนเนอร์นี้ "บอกจำนวน" ⇒ ปลายทางต้องกรองเหลือเท่าที่บอก (กฎ 1:1)
-         พาไปเดือน/ปีที่กำลังดูก่อนนี้ด้วย ไม่ใช่เดือนปัจจุบันของ BudgetList
-         (ยอด over_count คำนวณจาก monthToRange(selectedYear, selectedMonth) ด้านล่าง)
-    -->
-    <RouterLink
-      v-if="!isLoadingBudget && !isBudgetError && (budgetOverview?.over_count ?? 0) > 0"
-      :to="{ path: '/finance/budgets', query: { over: '1', month: selectedMonth, year: selectedYear } }"
-      :aria-label="`ดูงบที่ใช้เกิน ${budgetOverview?.over_count ?? 0} หมวดของเดือนนี้`"
-      class="page-card flex items-center gap-3 border-s-4 border-s-danger-500 p-3.5 transition-colors hover:bg-danger-50/40 active:scale-[0.99] sm:p-4"
-    >
-      <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-control bg-danger-50 text-danger-600">
-        <i class="bi bi-exclamation-octagon-fill text-xl" aria-hidden="true"></i>
-      </span>
-      <span class="min-w-0 flex-1">
-        <span class="block text-sm font-bold text-danger-700">
-          มี {{ budgetOverview?.over_count }} หมวดที่ใช้เกินงบเดือนนี้
-        </span>
-        <span class="block truncate text-xs text-ink-3">
-          ใช้ไป {{ formatNumber(budgetOverview?.total_used ?? 0) }} จากงบ
-          {{ formatNumber(budgetOverview?.total_budget ?? 0) }} บาท — กดเพื่อดูรายละเอียด
-        </span>
-      </span>
-      <i class="bi bi-chevron-right shrink-0 text-danger-400" aria-hidden="true"></i>
-    </RouterLink>
+    <!-- ═══════════════════════════════════════════════════════════════════ -->
+    <!-- มุมมอง 1: การเงินของฉัน (ตรงกับ personalFinance() ในพรีวิว)         -->
+    <!-- ═══════════════════════════════════════════════════════════════════ -->
+    <template v-if="viewMode === 'personal'">
+      <SkeletonRows v-if="isLoadingPersonal" :rows="3" height="h-20" />
 
-    <!-- สถานะโหลด / ผิดพลาด -->
-    <SkeletonRows v-if="isLoading" :rows="4" height="h-24" />
-    <StateBlock v-else-if="hasError || !summary" variant="error" @retry="fetchDashboardData" />
+      <StateBlock
+        v-else-if="hasPersonalError"
+        variant="error"
+        title="โหลดไม่สำเร็จ"
+        :hint="personalErrorMessage || 'ไม่สามารถอ่านข้อมูลการเงินส่วนตัวได้ในขณะนี้'"
+        @retry="fetchPersonalData"
+      />
 
-    <template v-else>
-      <!--
-        📊 P6.4 — "ห้องมีเงินของตัวเองเท่าไหร่" ต้องอยู่บนสุด: เป็นคำถามที่ผู้ใช้
-        เปิดหน้านี้มาถามบ่อยที่สุด และ KPI ด้านล่าง (`net_worth`) เป็นคนละความหมาย
-        (รวมลูกหนี้) ⇒ ถ้าอยู่ต่ำกว่านี้ผู้ใช้จะอ่านตัวเลขผิดตัว
-      -->
-      <MoneyOwnershipCards :ownership="ownership" :is-loading="isLoading" />
+      <AppEmptyState
+        v-else-if="myNotLinked"
+        icon="bi-person-badge"
+        title="ยังไม่พบรายชื่อนักเรียนของคุณในห้องนี้"
+        hint="บัญชีนี้ยังไม่ได้ผูกกับทะเบียนนักเรียน จึงยังไม่มีบิลส่วนตัวให้แสดง — กดดูเงินห้องเพื่อตรวจสอบยอดรวมของห้องได้"
+      />
 
-      <!-- KPI การเงิน: ยอดคงเหลือ / ค้างชำระ / รายรับ / รายจ่าย -->
-      <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div class="page-card col-span-2 border-s-4 border-s-brand-700 p-3.5 sm:p-5 lg:col-span-1">
-          <!-- ⚠️ `net_worth` รวมลูกหนี้/สินทรัพย์อื่น — ไม่ใช่เงินสดในมือ
-               (เงินสดจริงอยู่ในการ์ด "เงินของห้อง" ด้านบน) ⇒ ห้ามใช้คำว่า "คงเหลือรวม" -->
-          <p class="text-caption font-bold text-ink-3">มูลค่าสุทธิ (รวมลูกหนี้)</p>
-          <p class="num mt-2 break-words text-2xl font-bold text-ink sm:text-3xl">
-            <span class="me-1 text-lg text-ink-3">฿</span>{{ formatNumber(summary.net_worth) }}
-          </p>
-        </div>
-
-        <div class="page-card col-span-2 p-3.5 sm:p-5 lg:col-span-1">
-          <p class="flex items-center gap-1.5 text-caption font-bold text-ink-3">
-            <i class="bi bi-hourglass-split text-warn-600" aria-hidden="true"></i>
-            ยอดที่เพื่อนค้างจ่ายรวม
-          </p>
-          <p class="num mt-2 break-words text-2xl font-bold text-warn-700 sm:text-3xl">
-            <span class="me-1 text-lg text-warn-500/70">฿</span>{{ formatNumber(summary.pending_collection_amount) }}
-          </p>
-        </div>
-
-        <div class="page-card p-3.5 sm:p-5">
-          <p class="flex items-center gap-1.5 text-caption font-bold text-ink-3">
-            <i class="bi bi-graph-up-arrow text-ok-600" aria-hidden="true"></i>
-            รายรับเดือนนี้
-          </p>
-          <p class="num mt-2 break-words text-base font-bold text-ok-600 sm:text-2xl">
-            +{{ formatNumber(summary.total_income) }}
-          </p>
-        </div>
-
-        <div class="page-card p-3.5 sm:p-5">
-          <p class="flex items-center gap-1.5 text-caption font-bold text-ink-3">
-            <i class="bi bi-graph-down-arrow text-danger-600" aria-hidden="true"></i>
-            รายจ่ายเดือนนี้
-          </p>
-          <p class="num mt-2 break-words text-base font-bold text-danger-600 sm:text-2xl">
-            -{{ formatNumber(summary.total_expense) }}
-          </p>
-        </div>
-      </div>
-
-      <!-- 🚀 P6.4 — ทางลัดหลักที่ backend กำหนด (รับเงิน/จ่าย/รายได้/ส่งมอบ/ปิดงบ) -->
-      <QuickActions :actions="ownership?.quick_actions ?? []" />
-
-      <!-- ทางลัด -->
-      <div class="page-card p-4 sm:p-5">
-        <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <RouterLink
-            to="/finance/documents"
-            class="flex flex-col items-center gap-1.5 rounded-control border border-line px-2 py-2.5 text-center transition-colors hover:bg-canvas active:scale-[0.97]"
-          >
-            <span class="flex h-9 w-9 items-center justify-center rounded-control bg-brand-50 text-brand-700">
-              <i class="bi bi-receipt text-xl" aria-hidden="true"></i>
-            </span>
-            <span class="text-xs font-bold text-ink-3">บิล / ใบเสร็จ</span>
-          </RouterLink>
-
-          <RouterLink
-            to="/finance/collections"
-            class="flex flex-col items-center gap-1.5 rounded-control border border-line px-2 py-2.5 text-center transition-colors hover:bg-canvas active:scale-[0.97]"
-          >
-            <span class="flex h-9 w-9 items-center justify-center rounded-control bg-brand-50 text-brand-700">
-              <i class="bi bi-box-seam text-xl" aria-hidden="true"></i>
-            </span>
-            <span class="text-xs font-bold text-ink-3">โปรเจกต์เก็บเงิน</span>
-          </RouterLink>
-
-          <RouterLink
-            to="/finance/individual-accounts?status=outstanding"
-            class="flex flex-col items-center gap-1.5 rounded-control border border-line px-2 py-2.5 text-center transition-colors hover:bg-canvas active:scale-[0.97]"
-          >
-            <span class="flex h-9 w-9 items-center justify-center rounded-control bg-brand-50 text-brand-700">
-              <i class="bi bi-exclamation-triangle text-xl" aria-hidden="true"></i>
-            </span>
-            <span class="text-xs font-bold text-ink-3">สรุปยอดค้างจ่าย</span>
-          </RouterLink>
-
-          <!-- Admin Only: ถ้าไม่ใช่แอดมิน ช่องนี้แสดงแบบปิดการใช้งาน -->
-          <div
-            v-if="!authStore.isAdmin"
-            class="flex flex-col items-center gap-1.5 rounded-control border border-line bg-canvas px-2 py-2.5 text-center"
-          >
-            <span class="flex h-9 w-9 items-center justify-center rounded-control bg-canvas text-ink-3">
-              <i class="bi bi-gear text-xl" aria-hidden="true"></i>
-            </span>
-            <span class="text-xs font-bold text-ink-3">ตั้งค่า (แอดมิน)</span>
-          </div>
-
-          <RouterLink
-            v-else
-            to="/finance/settings"
-            class="flex flex-col items-center gap-1.5 rounded-control border border-line px-2 py-2.5 text-center transition-colors hover:bg-canvas active:scale-[0.97]"
-          >
-            <span class="flex h-9 w-9 items-center justify-center rounded-control bg-canvas text-ink-3">
-              <i class="bi bi-gear text-xl" aria-hidden="true"></i>
-            </span>
-            <span class="text-xs font-bold text-ink-3">ตั้งค่าการเงิน</span>
-          </RouterLink>
-        </div>
-
-        <!--
-          งบการเงิน — เป็นลิงก์เต็มความกว้าง ไม่ยัดเป็นช่องที่ 5 ในกริด
-          เพราะกริดเป็น grid-cols-2/sm:grid-cols-4 และมีของอยู่ 4 ช่องพอดี
-          ช่องที่ 5 จะลอยโดดคนเดียวทั้งบนมือถือและ desktop
-        -->
-        <RouterLink
-          to="/finance/statements"
-          class="mt-2 flex min-h-11 items-center gap-3 rounded-control border border-line px-3 py-2.5 transition-colors hover:bg-canvas active:scale-[0.97]"
-        >
-          <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-brand-50 text-brand-700">
-            <i class="bi bi-clipboard-data text-xl" aria-hidden="true"></i>
-          </span>
-          <span class="min-w-0 flex-1">
-            <span class="block truncate text-sm font-bold text-ink-2">งบการเงิน</span>
-            <span class="block truncate text-xs text-ink-3">งบทดลอง · กำไรขาดทุน · งบดุล</span>
-          </span>
-          <i class="bi bi-chevron-right shrink-0 text-ink-3" aria-hidden="true"></i>
-        </RouterLink>
-
-        <!-- งบประมาณ — ลิงก์เต็มความกว้างเหมือนงบการเงิน (กริด 4 ช่องเดิมเต็มพอดี) -->
-        <RouterLink
-          to="/finance/budgets"
-          class="mt-2 flex min-h-11 items-center gap-3 rounded-control border border-line px-3 py-2.5 transition-colors hover:bg-canvas active:scale-[0.97]"
-        >
-          <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-brand-50 text-brand-700">
-            <i class="bi bi-piggy-bank text-xl" aria-hidden="true"></i>
-          </span>
-          <span class="min-w-0 flex-1">
-            <span class="block truncate text-sm font-bold text-ink-2">งบประมาณ</span>
-            <span class="block truncate text-xs text-ink-3">
-              วงเงินต่อหมวด · ยอดใช้จริง · เตือนก่อนเกิน
-            </span>
-          </span>
-          <!--
-            ตัวเลขเกินงบเป็นสัญญาณ ไม่ใช่ป้ายตกแต่ง — โชว์เฉพาะเมื่อมีของจริง
-            🔒 ตัวไทล์นี้ "ไม่กรอง" โดยเจตนา: มันคือทางเข้างบประมาณทั้งหมด (ชื่อไทล์คือ "งบประมาณ")
-               ไม่ได้อ้างว่า N=จำนวนแถวปลายทาง — ทางที่กรองแล้วคือแบนเนอร์ด้านบน
-          -->
-          <span
-            v-if="!isLoadingBudget && !isBudgetError && (budgetOverview?.over_count ?? 0) > 0"
-            class="chip shrink-0 bg-danger-50 text-danger-700"
-          >
-            เกิน {{ budgetOverview?.over_count }}
-          </span>
-          <i class="bi bi-chevron-right shrink-0 text-ink-3" aria-hidden="true"></i>
-        </RouterLink>
-
-        <!-- 👤 [FIN-V2 / P1.4] บัญชีรายบุคคล — ทางเข้าใหม่เดียวของยอดค้าง+เครดิต -->
-        <RouterLink
-          to="/finance/individual-accounts"
-          class="mt-2 flex min-h-11 items-center gap-3 rounded-control border border-line px-3 py-2.5 transition-colors hover:bg-canvas active:scale-[0.97]"
-        >
-          <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-brand-50 text-brand-700">
-            <i class="bi bi-person-vcard text-xl" aria-hidden="true"></i>
-          </span>
-          <span class="min-w-0 flex-1">
-            <span class="block truncate text-sm font-bold text-ink-2">บัญชีรายบุคคล</span>
-            <span class="block truncate text-xs text-ink-3">
-              ยอดค้าง เครดิต และรายการเดินบัญชีของนักเรียนแต่ละคน
-            </span>
-          </span>
-          <i class="bi bi-chevron-right shrink-0 text-ink-3" aria-hidden="true"></i>
-        </RouterLink>
-
-        <!-- ใบเสร็จ / ใบแจ้งหนี้ — ลิงก์เต็มความกว้างแบบเดียวกัน (F3) -->
-        <RouterLink
-          to="/finance/documents"
-          class="mt-2 flex min-h-11 items-center gap-3 rounded-control border border-line px-3 py-2.5 transition-colors hover:bg-canvas active:scale-[0.97]"
-        >
-          <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-brand-50 text-brand-700">
-            <i class="bi bi-receipt-cutoff text-xl" aria-hidden="true"></i>
-          </span>
-          <span class="min-w-0 flex-1">
-            <span class="block truncate text-sm font-bold text-ink-2">ใบเสร็จ / ใบแจ้งหนี้</span>
-            <span class="block truncate text-xs text-ink-3">
-              ทะเบียนเอกสาร · พิมพ์ซ้ำได้ · ดาวน์โหลด PDF
-            </span>
-          </span>
-          <i class="bi bi-chevron-right shrink-0 text-ink-3" aria-hidden="true"></i>
-        </RouterLink>
-
-        <!--
-          💰 เงินรับล่วงหน้า — เข้าหน้ารวม "บัญชีรายบุคคล" พร้อมแท็บ "มีเครดิต"
-          (หน้าเดิม `/finance/credits` ถูกยุบแล้ว; route เก่าเป็น redirect มาที่นี่)
-        -->
-        <RouterLink
-          to="/finance/individual-accounts?status=credit"
-          class="mt-2 flex min-h-11 items-center gap-3 rounded-control border border-line px-3 py-2.5 transition-colors hover:bg-canvas active:scale-[0.97]"
-        >
-          <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-brand-50 text-brand-700">
-            <i class="bi bi-piggy-bank text-xl" aria-hidden="true"></i>
-          </span>
-          <span class="min-w-0 flex-1">
-            <span class="block truncate text-sm font-bold text-ink-2">เงินรับล่วงหน้า</span>
-            <span class="block truncate text-xs text-ink-3">
-              เครดิตคงเหลือรายคน · หักปิดบิล · ยังไม่นับเป็นรายได้จนกว่าจะหัก
-            </span>
-          </span>
-          <i class="bi bi-chevron-right shrink-0 text-ink-3" aria-hidden="true"></i>
-        </RouterLink>
-
-        <!-- ⚖️ ค่าปรับ (P5) — อ่านเปิดให้สมาชิก ปุ่มเขียน gate ในหน้าด้วย canManageFinance -->
-        <RouterLink
-          to="/finance/fines"
-          class="mt-2 flex min-h-11 items-center gap-3 rounded-control border border-line px-3 py-2.5 transition-colors hover:bg-canvas active:scale-[0.97]"
-        >
-          <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-brand-50 text-brand-700">
-            <i class="bi bi-shield-exclamation text-xl" aria-hidden="true"></i>
-          </span>
-          <span class="min-w-0 flex-1">
-            <span class="block truncate text-sm font-bold text-ink-2">ค่าปรับ</span>
-            <span class="block truncate text-xs text-ink-3">
-              ออกหลายคน · คำขอยกเว้น/คืนเงิน · ประเภทความผิด
-            </span>
-          </span>
-          <i class="bi bi-chevron-right shrink-0 text-ink-3" aria-hidden="true"></i>
-        </RouterLink>
-
-        <!-- 📊 รายงานอายุหนี้ (P5) — ผู้ค้างชำระทุกบิล ณ วันที่เลือก -->
-        <RouterLink
-          to="/finance/aging"
-          class="mt-2 flex min-h-11 items-center gap-3 rounded-control border border-line px-3 py-2.5 transition-colors hover:bg-canvas active:scale-[0.97]"
-        >
-          <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-brand-50 text-brand-700">
-            <i class="bi bi-bar-chart-steps text-xl" aria-hidden="true"></i>
-          </span>
-          <span class="min-w-0 flex-1">
-            <span class="block truncate text-sm font-bold text-ink-2">รายงานอายุหนี้</span>
-            <span class="block truncate text-xs text-ink-3">
-              ผู้ค้างชำระ · ถังอายุหนี้ · แยกโครงการ/ค่าปรับ
-            </span>
-          </span>
-          <i class="bi bi-chevron-right shrink-0 text-ink-3" aria-hidden="true"></i>
-        </RouterLink>
-      </div>
-
-      <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <!-- กระเป๋าเงินห้อง -->
-        <div class="page-card p-4 sm:p-5 lg:col-span-2">
-          <div class="mb-4 flex items-center justify-between gap-3">
-            <h2 class="section-title flex min-w-0 items-center gap-2">
-              <i class="bi bi-credit-card-2-front text-brand-700" aria-hidden="true"></i>
-              <span class="truncate">กระเป๋าเงินห้อง</span>
+      <div v-else class="sr-money-grid">
+        <!-- บิลค้างชำระส่วนตัว -->
+        <section class="sr-card">
+          <div class="sr-section">
+            <h2>
+              <SrIcon name="doc" :size="21" class="text-brand" />
+              <span>บิลค้างชำระ</span>
+              <span class="sr-count">{{ myDebts.length }}</span>
             </h2>
-            <RouterLink
-              v-if="authStore.isAdmin"
-              to="/finance/settings"
-              class="btn-ghost-ui shrink-0 px-3 py-2 text-xs"
-            >
-              จัดการบัญชี
+            <RouterLink to="/finance/my-debts" class="sr-link">
+              เปิดหน้าบิลเต็ม
             </RouterLink>
           </div>
 
-          <StateBlock
-            v-if="accounts.length === 0"
-            variant="empty"
-            title="ยังไม่มีกระเป๋าเงิน"
-            hint="เพิ่มกระเป๋าเงินได้ที่หน้าตั้งค่าการเงิน"
-          />
-
-          <div v-else class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div
-              v-for="acc in accounts"
-              :key="acc.id"
-              class="flex min-w-0 items-center justify-between gap-3 rounded-control border border-line bg-canvas p-3.5"
-            >
-              <p class="min-w-0 truncate text-base font-bold text-ink">
-                {{ acc.account_name }}
-              </p>
-              <p class="num shrink-0 text-base font-bold text-brand-700">
-                ฿ {{ formatNumber(acc.balance) }}
-              </p>
-            </div>
+          <div v-if="myDebts.length === 0" class="flex flex-col items-center justify-center gap-2 py-10 text-center text-ink-3">
+            <SrIcon name="box" :size="28" />
+            <p class="text-sm font-medium">ไม่มีบิลค้างชำระ</p>
           </div>
-        </div>
 
-        <!-- สัดส่วนรายจ่าย -->
-        <div class="page-card flex flex-col p-4 sm:p-5">
-          <h2 class="section-title mb-4 flex items-center gap-2">
-            <i class="bi bi-pie-chart text-ink-3" aria-hidden="true"></i>
-            สัดส่วนรายจ่าย
-          </h2>
-          <div class="relative h-[240px] w-full sm:h-[280px]">
-            <!-- ป้ายกลางวง เมื่อยังไม่มีรายจ่าย -->
-            <div
-              v-if="!summary?.expense_breakdown.length"
-              class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center"
+          <div v-else class="sr-list">
+            <button
+              v-for="item in myDebts"
+              :key="item.payment_id"
+              type="button"
+              class="sr-item w-full text-left"
+              @click="openMyBill(item)"
             >
-              <i class="bi bi-cup-hot mb-1 text-3xl text-line" aria-hidden="true"></i>
-              <p class="text-xs font-bold text-ink-3">ยังไม่มีรายจ่าย</p>
-            </div>
-            <div class="h-full w-full">
-              <Doughnut :data="chartData" :options="chartOptions" />
-            </div>
+              <span class="sr-badge" :class="isFineDebt(item) ? 'tint' : ''">
+                <SrIcon :name="isFineDebt(item) ? 'flag' : 'doc'" :size="20" />
+              </span>
+              <span class="min-w-0 flex-1">
+                <b class="block break-words text-[0.96rem] font-bold text-ink-1">
+                  {{ item.title }}
+                </b>
+                <small class="mt-0.5 block text-xs text-ink-3">
+                  กำหนด {{ formatThaiDate(item.due_date) }}
+                  <template v-if="dueBadge(item)"> · {{ dueBadge(item)?.text }}</template>
+                </small>
+              </span>
+              <b class="num shrink-0 text-[1.02rem] font-bold text-ink-1">
+                {{ formatMoney(item.amount) }}
+              </b>
+            </button>
           </div>
-        </div>
+        </section>
+
+        <!-- การ์ดยอดส่วนตัว (ขวาบน desktop · พร้อม SrWalletArt) -->
+        <aside class="sr-flow">
+          <section class="sr-balance">
+            <div class="flex min-h-[82px] items-center justify-between gap-3">
+              <div class="min-w-0 flex-1">
+                <span class="text-base font-bold text-brand-900">ยอดค้างของฉัน</span>
+                <p class="font-display num mt-1 break-words text-[2.05rem] font-bold leading-tight text-ink-1">
+                  {{ formatMoney(myTotalPending) }}
+                </p>
+                <p v-if="myStudentName" class="mt-0.5 truncate text-xs text-ink-3">
+                  {{ myStudentName }}
+                </p>
+              </div>
+              <SrWalletArt />
+            </div>
+
+            <div class="sr-balance-numbers">
+              <div>
+                <small class="block text-xs text-brand-800/80">เครดิตที่มี</small>
+                <b class="num mt-0.5 block text-base font-bold text-ok-700">
+                  {{ formatMoney(myCreditBalance) }}
+                </b>
+              </div>
+              <div>
+                <small class="block text-xs text-brand-800/80">เหลือจ่ายถ้าใช้เครดิต</small>
+                <b class="num mt-0.5 block text-base font-bold text-ink-1">
+                  {{ formatMoney(myRemainingAfterCredit) }}
+                </b>
+              </div>
+            </div>
+          </section>
+
+          <button
+            type="button"
+            class="btn-primary w-full rounded-[14px]"
+            @click="isChannelsSheetOpen = true"
+          >
+            <SrIcon name="wallet" :size="18" />
+            <span>ดูวิธีชำระเงิน</span>
+          </button>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <RouterLink to="/finance/documents" class="btn-ghost-ui w-full">
+              <SrIcon name="doc" :size="17" />
+              <span>เอกสารห้อง</span>
+            </RouterLink>
+            <RouterLink to="/finance/payment-history" class="btn-ghost-ui w-full">
+              <SrIcon name="clock" :size="17" />
+              <span>ประวัติรายการ</span>
+            </RouterLink>
+          </div>
+        </aside>
       </div>
     </template>
+
+    <!-- ═══════════════════════════════════════════════════════════════════ -->
+    <!-- มุมมอง 2: การเงินห้อง (ตรงกับ overview() ในพรีวิว)                  -->
+    <!-- ═══════════════════════════════════════════════════════════════════ -->
+    <template v-else>
+      <!-- สถานะโหลด / ผิดพลาด -->
+      <SkeletonRows v-if="isLoadingRoom" :rows="4" height="h-24" />
+      <StateBlock
+        v-else-if="hasRoomError || !summary || !ownership"
+        variant="error"
+        title="โหลดไม่สำเร็จ"
+        hint="ไม่สามารถดึงข้อมูลการเงินห้องได้ กรุณาลองใหม่อีกครั้ง"
+        @retry="fetchRoomData"
+      />
+
+      <div v-else class="sr-money-grid">
+        <!-- คอลัมน์ซ้าย (.moneyMain): Balance + Quick Actions + แจ้งเตือนงบ + รอรับเงิน + รายการล่าสุด -->
+        <div class="sr-flow">
+          <div class="space-y-3.5">
+            <RoomBalanceCard :ownership="ownership" :accounts="accounts" :is-loading="false" />
+
+            <!-- ปุ่มลัด 4 ปุ่มใต้การ์ดยอดเงิน (.sr-money-actions) -->
+            <div v-if="canManageFinance" class="sr-money-actions">
+              <button
+                type="button"
+                class="btn-primary sr-action-primary"
+                @click="isPayerPickerOpen = true"
+              >
+                <SrIcon name="wallet" :size="18" />
+                <span>รับเงิน</span>
+              </button>
+
+              <RouterLink to="/finance/expense-vouchers/new" class="btn-ghost-ui">
+                <SrIcon name="minus" :size="18" />
+                <span>จ่ายเงิน</span>
+              </RouterLink>
+
+              <RouterLink
+                :to="{ path: '/finance/transactions/add', query: { tab: 'transfer' } }"
+                class="btn-ghost-ui"
+              >
+                <SrIcon name="swap" :size="18" />
+                <span>โอนเงิน</span>
+              </RouterLink>
+
+              <RouterLink
+                to="/finance/income-batches/new"
+                class="btn-ghost-ui"
+              >
+                <SrIcon name="plus" :size="18" />
+                <span>รายรับอื่น</span>
+              </RouterLink>
+            </div>
+
+            <!-- แบนเนอร์เตือนเกินงบ (วางใต้ยอดเงินและปุ่มหลัก ตามลำดับความสำคัญ v3) -->
+            <RouterLink
+              v-if="!isLoadingBudget && !isBudgetError && (budgetOverview?.over_count ?? 0) > 0"
+              :to="{ path: '/finance/budgets', query: { over: '1', month: selectedMonth, year: selectedYear } }"
+              :aria-label="`ดูงบที่ใช้เกิน ${budgetOverview?.over_count ?? 0} หมวดของเดือนนี้`"
+              class="sr-soft-warning no-underline"
+            >
+              <SrIcon name="flag" :size="19" class="shrink-0" />
+              <span class="min-w-0 flex-1">
+                <b class="font-bold">มี {{ budgetOverview?.over_count }} หมวดที่ใช้เกินงบเดือนนี้</b>
+                <span class="ml-1.5 text-xs opacity-90">
+                  (ใช้ไป {{ formatMoney(budgetOverview?.total_used ?? 0) }} / {{ formatMoney(budgetOverview?.total_budget ?? 0) }})
+                </span>
+              </span>
+              <SrIcon name="chev" :size="17" class="shrink-0" />
+            </RouterLink>
+          </div>
+
+          <!-- รอรับเงิน [N] -->
+          <section v-if="canManageFinance" class="sr-card">
+            <div class="sr-section">
+              <h2>
+                <span>รอรับเงิน</span>
+                <span class="sr-count">{{ pendingPayers.length }}</span>
+              </h2>
+              <RouterLink
+                to="/finance/individual-accounts?status=outstanding"
+                class="sr-link"
+              >
+                <SrIcon name="people" :size="17" />
+                <span>รับหลายคน</span>
+              </RouterLink>
+            </div>
+
+            <div class="sr-lookup mb-2">
+              <SrIcon
+                name="search"
+                :size="19"
+                class="pointer-events-none absolute left-3.5 text-ink-3"
+              />
+              <input
+                v-model="payerSearch"
+                type="search"
+                placeholder="ค้นหาชื่อหรือเลขที่"
+                aria-label="ค้นหานักเรียนรอรับเงินด้วยเลขที่หรือชื่อ"
+              />
+            </div>
+
+            <div
+              v-if="pendingPayers.length === 0"
+              class="flex flex-col items-center justify-center gap-2 py-8 text-center text-ink-3"
+            >
+              <SrIcon name="box" :size="28" />
+              <p class="text-sm font-medium">ไม่มีบิลค้างชำระ</p>
+            </div>
+
+            <div
+              v-else-if="filteredPayers.length === 0"
+              class="flex flex-col items-center justify-center gap-2 py-8 text-center text-ink-3"
+            >
+              <SrIcon name="search" :size="26" />
+              <p class="text-sm font-medium">ไม่พบชื่อหรือเลขที่นี้</p>
+              <button type="button" class="btn-soft-ui mt-1" @click="payerSearch = ''">
+                ล้างคำค้น
+              </button>
+            </div>
+
+            <div v-else class="sr-list">
+              <PayerRowItem
+                v-for="payer in filteredPayers"
+                :key="payer.student_id"
+                :item="payer"
+                @select="openReceiveFor"
+              />
+            </div>
+
+            <div class="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2">
+              <RouterLink
+                to="/finance/individual-accounts"
+                class="sr-link !text-ink-2"
+              >
+                บัญชีรายคน
+              </RouterLink>
+              <RouterLink to="/finance/collections" class="sr-link">
+                <SrIcon name="plus" :size="16" />
+                <span>สร้างรายการเก็บเงิน</span>
+              </RouterLink>
+            </div>
+          </section>
+
+          <!-- รายการล่าสุด (ทุกคนเห็นได้เพื่อความโปร่งใส) -->
+          <section class="sr-card">
+            <div class="sr-section">
+              <h2>
+                <SrIcon name="clock" :size="21" class="text-brand" />
+                <span>รายการล่าสุด</span>
+              </h2>
+              <RouterLink to="/finance/payment-history" class="sr-link">
+                ดูทั้งหมด
+              </RouterLink>
+            </div>
+
+            <div
+              v-if="recentHistory.length === 0"
+              class="flex flex-col items-center justify-center gap-2 py-8 text-center text-ink-3"
+            >
+              <SrIcon name="box" :size="28" />
+              <p class="text-sm font-medium">ยังไม่มีรายการล่าสุด</p>
+            </div>
+
+            <div v-else class="sr-list">
+              <RouterLink
+                v-for="entry in recentHistory"
+                :key="`${entry.kind}-${entry.id}`"
+                :to="historyLink(entry)"
+                class="sr-item"
+              >
+                <SrAvatar
+                  v-if="entry.kind === 'event'"
+                  :seed="entry.event?.student_id ?? entry.id"
+                  :size="40"
+                />
+                <span v-else class="sr-badge">
+                  <SrIcon name="swap" :size="20" />
+                </span>
+
+                <span class="min-w-0 flex-1">
+                  <b class="block truncate text-[0.95rem] font-bold text-ink-1">
+                    {{ historyTitle(entry) }}
+                  </b>
+                  <small class="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-ink-3">
+                    <span class="truncate">{{ historySubtitle(entry) }}</span>
+                    <span
+                      v-if="(entry.attachment_count ?? 0) > 0"
+                      class="inline-flex items-center gap-1 font-bold text-brand"
+                      :title="`แนบรูป ${entry.attachment_count} ไฟล์`"
+                    >
+                      <SrIcon name="photo" :size="14" />
+                      <span class="num">{{ entry.attachment_count }}</span>
+                    </span>
+                  </small>
+                </span>
+
+                <span class="shrink-0 text-right">
+                  <span v-if="entry.status === 'voided'" class="sr-tag">ยกเลิกแล้ว</span>
+                  <b
+                    v-else
+                    class="num text-[0.98rem] font-bold"
+                    :class="entry.kind === 'event' ? 'text-ok-700' : 'text-ink-1'"
+                  >
+                    {{ entry.kind === 'event' ? '+' : '' }}{{ formatMoney(historyAmount(entry)) }}
+                  </b>
+                </span>
+              </RouterLink>
+            </div>
+          </section>
+        </div>
+
+        <!-- คอลัมน์ขวา (.moneyRail): เครื่องมือ · สรุปรายเดือน · สัดส่วนรายจ่าย -->
+        <aside class="sr-flow">
+          <div class="sr-desk-only">
+            <FinanceToolsCard
+              :can-manage-finance="canManageFinance"
+              :over-budget-count="budgetOverview?.over_count ?? 0"
+            />
+          </div>
+
+          <!-- สรุปรายเดือน -->
+          <section class="sr-card space-y-3">
+            <div class="sr-section !mb-1">
+              <h2>สรุปรายเดือน</h2>
+
+              <div class="relative">
+                <button
+                  type="button"
+                  :disabled="isExporting"
+                  class="sr-link text-sm"
+                  @click="isExportMenuOpen = !isExportMenuOpen"
+                >
+                  <span>ส่งออก</span>
+                </button>
+
+                <div
+                  v-if="isExportMenuOpen"
+                  class="fixed inset-0 z-20"
+                  @click="isExportMenuOpen = false"
+                ></div>
+
+                <div
+                  v-if="isExportMenuOpen"
+                  class="absolute end-0 top-full z-30 mt-1 w-72 max-w-[calc(100vw_-_2rem)] overflow-hidden rounded-card border border-line bg-surface shadow-lg"
+                >
+                  <button
+                    type="button"
+                    class="flex min-h-12 w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-canvas"
+                    @click="runExport('summary')"
+                  >
+                    <SrIcon name="doc" :size="20" class="text-brand" />
+                    <span class="min-w-0 flex-1">
+                      <b class="block text-sm font-bold text-ink-1">สรุปประจำเดือน</b>
+                      <small class="block text-xs text-ink-3">รายรับ/รายจ่าย + ยอดบัญชี</small>
+                    </span>
+                  </button>
+                  <div class="border-t border-line"></div>
+                  <button
+                    type="button"
+                    class="flex min-h-12 w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-canvas"
+                    @click="runExport('journal')"
+                  >
+                    <SrIcon name="list" :size="20" class="text-ink-2" />
+                    <span class="min-w-0 flex-1">
+                      <b class="block text-sm font-bold text-ink-1">รายการรายวัน (สมุดบัญชี)</b>
+                      <small class="block text-xs text-ink-3">เดบิต/เครดิต แยกรายบัญชี</small>
+                    </span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+              <select
+                v-model="selectedMonth"
+                class="field"
+                aria-label="เลือกเดือนสรุป"
+              >
+                <option v-for="(month, idx) in thaiMonths" :key="idx" :value="idx + 1">
+                  {{ month }}
+                </option>
+              </select>
+
+              <select
+                v-model="selectedYear"
+                class="field"
+                aria-label="เลือกปีสรุป"
+              >
+                <option v-for="y in yearOptions" :key="y" :value="y">
+                  พ.ศ. {{ y + 543 }}
+                </option>
+              </select>
+            </div>
+
+            <div class="sr-list">
+              <div class="sr-pair">
+                <span class="text-sm text-ink-2">รายรับ</span>
+                <b class="num break-words text-right text-sm font-bold text-ok-700">
+                  {{ formatMoney(summary.total_income) }}
+                </b>
+              </div>
+              <div class="sr-pair">
+                <span class="text-sm text-ink-2">รายจ่าย</span>
+                <b class="num break-words text-right text-sm font-bold text-ink-1">
+                  {{ formatMoney(summary.total_expense) }}
+                </b>
+              </div>
+              <div class="sr-pair">
+                <span class="text-sm font-semibold text-ink-1">สุทธิ</span>
+                <b class="num break-words text-right text-sm font-bold text-ink-1">
+                  {{ formatMoney(monthlyNet) }}
+                </b>
+              </div>
+            </div>
+          </section>
+
+          <!-- สัดส่วนรายจ่าย (แถบสีซ้อน .sr-spend แบบพรีวิว SyncRoom-Design-v2.html) -->
+          <section class="sr-card">
+            <div class="sr-section">
+              <h2>สัดส่วนรายจ่าย</h2>
+              <RouterLink to="/finance/budgets" class="sr-link">
+                งบประมาณ
+              </RouterLink>
+            </div>
+
+            <template v-if="summary.expense_breakdown.length > 0">
+              <div class="sr-spend" role="img" aria-label="สัดส่วนรายจ่ายแยกตามหมวด">
+                <div
+                  v-for="(item, idx) in summary.expense_breakdown"
+                  :key="item.category_name"
+                  :style="{
+                    width: `${
+                      summary.total_expense > 0
+                        ? Math.max(4, (item.total_amount / summary.total_expense) * 100)
+                        : 0
+                    }%`,
+                    backgroundColor: CHART_COLORS[idx % CHART_COLORS.length],
+                  }"
+                ></div>
+              </div>
+
+              <div class="sr-list">
+                <div
+                  v-for="(item, idx) in summary.expense_breakdown"
+                  :key="item.category_name"
+                  class="sr-pair !py-2.5"
+                >
+                  <span class="flex min-w-0 items-center gap-2 text-sm text-ink-2">
+                    <span
+                      class="inline-block h-2.5 w-2.5 shrink-0 rounded-[4px]"
+                      :style="{ backgroundColor: CHART_COLORS[idx % CHART_COLORS.length] }"
+                    ></span>
+                    <span class="truncate">{{ item.category_name }}</span>
+                  </span>
+                  <b class="num shrink-0 text-sm font-bold text-ink-1">
+                    {{ formatMoney(item.total_amount) }}
+                  </b>
+                </div>
+              </div>
+            </template>
+
+            <div
+              v-else
+              class="flex flex-col items-center justify-center gap-2 py-7 text-center text-ink-3"
+            >
+              <SrIcon name="box" :size="26" />
+              <p class="text-sm font-medium">ยังไม่มีรายจ่ายเดือนนี้</p>
+            </div>
+          </section>
+        </aside>
+      </div>
+    </template>
+
+    <!-- แผ่นเครื่องมือการเงิน (มือถือ) -->
+    <AppSheet
+      :open="isToolsSheetOpen"
+      label="เครื่องมือการเงิน"
+      title="เครื่องมือการเงิน"
+      size="dialog"
+      @close="isToolsSheetOpen = false"
+    >
+      <FinanceToolsCard
+        :can-manage-finance="canManageFinance"
+        :over-budget-count="budgetOverview?.over_count ?? 0"
+        @navigate="isToolsSheetOpen = false"
+      />
+    </AppSheet>
+
+    <!-- แผ่นเลือกผู้จ่ายเมื่อกดปุ่มหลัก "รับเงิน" -->
+    <AppSheet
+      :open="isPayerPickerOpen"
+      label="รับเงินจากนักเรียน"
+      title="รับเงินจากนักเรียน"
+      size="form"
+      @close="isPayerPickerOpen = false"
+    >
+      <div class="space-y-3">
+        <div class="relative">
+          <i
+            class="bi bi-search pointer-events-none absolute inset-y-0 start-3.5 flex items-center text-sm text-ink-3"
+            aria-hidden="true"
+          ></i>
+          <input
+            v-model="pickerSearch"
+            type="search"
+            class="field ps-10"
+            placeholder="ค้นหาเลขที่ หรือชื่อนักเรียน"
+            aria-label="ค้นหานักเรียนที่จะรับเงิน"
+          />
+        </div>
+
+        <div v-if="pendingPayers.length === 0" class="py-4">
+          <AppEmptyState
+            icon="bi-check2-circle"
+            title="ไม่มีบิลค้างชำระ"
+            hint="หากต้องการเติมเครดิตล่วงหน้า ไปที่หน้าบัญชีรายบุคคล"
+          />
+        </div>
+
+        <div v-else-if="filteredPickerPayers.length === 0" class="py-4">
+          <AppEmptyState
+            icon="bi-search"
+            title="ไม่พบชื่อหรือเลขที่นี้"
+            hint="ตรวจสอบเลขที่นักเรียนอีกครั้ง"
+          />
+        </div>
+
+        <div v-else class="divide-y divide-line rounded-control border border-line bg-surface">
+          <PayerRowItem
+            v-for="payer in filteredPickerPayers"
+            :key="payer.student_id"
+            :item="payer"
+            @select="openReceiveFor"
+          />
+        </div>
+      </div>
+
+      <template #footer>
+        <RouterLink
+          to="/finance/individual-accounts?status=outstanding"
+          class="btn-ghost-ui w-full"
+          @click="isPayerPickerOpen = false"
+        >
+          <i class="bi bi-people" aria-hidden="true"></i>
+          <span>ไปหน้ารับเงินหลายคน</span>
+        </RouterLink>
+      </template>
+    </AppSheet>
+
+    <!-- แผ่นช่องทางชำระเงินของห้อง (มุมสมาชิก) -->
+    <AppSheet
+      :open="isChannelsSheetOpen"
+      label="วิธีชำระเงินของห้อง"
+      title="วิธีชำระเงินของห้อง"
+      size="dialog"
+      @close="isChannelsSheetOpen = false"
+    >
+      <div v-if="paymentChannels.length === 0" class="py-4">
+        <AppEmptyState
+          icon="bi-wallet2"
+          title="ยังไม่ได้ตั้งค่าช่องทางชำระเงิน"
+          hint="ติดต่อเหรัญญิกหรือหัวหน้าห้องเพื่อสอบถามวิธีชำระเงิน"
+        />
+      </div>
+      <ul v-else class="space-y-2.5">
+        <li
+          v-for="ch in paymentChannels"
+          :key="ch.id"
+          class="rounded-control border border-line bg-canvas p-3.5"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <p class="text-sm font-bold text-ink-1">{{ ch.label }}</p>
+            <AppChip v-if="ch.is_primary" tone="brand">ช่องทางหลัก</AppChip>
+          </div>
+          <p v-if="ch.bank_name || ch.account_name" class="mt-1 text-xs text-ink-2">
+            {{ [ch.bank_name, ch.account_name].filter(Boolean).join(' · ') }}
+          </p>
+          <p v-if="ch.account_number_masked" class="num mt-0.5 text-xs text-ink-3">
+            เลขบัญชี {{ ch.account_number_masked }}
+          </p>
+          <p v-if="ch.promptpay_id_masked" class="num mt-0.5 text-xs text-ink-3">
+            พร้อมเพย์ {{ ch.promptpay_id_masked }}
+          </p>
+          <div v-if="isPromptPayChannel(ch)" class="mt-2.5">
+            <button
+              type="button"
+              class="btn-soft-ui !min-h-11 text-xs"
+              :disabled="channelQrLoading && channelQrId === ch.id"
+              @click="toggleChannelQr(ch)"
+            >
+              <SrIcon name="wallet" :size="16" />
+              <span>
+                {{
+                  channelQrId === ch.id && channelQrUrl
+                    ? 'ซ่อน PromptPay QR'
+                    : channelQrLoading && channelQrId === ch.id
+                      ? 'กำลังสร้าง QR…'
+                      : 'แสดง PromptPay QR'
+                }}
+              </span>
+            </button>
+            <p
+              v-if="channelQrId === ch.id && channelQrError"
+              class="mt-2 text-xs font-medium text-danger-600"
+            >
+              {{ channelQrError }}
+            </p>
+            <div
+              v-if="channelQrId === ch.id && channelQrUrl"
+              class="mt-3 flex flex-col items-center gap-2 rounded-[12px] border border-line bg-surface p-3"
+            >
+              <img
+                :src="channelQrUrl"
+                :alt="`PromptPay QR สำหรับ ${ch.label}`"
+                class="h-48 w-48 rounded-lg bg-white p-2"
+              />
+            </div>
+          </div>
+        </li>
+      </ul>
+    </AppSheet>
+
+    <!-- แผ่นรายละเอียดบิลส่วนตัว (มุมสมาชิก) -->
+    <MyBillDetailSheet
+      :open="isMyBillSheetOpen"
+      :room-id="currentRoomId"
+      :bill="selectedMyBill"
+      :credit-balance="myCreditBalance"
+      :channels="paymentChannels"
+      @close="isMyBillSheetOpen = false"
+    />
+
+    <!-- โมดัลรับเงินเดิม (คงกระบวนการจริงไว้จนกว่าเฟส 2 จะตรวจผ่าน) -->
+    <ReceiveMoneyModal
+      v-if="receiveTarget"
+      :open="receiveModalOpen"
+      :student-id="receiveTarget.studentId"
+      :student-name="receiveTarget.studentName"
+      @close="closeReceiveModal"
+      @saved="handleReceiveSaved"
+    />
   </div>
 </template>

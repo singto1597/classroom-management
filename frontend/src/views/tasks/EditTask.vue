@@ -1,184 +1,238 @@
 <script setup lang="ts">
-import { ref, reactive, onMounted, computed } from 'vue'
-import { useRouter, useRoute } from 'vue-router'
-import { isAxiosError } from 'axios'
-import { useAuthStore } from '@/stores/auth'
-import { TaskService } from '@/services/task'
-import PageIntro from '@/components/ui/PageIntro.vue'
-import SkeletonRows from '@/components/ui/SkeletonRows.vue'
-import StateBlock from '@/components/ui/StateBlock.vue'
-import { useDialog } from '@/composables/useDialog'
+import { ref, reactive, onMounted, computed } from 'vue';
+import { onBeforeRouteLeave, useRouter, useRoute } from 'vue-router';
+import { isAxiosError } from 'axios';
+import { useAuthStore } from '@/stores/auth';
+import { TaskService } from '@/services/task';
+import PageIntro from '@/components/ui/PageIntro.vue';
+import SkeletonRows from '@/components/ui/SkeletonRows.vue';
+import StateBlock from '@/components/ui/StateBlock.vue';
+import SrIcon from '@/components/syncroom/SrIcon.vue';
+import { useDialog } from '@/composables/useDialog';
+import { confirmLeave, useUnsavedGuard } from '@/composables/useFormDraft';
 
-const router = useRouter()
-const route = useRoute()
-const authStore = useAuthStore()
-const dialog = useDialog()
+const router = useRouter();
+const route = useRoute();
+const authStore = useAuthStore();
+const dialog = useDialog();
 
-// ดึงข้อความ error จาก backend แบบปลอดภัย (catch ได้ unknown) — คงรูปแบบเดิมของโปรเจค
-// ที่อ่าน detail จาก response ของ axios ไว้
 const apiErrorDetail = (error: unknown): string | undefined => {
-  if (!isAxiosError<{ detail?: unknown }>(error)) return undefined
-  const detail = error.response?.data?.detail
-  return typeof detail === 'string' ? detail : undefined
-}
+  if (!isAxiosError<{ detail?: unknown }>(error)) return undefined;
+  const detail = error.response?.data?.detail;
+  return typeof detail === 'string' ? detail : undefined;
+};
 
-// --- ถอด Mock Data เปลี่ยนมาดึงจาก Store ---
-const currentRoomId = authStore.currentRoomId!
-const currentUserName = authStore.currentUserName!
+const currentRoomId = authStore.currentRoomId!;
+const currentUserName = authStore.currentUserName!;
 
-// สิทธิ์: แอดมิน หรือผู้ที่มี permission จัดการงาน/ตาราง
 const canManageTasks = computed(
-  () => authStore.isAdmin || authStore.currentPermissions.includes('MANAGE_CLASSROOM_TASKS')
-)
+  () => authStore.isAdmin || authStore.currentPermissions.includes('MANAGE_CLASSROOM_TASKS'),
+);
 
-const taskId = Number(route.params.id)
+const taskId = Number(route.params.id);
 
-const isLoading = ref(true)
-const isSubmitting = ref(false)
-// สถานะโหลดไม่สำเร็จ — แสดงการ์ดในหน้าแทนการเด้งออกทันที เพื่อให้ลองใหม่ได้
-const hasError = ref(false)
+const isLoading = ref(canManageTasks.value);
+const isSubmitting = ref(false);
+const hasError = ref(false);
+const isNotFound = ref(false);
+const hasSaved = ref(false);
+const initialSnapshot = ref('');
 
 const form = reactive({
   task_name: '',
   task_detail: '',
-  due_date: ''
-})
+  due_date: '',
+});
+
+const isFormValid = computed(() => form.task_name.trim().length > 0 && form.due_date.length > 0);
+
+const isDirty = () => {
+  if (!canManageTasks.value || isLoading.value || hasError.value || isNotFound.value || hasSaved.value) {
+    return false;
+  }
+  return JSON.stringify(form) !== initialSnapshot.value;
+};
+
+useUnsavedGuard(isDirty);
+onBeforeRouteLeave(() => confirmLeave(isDirty));
 
 const fetchTask = async () => {
-  isLoading.value = true
-  hasError.value = false
-  try {
-    const task = await TaskService.getTaskById(currentRoomId, taskId)
-    form.task_name = task.task_name
-    form.task_detail = task.task_detail || ''
-    form.due_date = task.due_date
-  } catch {
-    // ไม่เด้งออกและไม่ใช้ Swal — สถานะโหลดล้มเหลวเป็นสภาพของหน้า ไม่ใช่การตัดสินใจ
-    hasError.value = true
-  } finally {
-    isLoading.value = false
+  if (!canManageTasks.value) {
+    isLoading.value = false;
+    return;
   }
-}
+  if (!Number.isFinite(taskId) || taskId <= 0) {
+    isLoading.value = false;
+    isNotFound.value = true;
+    return;
+  }
+  isLoading.value = true;
+  hasError.value = false;
+  isNotFound.value = false;
+  try {
+    const task = await TaskService.getTaskById(currentRoomId, taskId);
+    form.task_name = task.task_name;
+    form.task_detail = task.task_detail || '';
+    form.due_date = task.due_date;
+    initialSnapshot.value = JSON.stringify(form);
+  } catch (error: unknown) {
+    if (isAxiosError(error) && error.response?.status === 404) {
+      isNotFound.value = true;
+    } else {
+      hasError.value = true;
+    }
+  } finally {
+    isLoading.value = false;
+  }
+};
 
 const handleUpdateTask = async () => {
   if (!canManageTasks.value) {
-    return dialog.alert('ไม่มีสิทธิ์', 'เฉพาะแอดมินเท่านั้นที่สามารถแก้ไขงานได้', 'error')
+    return dialog.alert('ไม่มีสิทธิ์', 'เฉพาะผู้ที่มีสิทธิ์จัดการงานเท่านั้นที่แก้ไขงานได้', 'error');
   }
 
-  if (!form.task_name) return
-  isSubmitting.value = true
+  const cleanName = form.task_name.trim();
+  if (!cleanName || !form.due_date) {
+    void dialog.alert('ข้อมูลไม่ครบ', 'กรุณากรอกชื่องานและกำหนดส่งให้ครบถ้วน', 'warning');
+    return;
+  }
 
+  isSubmitting.value = true;
   try {
     await TaskService.updateTask(currentRoomId, taskId, {
-      ...form,
-      user_name: currentUserName
-    })
-    void dialog.fire({
-      icon: 'success',
-      title: 'แก้ไขงานเรียบร้อย!',
-      timer: 1500
-    })
-    router.push('/tasks')
+      task_name: cleanName,
+      task_detail: form.task_detail.trim(),
+      due_date: form.due_date,
+      user_name: currentUserName,
+    });
+    hasSaved.value = true;
+    dialog.notify('แก้ไขงานเรียบร้อยแล้ว', 'success');
+    await router.push('/tasks');
   } catch (error: unknown) {
-    void dialog.alert('เกิดข้อผิดพลาด', apiErrorDetail(error) || 'ไม่สามารถอัปเดตงานได้', 'error')
+    void dialog.alert('เกิดข้อผิดพลาด', apiErrorDetail(error) || 'ไม่สามารถอัปเดตงานได้', 'error');
   } finally {
-    isSubmitting.value = false
+    isSubmitting.value = false;
   }
-}
+};
 
-onMounted(fetchTask)
+onMounted(fetchTask);
 </script>
 
 <template>
   <div class="space-y-4 sm:space-y-5">
     <PageIntro
-      description="อัปเดตรายละเอียด หรือเลื่อนกำหนดส่งของการบ้าน"
-    />
+      title="แก้ไขงาน"
+      description="อัปเดตชื่องาน รายละเอียด หรือกำหนดส่งของการบ้าน"
+    >
+      <template #actions>
+        <RouterLink to="/tasks" class="btn-soft-ui">
+          <SrIcon name="task" :size="17" />
+          <span>รายการงาน</span>
+        </RouterLink>
+      </template>
+    </PageIntro>
 
-    <div class="page-card overflow-hidden">
-      <!-- แถบรหัสงาน — ไม่ซ้ำกับหัวข้อหน้า และไม่กินพื้นที่แนวตั้งเกินจำเป็น -->
-      <div
-        class="flex items-center gap-2 border-b border-line px-4 py-2.5 text-xs text-ink-3 sm:px-6"
-      >
-        <i class="bi bi-hash shrink-0" aria-hidden="true"></i>
-        รหัสงาน <span class="num text-ink-2">#{{ taskId }}</span>
+    <StateBlock
+      v-if="!canManageTasks"
+      variant="error"
+      icon="bi-shield-lock"
+      title="คุณไม่มีสิทธิ์แก้ไขงาน"
+      hint="ต้องมีสิทธิ์จัดการงานและตารางเรียน (MANAGE_CLASSROOM_TASKS) — ติดต่อผู้ดูแลห้องหากจำเป็น"
+    >
+      <RouterLink to="/tasks" class="btn-soft-ui mt-1.5">
+        กลับรายการงาน
+      </RouterLink>
+    </StateBlock>
+
+    <SkeletonRows v-else-if="isLoading" :rows="3" height="h-14" />
+
+    <StateBlock
+      v-else-if="isNotFound"
+      variant="empty"
+      icon="bi-journal-x"
+      title="ไม่พบงานนี้"
+      hint="งานนี้อาจถูกลบไปแล้วหรือไม่ได้อยู่ในห้องเรียนปัจจุบัน"
+    >
+      <RouterLink to="/tasks" class="btn-soft-ui mt-1.5">
+        กลับรายการงาน
+      </RouterLink>
+    </StateBlock>
+
+    <StateBlock
+      v-else-if="hasError"
+      variant="error"
+      title="โหลดข้อมูลงานไม่สำเร็จ"
+      hint="ตรวจสอบการเชื่อมต่อแล้วลองโหลดข้อมูลงานอีกครั้ง"
+      @retry="fetchTask"
+    >
+      <RouterLink to="/tasks" class="btn-soft-ui mt-1.5">
+        กลับรายการงาน
+      </RouterLink>
+    </StateBlock>
+
+    <section v-else class="sr-card space-y-4">
+      <div class="flex items-center justify-between border-b border-line pb-3 text-xs text-ink-3">
+        <span>รหัสงาน</span>
+        <span class="sr-tag num">#{{ taskId }}</span>
       </div>
 
-      <div class="p-4 sm:p-6">
-        <SkeletonRows v-if="isLoading" :rows="3" height="h-14" />
+      <form class="space-y-4" @submit.prevent="handleUpdateTask">
+        <div>
+          <label class="field-label" for="taskName">
+            ชื่องาน / วิชา <span class="text-danger-600">*</span>
+          </label>
+          <input
+            id="taskName"
+            v-model="form.task_name"
+            type="text"
+            class="field"
+            required
+          />
+        </div>
 
-        <StateBlock
-          v-else-if="hasError"
-          variant="error"
-          hint="ตรวจสอบการเชื่อมต่อแล้วลองโหลดข้อมูลงานอีกครั้ง"
-          @retry="fetchTask"
-        >
-          <RouterLink to="/tasks" class="btn-ghost-ui mt-1.5">
-            <i class="bi bi-arrow-left" aria-hidden="true"></i> กลับรายการงาน
-          </RouterLink>
-        </StateBlock>
+        <div>
+          <label class="field-label" for="taskDetail">รายละเอียด</label>
+          <textarea
+            id="taskDetail"
+            v-model="form.task_detail"
+            rows="4"
+            class="field"
+            placeholder="อธิบายรายละเอียดงาน ขั้นตอนการทำ หรือแนบลิงก์ที่เกี่ยวข้อง..."
+          ></textarea>
+        </div>
 
-        <form v-else class="space-y-4" @submit.prevent="handleUpdateTask">
-          <div>
-            <label class="field-label" for="taskName">
-              ชื่องาน <span class="text-danger-600">*</span>
-            </label>
-            <input
-              id="taskName"
-              :disabled="!canManageTasks"
-              v-model="form.task_name"
-              type="text"
-              class="field disabled:cursor-not-allowed"
-              required
-            />
-          </div>
+        <div>
+          <label class="field-label" for="taskDueDate">
+            กำหนดส่ง <span class="text-danger-600">*</span>
+          </label>
+          <input
+            id="taskDueDate"
+            v-model="form.due_date"
+            type="date"
+            class="field"
+            required
+          />
+        </div>
 
-          <div>
-            <label class="field-label" for="taskDetail">รายละเอียด</label>
-            <textarea
-              id="taskDetail"
-              :disabled="!canManageTasks"
-              v-model="form.task_detail"
-              class="field h-32 resize-none disabled:cursor-not-allowed"
-              placeholder="อธิบายรายละเอียดงาน, ขั้นตอนการทำ, หรือแนบลิงก์ที่เกี่ยวข้อง..."
-            ></textarea>
-          </div>
-
-          <div>
-            <label class="field-label" for="taskDueDate">
-              กำหนดส่ง <span class="text-danger-600">*</span>
-            </label>
-            <input
-              id="taskDueDate"
-              :disabled="!canManageTasks"
-              v-model="form.due_date"
-              type="date"
-              class="field disabled:cursor-not-allowed"
-              required
-            />
-          </div>
-
-          <div class="flex flex-col-reverse gap-2 border-t border-line pt-3 sm:flex-row sm:justify-end sm:pt-4">
-            <template v-if="canManageTasks">
-              <RouterLink to="/tasks" class="btn-ghost-ui">ยกเลิก</RouterLink>
-              <button type="submit" class="btn-primary w-full sm:w-auto" :disabled="isSubmitting">
-                <span
-                  v-if="isSubmitting"
-                  class="inline-block h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white"
-                  aria-hidden="true"
-                ></span>
-                <template v-else><i class="bi bi-save-fill" aria-hidden="true" /> บันทึกการแก้ไข</template>
-              </button>
+        <div class="flex flex-col-reverse gap-2 border-t border-line pt-4 sm:flex-row sm:justify-end">
+          <RouterLink to="/tasks" class="btn-soft-ui">ยกเลิก</RouterLink>
+          <button
+            type="submit"
+            class="btn-primary w-full sm:w-auto"
+            :disabled="isSubmitting || !isFormValid"
+          >
+            <span
+              v-if="isSubmitting"
+              class="inline-block h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white"
+              aria-hidden="true"
+            ></span>
+            <template v-else>
+              <SrIcon name="tick" :size="17" />
+              <span>บันทึกการแก้ไข</span>
             </template>
-            <p
-              v-else
-              class="flex w-full items-center justify-center gap-2 rounded-control bg-canvas py-2.5 text-sm font-bold text-ink-3"
-            >
-              <i class="bi bi-lock-fill" aria-hidden="true" /> เฉพาะผู้ดูแลเท่านั้นที่แก้ไขได้
-            </p>
-          </div>
-        </form>
-      </div>
-    </div>
+          </button>
+        </div>
+      </form>
+    </section>
   </div>
 </template>

@@ -39,6 +39,8 @@ import { useDialog } from '@/composables/useDialog'
 import AppSheet from '@/components/ui/AppSheet.vue'
 import AppButton from '@/components/ui/AppButton.vue'
 import FormSuccess from '@/components/ui/FormSuccess.vue'
+import FinanceFileUploader from '@/components/finance/FinanceFileUploader.vue'
+import { uploadFinanceFilesWithProgress } from '@/utils/financeAttachmentUpload'
 
 const props = withDefaults(
   defineProps<{
@@ -71,6 +73,7 @@ const settings = ref<FinanceSettings | null>(null)
 
 const selectedIds = ref<number[]>([])
 const amounts = ref<Record<number, number | null>>({})
+const editedStudentIds = ref<Set<number>>(new Set())
 const useCredit = ref(false)
 const excessToCredit = ref(false)
 
@@ -82,6 +85,14 @@ const walletAccountId = ref<number | null>(null)
 const receiverPersonId = ref<number | null>(null)
 const receiverName = ref('')
 const note = ref('')
+const evidenceFiles = ref<File[]>([])
+interface BulkRetryAttachment {
+  eventId: number
+  studentName: string
+  files: File[]
+}
+const pendingBulkRetries = ref<BulkRetryAttachment[]>([])
+const isRetryingBulkAttachments = ref(false)
 
 const isLoading = ref(false)
 const isPreviewing = ref(false)
@@ -103,8 +114,14 @@ const receivePeople = computed(() =>
 
 const requireReceiver = computed(() => settings.value?.require_receiver ?? false)
 
+const visibleDebtors = computed(() => {
+  if (!props.studentIds.length) return debtors.value
+  const wanted = new Set(props.studentIds)
+  return debtors.value.filter((d) => wanted.has(d.student_id))
+})
+
 const selectedDebtors = computed(() =>
-  debtors.value.filter((d) => selectedIds.value.includes(d.student_id)),
+  visibleDebtors.value.filter((d) => selectedIds.value.includes(d.student_id)),
 )
 
 const rowAmount = (d: Debtor): number => amounts.value[d.student_id] ?? 0
@@ -142,6 +159,10 @@ const previewTotals = computed(() => {
   return { applied, credit, added }
 })
 
+const isAllCreditOnly = computed(
+  () => totalCash.value <= 0 && payloadRows.value.length > 0 && useCredit.value,
+)
+
 const submitDisabled = computed(
   () =>
     !canWrite.value ||
@@ -149,7 +170,7 @@ const submitDisabled = computed(
     !allPreviewed.value ||
     hasPreviewErrors.value ||
     payloadRows.value.length === 0 ||
-    walletAccountId.value === null ||
+    (!isAllCreditOnly.value && walletAccountId.value === null) ||
     (requireReceiver.value && receiverPersonId.value === null),
 )
 
@@ -205,10 +226,16 @@ const jaiFullValue = (d: Debtor): number =>
     : Number(d.total_pending_amount)
 
 const applyJaiFull = (d: Debtor) => {
+  const nextEdited = new Set(editedStudentIds.value)
+  nextEdited.delete(d.student_id)
+  editedStudentIds.value = nextEdited
   amounts.value = { ...amounts.value, [d.student_id]: jaiFullValue(d) }
 }
 
 const onAmountInput = (d: Debtor, event: Event) => {
+  const nextEdited = new Set(editedStudentIds.value)
+  nextEdited.add(d.student_id)
+  editedStudentIds.value = nextEdited
   const raw = (event.target as HTMLInputElement).value.replace(/[,\s]/g, '')
   const num = raw === '' ? null : Number(raw)
   amounts.value = {
@@ -238,6 +265,7 @@ const resetState = () => {
   settings.value = null
   selectedIds.value = []
   amounts.value = {}
+  editedStudentIds.value = new Set()
   useCredit.value = false
   excessToCredit.value = false
   previews.value = {}
@@ -247,6 +275,8 @@ const resetState = () => {
   receiverPersonId.value = null
   receiverName.value = ''
   note.value = ''
+  evidenceFiles.value = []
+  pendingBulkRetries.value = []
   initError.value = ''
   failedStudentId.value = null
   submittedResult.value = null
@@ -292,9 +322,11 @@ const initialize = async () => {
     const eligible = list.filter((d) => Number(d.total_pending_amount) > 0)
     const wanted =
       props.studentIds.length > 0 ? new Set(props.studentIds) : null
-    selectedIds.value = eligible
-      .filter((d) => !wanted || wanted.has(d.student_id))
-      .map((d) => d.student_id)
+    const picked = eligible.filter((d) => !wanted || wanted.has(d.student_id))
+    selectedIds.value = picked.map((d) => d.student_id)
+
+    // 💳 เปิดใช้เครดิตอัตโนมัติเมื่อมีนักเรียนในรอบนี้มีเครดิตคงเหลือ (ตรงตาม SyncRoom v2 Phase 2A/2B)
+    useCredit.value = picked.some((d) => Number(d.credit_balance) > 0)
 
     const nextAmounts: Record<number, number | null> = {}
     for (const d of eligible) nextAmounts[d.student_id] = jaiFullValue(d)
@@ -370,6 +402,18 @@ const runPreview = async () => {
   isPreviewing.value = false
 }
 
+// เปลี่ยนตัวเลือกใช้เครดิต ⇒ อัปเดตยอดแนะนำให้แถวที่ยังไม่ได้พิมพ์เองทันที (แถวที่พิมพ์แล้วคงไว้)
+watch(useCredit, () => {
+  if (isLoading.value) return
+  const nextAmounts = { ...amounts.value }
+  for (const d of debtors.value) {
+    if (Number(d.total_pending_amount) <= 0) continue
+    if (editedStudentIds.value.has(d.student_id)) continue
+    nextAmounts[d.student_id] = jaiFullValue(d)
+  }
+  amounts.value = nextAmounts
+})
+
 // การแก้ยอด/ติ๊ก/ตัวเลือก ทำให้ preview เดิมหมดสิทธิ์ (ต้องตรวจใหม่ก่อนยืนยัน)
 watch([amounts, selectedIds, useCredit, excessToCredit], invalidatePreviews, {
   deep: true,
@@ -386,9 +430,13 @@ const submit = async () => {
   if (submitDisabled.value || isSubmitting.value) return
 
   const rows = payloadRows.value
+  const creditSummary =
+    previewTotals.value.credit > 0
+      ? ` · ใช้เครดิต ${formatMoney(previewTotals.value.credit)} บาท`
+      : ''
   const confirmed = await dialog.confirm(
     'ยืนยันรับเงิน',
-    `รับเงิน ${rows.length} คน รวม ${formatMoney(totalCash.value)} บาท — ` +
+    `รับเงิน ${rows.length} คน · เงินสดเข้ากระเป๋า ${formatMoney(totalCash.value)} บาท${creditSummary} — ` +
       'ทั้งรอบจะสำเร็จหรือล้มทั้งหมด (ถ้ามีคนใดผิด ไม่มีใครถูกบันทึก)',
   )
   if (!confirmed.isConfirmed) return
@@ -402,7 +450,7 @@ const submit = async () => {
       idempotency_key: key,
       reference_no: referenceNo.value.trim(),
       channel_id: null,
-      wallet_account_id: walletAccountId.value!,
+      wallet_account_id: isAllCreditOnly.value ? null : walletAccountId.value,
       receiver_person_id: receiverPersonId.value,
       receiver_name: receiverName.value.trim(),
       note: note.value.trim() || null,
@@ -415,6 +463,30 @@ const submit = async () => {
         note: null,
       })),
     })
+
+    // 📎 อัปโหลดหลักฐานการรับเงินให้แต่ละ event หลัง commit สำเร็จ
+    pendingBulkRetries.value = []
+    if (evidenceFiles.value.length) {
+      const retries: BulkRetryAttachment[] = []
+      for (const item of result.events) {
+        const uploadRes = await uploadFinanceFilesWithProgress({
+          roomId: roomId.value,
+          ownerType: 'payment_event',
+          ownerId: item.event.event_id,
+          files: evidenceFiles.value,
+          kind: 'payment_proof',
+        })
+        if (uploadRes.failed.length) {
+          retries.push({
+            eventId: item.event.event_id,
+            studentName: item.student_name,
+            files: uploadRes.failed.map((f) => f.file),
+          })
+        }
+      }
+      pendingBulkRetries.value = retries
+    }
+
     submittedResult.value = result
     attemptKey.value = null
     emit('saved', result)
@@ -455,9 +527,40 @@ const submit = async () => {
   }
 }
 
-// ───────────────────────────────────────────────────── close / download
+// ───────────────────────────────────────────────────── retry / close / download
+const retryBulkAttachments = async () => {
+  if (!pendingBulkRetries.value.length || isRetryingBulkAttachments.value) return
+  isRetryingBulkAttachments.value = true
+  try {
+    const nextRetries: BulkRetryAttachment[] = []
+    for (const item of pendingBulkRetries.value) {
+      const uploadRes = await uploadFinanceFilesWithProgress({
+        roomId: roomId.value,
+        ownerType: 'payment_event',
+        ownerId: item.eventId,
+        files: item.files,
+        kind: 'payment_proof',
+      })
+      if (uploadRes.failed.length) {
+        nextRetries.push({
+          eventId: item.eventId,
+          studentName: item.studentName,
+          files: uploadRes.failed.map((f) => f.file),
+        })
+      }
+    }
+    pendingBulkRetries.value = nextRetries
+    if (!nextRetries.length) {
+      dialog.notify('แนบไฟล์หลักฐานครบทุกรายการแล้ว')
+    }
+  } finally {
+    isRetryingBulkAttachments.value = false
+  }
+}
+
 const closeSheet = () => {
   attemptKey.value = null
+  pendingBulkRetries.value = []
   emit('close')
 }
 
@@ -537,6 +640,27 @@ onBeforeUnmount(() => {
       </AppButton>
       <AppButton variant="secondary" @click="closeSheet">เสร็จสิ้น</AppButton>
 
+      <div
+        v-if="pendingBulkRetries.length"
+        class="mt-4 w-full rounded-control border border-warn-200 bg-warn-50 p-3 text-left text-sm text-warn-700"
+      >
+        <p class="font-bold">
+          บันทึกการรับเงินแล้ว แต่ยังมีไฟล์หลักฐานค้างแนบ {{ pendingBulkRetries.length }} รายการ
+        </p>
+        <p class="mt-1 text-xs text-ink-2">
+          ลองแนบเฉพาะรายการที่ค้างได้ทันทีโดยไม่บันทึกเงินซ้ำ
+        </p>
+        <AppButton
+          class="mt-2"
+          variant="secondary"
+          :loading="isRetryingBulkAttachments"
+          @click="retryBulkAttachments"
+        >
+          <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+          ลองแนบไฟล์ที่ค้างใหม่
+        </AppButton>
+      </div>
+
       <div class="mt-4 w-full space-y-2 text-left">
         <div
           v-for="row in submittedResult.events"
@@ -602,7 +726,7 @@ onBeforeUnmount(() => {
             </p>
           </div>
 
-          <div>
+          <div v-if="!isAllCreditOnly">
             <label class="field-label" for="bulk-wallet">กระเป๋าที่รับเงิน</label>
             <select
               id="bulk-wallet"
@@ -618,6 +742,12 @@ onBeforeUnmount(() => {
             <p v-if="walletAccountId === null" class="text-caption text-danger-700">
               ยังไม่มีกระเป๋าเงิน — สร้างกระเป๋าก่อนรับเงิน
             </p>
+          </div>
+          <div
+            v-else
+            class="flex items-center rounded-control border border-ok-200 bg-ok-50 px-3 py-2 text-xs text-ok-700"
+          >
+            เครดิตครอบคลุมทุกรายการ — ไม่มีการรับเงินสดเข้ากระเป๋า
           </div>
 
           <div>
@@ -655,22 +785,22 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
-        <div class="grid grid-cols-1 gap-3 rounded-control border border-line p-3 sm:grid-cols-2">
-          <label class="flex items-start gap-2 text-sm">
+        <div class="grid grid-cols-1 gap-2 rounded-control border border-line p-3 sm:grid-cols-2">
+          <label class="flex min-h-11 cursor-pointer items-center gap-2.5 text-sm">
             <input
               v-model="useCredit"
               type="checkbox"
-              class="mt-0.5 h-5 w-5 accent-brand-700"
+              class="h-5 w-5 shrink-0 accent-brand-700"
               aria-label="ใช้เครดิตคงเหลือปิดบิล"
               :disabled="isSubmitting"
             />
             <span>ใช้เครดิตคงเหลือปิดบิล (หักเครดิตก่อนเก็บเงินสด)</span>
           </label>
-          <label class="flex items-start gap-2 text-sm">
+          <label class="flex min-h-11 cursor-pointer items-center gap-2.5 text-sm">
             <input
               v-model="excessToCredit"
               type="checkbox"
-              class="mt-0.5 h-5 w-5 accent-brand-700"
+              class="h-5 w-5 shrink-0 accent-brand-700"
               aria-label="เงินเกินเก็บเป็นเครดิต"
               :disabled="isSubmitting"
             />
@@ -683,6 +813,18 @@ onBeforeUnmount(() => {
               v-model="note"
               class="field"
               placeholder="ไม่บังคับ"
+              :disabled="isSubmitting"
+            />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="field-label">ไฟล์หลักฐาน / สลิปรอบนี้ (ไม่บังคับ)</label>
+            <FinanceFileUploader
+              v-model:files="evidenceFiles"
+              owner-type="payment_event"
+              kind="payment_proof"
+              :max-count="6"
+              :image-size-limit-mb="12"
+              :max-per-request="6"
               :disabled="isSubmitting"
             />
           </div>
@@ -733,20 +875,22 @@ onBeforeUnmount(() => {
             </thead>
             <tbody>
               <tr
-                v-for="d in debtors"
+                v-for="d in visibleDebtors"
                 :key="d.student_id"
                 class="border-t border-line"
                 :class="failedStudentId === d.student_id ? 'bg-danger-50' : ''"
               >
-                <td class="px-3 py-2">
-                  <input
-                    v-model="selectedIds"
-                    type="checkbox"
-                    class="h-5 w-5 accent-brand-700"
-                    :value="d.student_id"
-                    :aria-label="`เลือก ${d.student_name}`"
-                    :disabled="isSubmitting"
-                  />
+                <td class="px-1 py-1">
+                  <label class="flex min-h-11 min-w-11 cursor-pointer items-center justify-center">
+                    <input
+                      v-model="selectedIds"
+                      type="checkbox"
+                      class="h-5 w-5 accent-brand-700"
+                      :value="d.student_id"
+                      :aria-label="`เลือก ${d.student_name}`"
+                      :disabled="isSubmitting"
+                    />
+                  </label>
                 </td>
                 <td class="px-3 py-2">
                   <div class="font-medium text-ink-1">{{ d.student_name }}</div>
@@ -771,11 +915,11 @@ onBeforeUnmount(() => {
                     />
                     <button
                       type="button"
-                      class="text-caption text-brand underline-offset-2 hover:underline"
+                      class="inline-flex min-h-11 shrink-0 items-center rounded-control px-2.5 text-caption font-semibold text-brand transition-colors hover:bg-brand-tint"
                       :disabled="isSubmitting || !selectedIds.includes(d.student_id)"
                       @click="applyJaiFull(d)"
                     >
-                      จ่ายครบ
+                      ยอดพอดี
                     </button>
                   </div>
                 </td>
@@ -803,8 +947,12 @@ onBeforeUnmount(() => {
           </table>
         </div>
 
-        <p v-if="debtors.length === 0" class="text-sm text-ink-3">
-          ไม่มีนักเรียนที่ค้างชำระในห้องนี้
+        <p v-if="visibleDebtors.length === 0" class="text-sm text-ink-3">
+          {{
+            props.studentIds.length
+              ? 'นักเรียนที่เลือกไม่มียอดค้างชำระในขณะนี้'
+              : 'ไม่มีนักเรียนที่ค้างชำระในห้องนี้'
+          }}
         </p>
       </template>
     </div>

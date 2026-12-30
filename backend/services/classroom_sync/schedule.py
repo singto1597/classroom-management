@@ -14,6 +14,51 @@ from .constants import THAI_TZ, service_logger
 
 
 class ScheduleMixin:
+    _DAY_ORDER = {
+        "จันทร์": 0,
+        "อังคาร": 1,
+        "พุธ": 2,
+        "พฤหัสบดี": 3,
+        "ศุกร์": 4,
+        "เสาร์": 5,
+        "อาทิตย์": 6,
+    }
+
+    @classmethod
+    async def get_schedules(cls, pool: asyncpg.Pool, room_id: int, user_id: int) -> dict:
+        async with pool.acquire() as conn:
+            await require_member(conn, room_id, user_id)
+            defaults_rows = await conn.fetch(
+                """
+                SELECT day_of_week, attire, subjects
+                FROM default_schedules
+                WHERE room_id = $1 AND deleted_at IS NULL
+                """,
+                room_id,
+            )
+            overrides_rows = await conn.fetch(
+                """
+                SELECT target_date, new_attire, note
+                FROM schedule_overrides
+                WHERE room_id = $1 AND deleted_at IS NULL
+                ORDER BY target_date DESC
+                LIMIT 60
+                """,
+                room_id,
+            )
+
+        today = datetime.now(THAI_TZ).date()
+        defaults = sorted(
+            [dict(r) for r in defaults_rows],
+            key=lambda item: cls._DAY_ORDER.get(item["day_of_week"], 99),
+        )
+        return {
+            "today_date": today,
+            "today_day_of_week": cls._get_thai_day(today),
+            "defaults": defaults,
+            "overrides": [dict(r) for r in overrides_rows],
+        }
+
     @classmethod    
     async def set_default_schedule(cls, pool: asyncpg.Pool, day_of_week: str, attire: str, subjects: str, user_name: str, user_id: int, room_id: int, client_source: str, actor_identifier: str):
         start_time = time.time()

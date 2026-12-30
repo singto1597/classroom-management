@@ -50,7 +50,7 @@ export const ActivityService = {
   async batchAddParticipants(
     roomId: number,
     activityId: number,
-    items: { student_no: number }[],
+    items: { student_no: number; earned_hours?: number }[],
     userName: string,
   ): Promise<void> {
     await api.post(`/api/classroom/${roomId}/activities/${activityId}/participants/batch?target_type=room`, {

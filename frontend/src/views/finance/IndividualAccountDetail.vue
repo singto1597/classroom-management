@@ -29,6 +29,7 @@ import { createLatestGuard } from '@/utils/latest'
 import { formatAmount, formatMoney, roundMoney } from '@/utils/money'
 import { formatThaiDate, formatThaiDateTime, todayIso } from '@/utils/datetime'
 
+import PageIntro from '@/components/ui/PageIntro.vue'
 import StateBlock from '@/components/ui/StateBlock.vue'
 import SkeletonRows from '@/components/ui/SkeletonRows.vue'
 import AccountSummaryCard from '@/components/finance/AccountSummaryCard.vue'
@@ -37,6 +38,7 @@ import CreditPanel from '@/components/finance/CreditPanel.vue'
 import CreditTopUpModal from '@/components/finance/CreditTopUpModal.vue'
 import CreditApplyModal from '@/components/finance/CreditApplyModal.vue'
 import AppButton from '@/components/ui/AppButton.vue'
+import SrIcon from '@/components/syncroom/SrIcon.vue'
 import { useDialog } from '@/composables/useDialog'
 
 const route = useRoute()
@@ -256,30 +258,41 @@ onMounted(() => {
     />
 
     <template v-else-if="account">
-      <div v-if="canManageFinance" class="flex justify-end">
-        <AppButton variant="primary" @click="receiveOpen = true">
-          <i class="bi bi-cash-coin" aria-hidden="true"></i>
-          รับเงิน
-        </AppButton>
-      </div>
+      <PageIntro
+        :title="`#${account.student_no} ${account.name}`"
+        description="บัญชีรายบุคคล · ยอดค้างชำระและเครดิตเงินรับล่วงหน้า"
+      >
+        <template #actions>
+          <RouterLink
+            :to="{ name: 'finance-student-statement', params: { studentId } }"
+            class="btn-ghost-ui"
+          >
+            <SrIcon name="list" :size="17" />
+            <span>รายการเดินบัญชี</span>
+          </RouterLink>
+          <AppButton v-if="canManageFinance" variant="primary" @click="receiveOpen = true">
+            <SrIcon name="wallet" :size="17" />
+            <span>รับเงิน</span>
+          </AppButton>
+        </template>
+      </PageIntro>
 
       <AccountSummaryCard :account="account" />
 
       <!-- ══════════════════════ บิลที่ยังเปิด ══════════════════════ -->
-      <section class="page-card overflow-hidden">
-        <div class="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
-          <h2 class="font-display text-base font-bold text-ink-1">
-            <i class="bi bi-receipt me-1.5 text-brand-700" aria-hidden="true"></i>
-            บิลที่ยังค้าง
+      <section class="sr-card overflow-hidden !p-0">
+        <div class="flex items-center justify-between gap-3 border-b border-line px-4 py-3.5 sm:px-5">
+          <h2 class="font-display flex items-center gap-2 text-base font-bold text-ink-1">
+            <SrIcon name="doc" :size="19" class="text-brand" />
+            <span>บิลที่ยังค้าง</span>
           </h2>
-          <span class="chip bg-canvas text-ink-2">{{ account.open_bills.length }} รายการ</span>
+          <span class="sr-tag">{{ account.open_bills.length }} รายการ</span>
         </div>
 
         <div
           v-if="!account.open_bills.length"
           class="px-4 py-8 text-center text-sm text-ink-3"
         >
-          <i class="bi bi-check2-circle me-1 text-ok-600" aria-hidden="true"></i>
           ไม่มีบิลค้างของนักเรียนคนนี้
         </div>
 
@@ -289,15 +302,15 @@ onMounted(() => {
             <div
               v-for="bill in account.open_bills"
               :key="bill.student_payment_id"
-              class="rounded-control border p-3"
-              :class="isOverdue(bill.due_date) ? 'border-danger-200 bg-danger-50' : 'border-line'"
+              class="rounded-[14px] border p-3.5"
+              :class="isOverdue(bill.due_date) ? 'border-danger-200 bg-danger-50/60' : 'border-line bg-surface'"
             >
               <div class="flex items-start justify-between gap-3">
                 <div class="min-w-0">
-                  <p class="truncate text-sm font-bold text-ink-1">{{ bill.title }}</p>
+                  <p class="break-words text-sm font-bold text-ink-1">{{ bill.title }}</p>
                   <p class="mt-0.5 flex flex-wrap items-center gap-1.5 text-caption text-ink-3">
                     <span>{{ fundTypeLabel(bill.fund_type) }}</span>
-                    <span v-if="bill.collection_kind === 'fine'" class="chip bg-warn-50 text-warn-700">
+                    <span v-if="bill.collection_kind === 'fine'" class="sr-tag warn">
                       ค่าปรับ
                     </span>
                   </p>
@@ -309,10 +322,8 @@ onMounted(() => {
 
               <div class="mt-2 flex items-center justify-between gap-3 text-caption text-ink-3">
                 <span
-                  class="flex items-center gap-1"
                   :class="isOverdue(bill.due_date) ? 'font-bold text-danger-700' : ''"
                 >
-                  <i class="bi bi-calendar-event" aria-hidden="true"></i>
                   {{ bill.due_date ? formatThaiDate(bill.due_date) : 'ไม่กำหนด' }}
                 </span>
                 <span class="num">
@@ -344,13 +355,13 @@ onMounted(() => {
                 <tr
                   v-for="bill in account.open_bills"
                   :key="bill.student_payment_id"
-                  :class="isOverdue(bill.due_date) ? 'bg-danger-50' : ''"
+                  :class="isOverdue(bill.due_date) ? 'bg-danger-50/60' : ''"
                 >
                   <td class="font-bold text-ink-1">
                     {{ bill.title }}
                     <span
                       v-if="bill.collection_kind === 'fine'"
-                      class="chip ms-1 bg-warn-50 text-warn-700"
+                      class="sr-tag warn ms-1.5"
                     >
                       ค่าปรับ
                     </span>
@@ -384,16 +395,16 @@ onMounted(() => {
       <!-- ══════════════════════ เครดิต (เงินรับล่วงหน้า) ══════════════════════ -->
       <section class="space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h2 class="font-display text-base font-bold text-ink-1">
-            <i class="bi bi-piggy-bank me-1.5 text-ok-700" aria-hidden="true"></i>
-            เครดิต (เงินรับล่วงหน้า)
+          <h2 class="font-display flex items-center gap-2 text-base font-bold text-ink-1">
+            <SrIcon name="wallet" :size="19" class="text-brand" />
+            <span>เครดิต (เงินรับล่วงหน้า)</span>
           </h2>
           <RouterLink
             :to="{ name: 'finance-student-statement', params: { studentId } }"
             class="btn-ghost-ui"
           >
-            <i class="bi bi-journal-text" aria-hidden="true"></i>
-            รายการเดินบัญชี
+            <SrIcon name="list" :size="17" />
+            <span>รายการเดินบัญชี</span>
           </RouterLink>
         </div>
 
@@ -418,16 +429,15 @@ onMounted(() => {
       </section>
 
       <!-- ══════════════════════ ประวัติรับเงินล่าสุด ══════════════════════ -->
-      <section class="page-card overflow-hidden">
-        <div class="border-b border-line px-4 py-3">
-          <h2 class="font-display text-base font-bold text-ink-1">
-            <i class="bi bi-clock-history me-1.5 text-brand-700" aria-hidden="true"></i>
-            ประวัติรับเงินล่าสุด
+      <section class="sr-card overflow-hidden !p-0">
+        <div class="border-b border-line px-4 py-3.5 sm:px-5">
+          <h2 class="font-display flex items-center gap-2 text-base font-bold text-ink-1">
+            <SrIcon name="clock" :size="19" class="text-brand" />
+            <span>ประวัติรับเงินล่าสุด</span>
           </h2>
         </div>
 
         <div v-if="!account.recent_events.length" class="px-4 py-8 text-center text-sm text-ink-3">
-          <i class="bi bi-inbox me-1" aria-hidden="true"></i>
           ยังไม่มีประวัติรับเงิน
         </div>
 
@@ -435,7 +445,7 @@ onMounted(() => {
           <li
             v-for="event in account.recent_events"
             :key="event.event_id"
-            class="flex items-center justify-between gap-3 px-4 py-3"
+            class="flex items-center justify-between gap-3 px-4 py-3 sm:px-5"
           >
             <div class="min-w-0">
               <p class="text-sm font-bold text-ink-1">

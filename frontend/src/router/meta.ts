@@ -19,9 +19,9 @@
 
 /**
  * แท็บหลักของแอปบนมือถือ — route ที่อยู่ใต้แท็บเดียวกันจะไฮไลต์แท็บนั้น
- * (เช่น `/students/:id` ยังไฮไลต์แท็บ "นักเรียน")
+ * (เช่น `/finance/collections/1` ยังไฮไลต์แท็บ "การเงิน")
  */
-export type NavTabKey = 'home' | 'students' | 'tasks' | 'finance' | 'more';
+export type NavTabKey = 'home' | 'tasks' | 'schedules' | 'finance' | 'more';
 
 /**
  * ความกว้างของเนื้อหาหลัก — ใช้ร่วมกับ `MainLayout`/`AppHeader`

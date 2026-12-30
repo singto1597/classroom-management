@@ -33,7 +33,7 @@ from core.exceptions import RoomNotFoundError
 from core.rbac import require_member, require_permission
 from services.action_service import ActionService
 
-from .base import _lock_room_money, service_logger
+from .base import _assert_period_open, _lock_room_money, service_logger
 from .constants import (
     BUDDHIST_ERA_OFFSET, DOC_TYPE_INCOME, DOC_TYPE_PREFIXES,
     RECEIPT_NO_TEMPLATE, RECEIPT_SEQ_MAX, RECEIPT_SEQ_OVERFLOW_MSG, THAI_TZ,
@@ -260,6 +260,11 @@ class IncomeBatchesMixin:
                             "idempotency key นี้ถูกใช้กับใบรับเงินใบอื่นแล้ว "
                             "(payload ไม่ตรงกับใบเดิม) — เปิดใบเดิมแทนการสร้างใหม่"
                         )
+
+                    # 🔒 Server-Side Period Lock — ห้ามสร้างใบรับเงินในงวดที่ปิดงบเดือนแล้ว
+                    await _assert_period_open(
+                        conn, target_room_id, getattr(req, "income_date", None),
+                    )
 
                     # ─────────────────────────────────────────────────
                     # 1) ตรวจทุกอย่างก่อนเขียนแถวแรก

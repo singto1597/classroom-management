@@ -1,4 +1,8 @@
 <script setup lang="ts">
+/**
+ * 🧭 หน้าที่ในห้อง (`/roadmap`) — SyncRoom v3
+ * แสดงโครงสร้างตำแหน่งและกรรมการห้อง อ่านง่ายไม่ล้นจอแม้ที่ 320 px
+ */
 import { ref, onMounted, computed } from 'vue';
 import { useAuthStore } from '@/stores/auth';
 import { StudentService } from '@/services/student';
@@ -6,14 +10,13 @@ import { displayName as personDisplayName } from '@/utils/name';
 import PageIntro from '@/components/ui/PageIntro.vue';
 import StateBlock from '@/components/ui/StateBlock.vue';
 import SkeletonRows from '@/components/ui/SkeletonRows.vue';
+import SrAvatar from '@/components/syncroom/SrAvatar.vue';
+import SrIcon from '@/components/syncroom/SrIcon.vue';
 import type { Student } from '@/types/student';
 
-// Types
 interface DepartmentNode {
   role: string;
   label: string;
-  icon: string;
-  colorTheme: string;
   head: Student | null;
   staffs: Student[];
 }
@@ -22,28 +25,25 @@ const authStore = useAuthStore();
 const roomId = authStore.currentRoomId!;
 const students = ref<Student[]>([]);
 const isLoading = ref(true);
-
-// สถานะผิดพลาดของการโหลด (เดิมแจ้งผ่าน Swal เท่านั้น ทำให้หน้าจอเหลือแต่ตำแหน่งว่าง)
 const hasError = ref(false);
 
-// 🎨 Config Theme & Labels สำหรับแต่ละตำแหน่ง
-const rolesConfig: Record<string, { label: string, icon: string, theme: string }> = {
-  president: { label: 'หัวหน้าห้อง', icon: 'bi-award-fill', theme: 'amber' },
-  vice_president: { label: 'รองหัวหน้าห้อง', icon: 'bi-award', theme: 'slate' },
-  secretary: { label: 'เลขานุการ (เรขา)', icon: 'bi-journal-bookmark-fill', theme: 'cyan' },
-  vice_academic: { label: 'รองวิชาการ', icon: 'bi-book-half', theme: 'blue' },
-  vice_activity: { label: 'รองกิจกรรม', icon: 'bi-music-note-beamed', theme: 'purple' },
-  vice_discipline: { label: 'รองระเบียบวินัย', icon: 'bi-shield-fill-check', theme: 'rose' },
-  vice_reception: { label: 'รองปฏิคม', icon: 'bi-people-fill', theme: 'emerald' },
-  vice_pr: { label: 'รองประชาสัมพันธ์', icon: 'bi-megaphone-fill', theme: 'fuchsia' },
-  vice_sanitation: { label: 'รองสุขาภิบาล', icon: 'bi-heart-pulse-fill', theme: 'teal' },
-  staff_academic: { label: 'กรรมการวิชาการ', icon: 'bi-journal-text', theme: 'blue' },
-  staff_activity: { label: 'กรรมการกิจกรรม', icon: 'bi-star-fill', theme: 'purple' },
-  staff_discipline: { label: 'กรรมการระเบียบวินัย', icon: 'bi-shield-fill-exclamation', theme: 'rose' },
-  staff_reception: { label: 'กรรมการปฏิคม', icon: 'bi-emoji-smile-fill', theme: 'emerald' },
-  staff_pr: { label: 'กรรมการประชาสัมพันธ์', icon: 'bi-megaphone-fill', theme: 'fuchsia' },
-  staff_sanitation: { label: 'กรรมการสุขาภิบาล', icon: 'bi-heart-pulse-fill', theme: 'teal' },
-  treasurer: { label: 'เหรัญญิก', icon: 'bi-cash-coin', theme: 'amber' },
+const rolesConfig: Record<string, { label: string }> = {
+  president: { label: 'หัวหน้าห้อง' },
+  vice_president: { label: 'รองหัวหน้าห้อง' },
+  secretary: { label: 'เลขานุการ (เรขา)' },
+  vice_academic: { label: 'รองวิชาการ' },
+  vice_activity: { label: 'รองกิจกรรม' },
+  vice_discipline: { label: 'รองระเบียบวินัย' },
+  vice_reception: { label: 'รองปฏิคม' },
+  vice_pr: { label: 'รองประชาสัมพันธ์' },
+  vice_sanitation: { label: 'รองสุขาภิบาล' },
+  staff_academic: { label: 'กรรมการวิชาการ' },
+  staff_activity: { label: 'กรรมการกิจกรรม' },
+  staff_discipline: { label: 'กรรมการระเบียบวินัย' },
+  staff_reception: { label: 'กรรมการปฏิคม' },
+  staff_pr: { label: 'กรรมการประชาสัมพันธ์' },
+  staff_sanitation: { label: 'กรรมการสุขาภิบาล' },
+  treasurer: { label: 'เหรัญญิก' },
 };
 
 const viceToStaff: Record<string, string> = {
@@ -55,28 +55,34 @@ const viceToStaff: Record<string, string> = {
   vice_sanitation: 'staff_sanitation',
 };
 
-// Utils
 const findStudentByRole = (role: string): Student | null =>
   students.value.find((s) => s.class_role === role) ?? null;
 
 const getStudentLink = (student: Student) => `/students/${student.student_no}`;
-const displayName = (student: Student) => student.nickname || student.nickname_en || personDisplayName(student);
+const displayName = (student: Student) =>
+  student.nickname || student.nickname_en || personDisplayName(student);
 
-// Computed Data
 const president = computed(() => findStudentByRole('president'));
 const treasurer = computed(() => findStudentByRole('treasurer'));
 
-// 🧑‍⚖️ ระดับบริหาร (Executive): รองหัวหน้าห้อง + เลขานุการ/เรขา
 const execRoles = ['vice_president', 'secretary'] as const;
 const execSlots = computed(() =>
-  execRoles.map((role) => {
-    const config = rolesConfig[role] || { label: role, icon: 'bi-person', theme: 'slate' };
-    return { role, config, student: findStudentByRole(role) };
-  })
+  execRoles.map((role) => ({
+    role,
+    label: rolesConfig[role]?.label || role,
+    student: findStudentByRole(role),
+  })),
 );
 
-// จัดกลุ่มเป็น "ฝ่าย" (Department)
-const viceRoles = ['vice_academic', 'vice_activity', 'vice_discipline', 'vice_reception', 'vice_pr', 'vice_sanitation'] as const;
+const viceRoles = [
+  'vice_academic',
+  'vice_activity',
+  'vice_discipline',
+  'vice_reception',
+  'vice_pr',
+  'vice_sanitation',
+] as const;
+
 const departments = computed<DepartmentNode[]>(() =>
   viceRoles.map((role) => {
     const staffRole = viceToStaff[role];
@@ -84,16 +90,12 @@ const departments = computed<DepartmentNode[]>(() =>
     return {
       role,
       label: config?.label?.replace('รอง', 'ฝ่าย') || role,
-      icon: config?.icon || 'bi-person',
-      colorTheme: config?.theme || 'blue',
       head: findStudentByRole(role),
       staffs: students.value.filter((s) => s.class_role === staffRole),
     };
-  })
+  }),
 );
 
-
-// Fetch
 const fetchStudents = async () => {
   isLoading.value = true;
   hasError.value = false;
@@ -101,7 +103,6 @@ const fetchStudents = async () => {
     const data = await StudentService.getStudents(roomId);
     students.value = Array.isArray(data) ? data : [];
   } catch {
-    // หน้าแสดง StateBlock พร้อมปุ่มลองใหม่แล้ว — ไม่ต้องเด้งกล่องซ้ำบนหน้าจอ
     hasError.value = true;
   } finally {
     isLoading.value = false;
@@ -109,34 +110,21 @@ const fetchStudents = async () => {
 };
 
 onMounted(fetchStudents);
-
-// 🎨 Academic Ledger ใช้สีเน้นเดียว (brand-700) ทุกตำแหน่งจึงได้โทนเดียวกัน
-// คงลายเซ็นเดิม (theme, type) ไว้เพื่อไม่ให้กระทบจุดเรียกใช้
-const themeClasses = {
-  borderTop: 'border-t-brand-700',
-  borderLeft: 'border-s-brand-700',
-  text: 'text-brand-700',
-  iconBg: 'bg-brand-50 text-brand-700',
-} as const;
-
-const getThemeClasses = (_theme: string, type: keyof typeof themeClasses) => themeClasses[type];
 </script>
 
 <template>
   <div class="space-y-4 sm:space-y-5">
     <PageIntro
-      description="โครงสร้างการบริหารและ Roadmap การทำงานของห้อง"
+      title="หน้าที่ในห้อง"
+      description="โครงสร้างตำแหน่งและผู้รับผิดชอบฝ่ายต่าง ๆ ในห้องเรียน แตะที่ชื่อเพื่อดูข้อมูลสมาชิก"
     />
 
-    <!-- ============================================ -->
-    <!-- โหลด / ผิดพลาด / ว่าง                        -->
-    <!-- ============================================ -->
     <SkeletonRows v-if="isLoading" :rows="5" height="h-20" />
 
     <StateBlock
       v-else-if="hasError"
       variant="error"
-      title="โหลดโครงสร้างไม่สำเร็จ"
+      title="โหลดหน้าที่ในห้องไม่สำเร็จ"
       hint="ตรวจสอบการเชื่อมต่อแล้วลองใหม่อีกครั้ง"
       @retry="fetchStudents"
     />
@@ -144,206 +132,173 @@ const getThemeClasses = (_theme: string, type: keyof typeof themeClasses) => the
     <StateBlock
       v-else-if="!students.length"
       variant="empty"
-      title="ยังไม่มีนักเรียนในห้องนี้"
-      hint="เมื่อมีรายชื่อนักเรียน โครงสร้างการบริหารจะแสดงเป็นลำดับชั้นที่นี่"
+      title="ยังไม่มีสมาชิกในห้องนี้"
+      hint="เมื่อมีรายชื่อนักเรียน ตำแหน่งและหน้าที่ในห้องจะแสดงที่นี่"
     />
 
-    <!-- ============================================ -->
-    <!-- ไทม์ไลน์แนวตั้ง — เส้นบาง + จุด marker brand-700 -->
-    <!-- ============================================ -->
-    <ol v-else class="page-card p-3 sm:p-5">
-      <!-- 👑 TIER 1: หัวหน้าห้อง -->
-      <li class="flex gap-3 sm:gap-4">
-        <div class="flex flex-col items-center" aria-hidden="true">
-          <span class="mt-2 h-2.5 w-2.5 shrink-0 rounded-full bg-brand-700"></span>
-          <span class="mt-1 w-px flex-1 bg-line"></span>
+    <div v-else class="space-y-4">
+      <!-- 1. คณะบริหารหลัก: หัวหน้าห้อง · รองหัวหน้าห้อง · เลขานุการ · เหรัญญิก -->
+      <section class="sr-card space-y-3">
+        <div class="sr-section !mb-0">
+          <h2>
+            <SrIcon name="branch" :size="20" class="text-brand" />
+            <span>คณะกรรมการหลัก</span>
+          </h2>
         </div>
 
-        <div class="min-w-0 flex-1 pb-4">
-          <p class="mb-1.5 text-xs font-bold text-ink-3">หัวหน้าห้องเรียน</p>
-
+        <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          <!-- หัวหน้าห้อง -->
           <RouterLink
             v-if="president"
             :to="getStudentLink(president)"
-            class="card-hover flex items-center gap-3 rounded-control border border-line bg-canvas p-3"
+            class="card-hover flex min-w-0 items-center gap-3 rounded-control border border-brand-200 bg-brand-tint/40 p-3"
           >
-            <div
-              class="flex h-11 w-11 shrink-0 items-center justify-center rounded-control text-xl"
-              :class="getThemeClasses('amber', 'iconBg')"
-            >
-              <i class="bi bi-award-fill" aria-hidden="true"></i>
-            </div>
+            <SrAvatar :seed="president.student_no" :prefix="president.prefix" :size="40" />
             <div class="min-w-0 flex-1">
-              <p class="truncate font-bold text-ink">{{ displayName(president) }}</p>
-              <p class="num mt-0.5 truncate text-xs text-ink-3">
-                เลขที่ {{ president.student_no }}
-              </p>
+              <p class="text-xs font-bold text-brand">หัวหน้าห้อง</p>
+              <p class="break-words text-sm font-bold text-ink-1">{{ displayName(president) }}</p>
+              <p class="num text-xs text-ink-3">เลขที่ {{ president.student_no }}</p>
             </div>
-            <i class="bi bi-chevron-right shrink-0 text-ink-3" aria-hidden="true"></i>
+            <SrIcon name="chev" :size="17" class="shrink-0 text-ink-3" />
           </RouterLink>
-
           <div
             v-else
-            class="flex items-center gap-2 rounded-control border border-line bg-canvas px-3 py-2 text-xs font-bold text-ink-3"
+            class="flex min-w-0 items-center justify-between gap-2 rounded-control border border-line bg-canvas px-3.5 py-3 text-xs font-bold text-ink-3"
           >
-            <i class="bi bi-dash-circle" aria-hidden="true"></i>
-            หัวหน้าห้อง · ว่าง
-          </div>
-        </div>
-      </li>
-
-      <!-- 🧑‍⚖️ TIER 2: คณะบริหาร (รองหัวหน้าห้อง + เลขานุการ) -->
-      <li class="flex gap-3 sm:gap-4">
-        <div class="flex flex-col items-center" aria-hidden="true">
-          <span class="mt-2 h-2.5 w-2.5 shrink-0 rounded-full bg-brand-700"></span>
-          <span class="mt-1 w-px flex-1 bg-line"></span>
-        </div>
-
-        <div class="min-w-0 flex-1 pb-4">
-          <p class="mb-1.5 text-xs font-bold text-ink-3">คณะบริหาร</p>
-
-          <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <template v-for="slot in execSlots" :key="slot.role">
-              <RouterLink
-                v-if="slot.student"
-                :to="getStudentLink(slot.student)"
-                class="card-hover flex items-center gap-3 rounded-control border border-line bg-canvas p-3"
-              >
-                <div
-                  class="flex h-9 w-9 shrink-0 items-center justify-center rounded-control text-base"
-                  :class="getThemeClasses(slot.config.theme, 'iconBg')"
-                >
-                  <i :class="`bi ${slot.config.icon}`" aria-hidden="true"></i>
-                </div>
-                <div class="min-w-0 flex-1">
-                  <p class="truncate text-xs font-bold text-ink-3">
-                    {{ slot.config.label }}
-                  </p>
-                  <p class="truncate text-sm font-bold text-ink">
-                    {{ displayName(slot.student) }}
-                  </p>
-                  <p class="num truncate text-xs text-ink-3">
-                    เลขที่ {{ slot.student.student_no }}
-                  </p>
-                </div>
-              </RouterLink>
-
-              <div
-                v-else
-                class="flex items-center gap-2 rounded-control border border-line bg-canvas px-3 py-2 text-xs font-bold text-ink-3"
-              >
-                <i class="bi bi-dash-circle" aria-hidden="true"></i>
-                {{ slot.config.label }} · ว่าง
-              </div>
-            </template>
-          </div>
-        </div>
-      </li>
-
-      <!-- 🏢 TIER 3: ฝ่ายต่าง ๆ (หัวหน้าฝ่าย + กรรมการ) -->
-      <li v-for="dept in departments" :key="dept.role" class="flex gap-3 sm:gap-4">
-        <div class="flex flex-col items-center" aria-hidden="true">
-          <span class="mt-2 h-2.5 w-2.5 shrink-0 rounded-full bg-brand-700"></span>
-          <span class="mt-1 w-px flex-1 bg-line"></span>
-        </div>
-
-        <div class="min-w-0 flex-1 pb-4">
-          <!-- หัวหน้าฝ่าย (ชื่อฝ่ายอยู่ในป้ายบนการ์ดแล้ว จึงไม่ต้องมีป้ายซ้ำอีกบรรทัด) -->
-          <RouterLink
-            v-if="dept.head"
-            :to="getStudentLink(dept.head)"
-            class="card-hover flex items-center gap-3 rounded-control border border-line bg-canvas p-3"
-          >
-            <div
-              class="flex h-10 w-10 shrink-0 items-center justify-center rounded-control text-lg"
-              :class="getThemeClasses(dept.colorTheme, 'iconBg')"
-            >
-              <i :class="`bi ${dept.icon}`" aria-hidden="true"></i>
-            </div>
-            <div class="min-w-0 flex-1">
-              <p class="truncate text-xs font-bold text-ink-3">
-                {{ rolesConfig[dept.role]?.label || dept.label }}
-              </p>
-              <p class="truncate font-bold text-ink">{{ displayName(dept.head) }}</p>
-              <p class="num truncate text-xs text-ink-3">เลขที่ {{ dept.head.student_no }}</p>
-            </div>
-            <i class="bi bi-chevron-right shrink-0 text-ink-3" aria-hidden="true"></i>
-          </RouterLink>
-
-          <div
-            v-else
-            class="flex items-center gap-2 rounded-control border border-line bg-canvas px-3 py-2 text-xs font-bold text-ink-3"
-          >
-            <i class="bi bi-dash-circle" aria-hidden="true"></i>
-            {{ rolesConfig[dept.role]?.label || dept.label }} · ว่าง
+            <span>หัวหน้าห้อง</span>
+            <span class="sr-tag">ว่าง</span>
           </div>
 
-          <!-- กรรมการในฝ่าย (ซ้อนใต้หัวหน้าฝ่าย) -->
-          <div
-            v-if="dept.staffs.length > 0"
-            class="mt-2 space-y-1.5 border-s border-line ps-3 sm:ps-4"
-          >
-            <RouterLink
-              v-for="staff in dept.staffs"
-              :key="staff.id"
-              :to="getStudentLink(staff)"
-              class="flex items-center gap-3 rounded-control border border-line px-3 py-2 transition-colors hover:border-ink-3/40 hover:bg-canvas active:scale-[0.99]"
-            >
-              <span
-                class="num flex h-7 w-7 shrink-0 items-center justify-center rounded-control bg-canvas text-xs font-bold text-ink-2"
-              >
-                {{ staff.student_no }}
-              </span>
-              <div class="min-w-0 flex-1">
-                <p class="truncate text-xs text-ink">
-                  <span class="font-bold">{{ displayName(staff) }}</span>
-                  <span
-                    v-if="personDisplayName(staff) !== displayName(staff)"
-                    class="text-ink-3"
-                  >· {{ personDisplayName(staff) }}</span>
-                </p>
-              </div>
-            </RouterLink>
-          </div>
-        </div>
-      </li>
-
-      <!-- 💰 TIER 4: เหรัญญิก (ปิดท้ายไทม์ไลน์) -->
-      <li class="flex gap-3 sm:gap-4">
-        <div class="flex flex-col items-center" aria-hidden="true">
-          <span class="mt-2 h-2.5 w-2.5 shrink-0 rounded-full bg-brand-700"></span>
-        </div>
-
-        <div class="min-w-0 flex-1">
-          <p class="mb-1.5 text-xs font-bold text-ink-3">เหรัญญิก</p>
-
+          <!-- เหรัญญิก -->
           <RouterLink
             v-if="treasurer"
             :to="getStudentLink(treasurer)"
-            class="card-hover flex items-center gap-3 rounded-control border border-line bg-canvas p-3"
+            class="card-hover flex min-w-0 items-center gap-3 rounded-control border border-line bg-canvas p-3"
           >
-            <div
-              class="flex h-10 w-10 shrink-0 items-center justify-center rounded-control text-lg"
-              :class="getThemeClasses('amber', 'iconBg')"
-            >
-              <i class="bi bi-safe2-fill" aria-hidden="true"></i>
-            </div>
+            <SrAvatar :seed="treasurer.student_no" :prefix="treasurer.prefix" :size="40" />
             <div class="min-w-0 flex-1">
-              <p class="truncate font-bold text-ink">{{ displayName(treasurer) }}</p>
-              <p class="num truncate text-xs text-ink-3">เลขที่ {{ treasurer.student_no }}</p>
+              <p class="text-xs font-bold text-ink-3">เหรัญญิก</p>
+              <p class="break-words text-sm font-bold text-ink-1">{{ displayName(treasurer) }}</p>
+              <p class="num text-xs text-ink-3">เลขที่ {{ treasurer.student_no }}</p>
             </div>
-            <i class="bi bi-chevron-right shrink-0 text-ink-3" aria-hidden="true"></i>
+            <SrIcon name="chev" :size="17" class="shrink-0 text-ink-3" />
           </RouterLink>
-
           <div
             v-else
-            class="flex items-center gap-2 rounded-control border border-line bg-canvas px-3 py-2 text-xs font-bold text-ink-3"
+            class="flex min-w-0 items-center justify-between gap-2 rounded-control border border-line bg-canvas px-3.5 py-3 text-xs font-bold text-ink-3"
           >
-            <i class="bi bi-dash-circle" aria-hidden="true"></i>
-            ตำแหน่งว่าง
+            <span>เหรัญญิก</span>
+            <span class="sr-tag">ว่าง</span>
+          </div>
+
+          <!-- รองหัวหน้าห้อง · เลขานุการ -->
+          <template v-for="slot in execSlots" :key="slot.role">
+            <RouterLink
+              v-if="slot.student"
+              :to="getStudentLink(slot.student)"
+              class="card-hover flex min-w-0 items-center gap-3 rounded-control border border-line bg-canvas p-3"
+            >
+              <SrAvatar :seed="slot.student.student_no" :prefix="slot.student.prefix" :size="40" />
+              <div class="min-w-0 flex-1">
+                <p class="text-xs font-bold text-ink-3">{{ slot.label }}</p>
+                <p class="break-words text-sm font-bold text-ink-1">
+                  {{ displayName(slot.student) }}
+                </p>
+                <p class="num text-xs text-ink-3">เลขที่ {{ slot.student.student_no }}</p>
+              </div>
+              <SrIcon name="chev" :size="17" class="shrink-0 text-ink-3" />
+            </RouterLink>
+            <div
+              v-else
+              class="flex min-w-0 items-center justify-between gap-2 rounded-control border border-line bg-canvas px-3.5 py-3 text-xs font-bold text-ink-3"
+            >
+              <span class="break-words">{{ slot.label }}</span>
+              <span class="sr-tag shrink-0">ว่าง</span>
+            </div>
+          </template>
+        </div>
+      </section>
+
+      <!-- 2. ฝ่ายต่าง ๆ และกรรมการ -->
+      <section class="sr-card space-y-3">
+        <div class="sr-section !mb-0">
+          <h2>
+            <SrIcon name="people" :size="20" class="text-brand" />
+            <span>ฝ่ายรับผิดชอบในห้อง</span>
+          </h2>
+        </div>
+
+        <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <div
+            v-for="dept in departments"
+            :key="dept.role"
+            class="min-w-0 space-y-2 rounded-control border border-line bg-canvas p-3"
+          >
+            <div class="flex flex-wrap items-center justify-between gap-1.5">
+              <p class="break-words text-xs font-bold text-brand">
+                {{ dept.label }}
+              </p>
+              <span v-if="dept.staffs.length > 0" class="sr-tag text-xs">
+                กรรมการ {{ dept.staffs.length }} คน
+              </span>
+            </div>
+
+            <!-- หัวหน้าฝ่าย -->
+            <RouterLink
+              v-if="dept.head"
+              :to="getStudentLink(dept.head)"
+              class="card-hover flex min-w-0 items-center gap-2.5 rounded-control border border-line bg-surface p-2.5"
+            >
+              <SrAvatar :seed="dept.head.student_no" :prefix="dept.head.prefix" :size="36" />
+              <div class="min-w-0 flex-1">
+                <p class="text-xs text-ink-3">
+                  {{ rolesConfig[dept.role]?.label || dept.label }}
+                </p>
+                <p class="break-words text-sm font-bold text-ink-1">
+                  {{ displayName(dept.head) }}
+                </p>
+                <p class="num text-xs text-ink-3">เลขที่ {{ dept.head.student_no }}</p>
+              </div>
+              <SrIcon name="chev" :size="16" class="shrink-0 text-ink-3" />
+            </RouterLink>
+            <div
+              v-else
+              class="flex items-center justify-between gap-2 rounded-control border border-line bg-surface px-3 py-2 text-xs font-bold text-ink-3"
+            >
+              <span class="break-words">{{ rolesConfig[dept.role]?.label || dept.label }}</span>
+              <span class="sr-tag shrink-0">ว่าง</span>
+            </div>
+
+            <!-- กรรมการในฝ่าย (ลดเยื้องและห่อบรรทัดเพื่อกันล้นที่ 320 px) -->
+            <div v-if="dept.staffs.length > 0" class="space-y-1.5 ps-2">
+              <RouterLink
+                v-for="staff in dept.staffs"
+                :key="staff.id"
+                :to="getStudentLink(staff)"
+                class="flex min-w-0 items-center gap-2.5 rounded-control border border-line bg-surface px-2.5 py-2 transition-colors hover:border-ink-3/40"
+              >
+                <span
+                  class="num flex h-7 w-7 shrink-0 items-center justify-center rounded-control bg-canvas text-xs font-bold text-ink-2"
+                >
+                  {{ staff.student_no }}
+                </span>
+                <div class="min-w-0 flex-1">
+                  <p class="break-words text-xs text-ink-1">
+                    <span class="font-bold">{{ displayName(staff) }}</span>
+                    <span
+                      v-if="personDisplayName(staff) !== displayName(staff)"
+                      class="text-ink-3"
+                    >
+                      · {{ personDisplayName(staff) }}
+                    </span>
+                  </p>
+                </div>
+                <SrIcon name="chev" :size="15" class="shrink-0 text-ink-3" />
+              </RouterLink>
+            </div>
           </div>
         </div>
-      </li>
-    </ol>
+      </section>
+    </div>
   </div>
 </template>

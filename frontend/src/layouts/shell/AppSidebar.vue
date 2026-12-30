@@ -1,150 +1,151 @@
 <script setup lang="ts">
 /**
- * 🖥️ Sidebar เดสก์ท็อป — โลโก้ · เมนูแบบกลุ่ม · ย่อ/ขยาย · การ์ดผู้ใช้
+ * 🖥️ AppSidebar — แถบข้างลอยฝั่งซ้ายแบบพรีวิว SyncRoom-Design-v2.html
  *
- * ใช้ข้อมูลกลุ่มเดียวกับหน้า "เพิ่มเติม" (`MORE_NAV_GROUPS`) ⇒ เดสก์ท็อปกับมือถือ
- * ไม่มีทางตันจากกัน: เพิ่มเมนูในกลุ่มเดียว ปรากฏทั้งสองที่
- *
- * 🚫 ไม่มีเมนูโปรไฟล์/บัญชีซ้ำ — การ์ดผู้ใช้พาไปหน้า "เพิ่มเติม" ที่เดียว
- *    (Stage 4 จะเปลี่ยนปลายทางเป็นการ์ดบัญชีส่วนกลาง `/account`)
+ * โครงสร้างตรงพรีวิวทุกชั้น:
+ *  1. การ์ดสลับห้องเรียน (.sr-room)
+ *  2. กลุ่มเมนูหลัก 5 รายการ: หน้าแรก · งานและโน้ต · ตารางเรียน · การเงิน · ประกาศ
+ *  3. เส้นคั่น + กลุ่มรอง 3 รายการ: กิจกรรม · สมาชิกในห้อง · ของฉัน
+ *  4. ปุ่ม "+ สร้างรายการ" (สีหลักบนหน้าแรก, ขอบบางบนหน้าอื่น — แสดงเมื่อมีสิทธิ์สร้าง)
+ *  5. เส้นคั่น + "ตั้งค่า" (/more)
  */
+import { computed } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
-import {
-  MORE_NAV_GROUPS,
-  PRIMARY_NAV_ITEMS,
-  isNavItemActive,
-  type NavItem,
-} from '@/constants/nav';
+import SrIcon, { type SrIconName } from '@/components/syncroom/SrIcon.vue';
+import type { ShellMenu } from './useAppShell';
+
+interface SidebarEntry {
+  key: string;
+  label: string;
+  to: string;
+  icon: SrIconName;
+  match: (path: string) => boolean;
+}
 
 defineProps<{
-  collapsed: boolean;
-  userName: string;
-  roleLabel: string;
-  avatarChar: string;
+  roomId: number | null;
+  roomName: string;
+  roomSubtitle: string;
+  canCreate: boolean;
 }>();
 
-const emit = defineEmits<{ toggleCollapse: [] }>();
+const emit = defineEmits<{
+  toggleDropdown: [event: MouseEvent, menu: ShellMenu];
+  openCreate: [];
+}>();
 
 const route = useRoute();
 
-const itemClass = (path: string, collapsed: boolean) => [
-  'flex h-11 items-center rounded-control text-sm transition-colors',
-  collapsed ? 'justify-center px-0' : 'px-3',
-  isNavItemActive(path, route.path)
-    ? 'bg-brand-tint font-bold text-brand'
-    : 'font-semibold text-ink-2 hover:bg-canvas hover:text-ink-1',
+const primaryGroup: readonly SidebarEntry[] = [
+  { key: 'home', label: 'หน้าแรก', to: '/dashboard', icon: 'home', match: (p) => p === '/dashboard' },
+  { key: 'tasks', label: 'งานและโน้ต', to: '/tasks', icon: 'task', match: (p) => p.startsWith('/tasks') },
+  { key: 'schedules', label: 'ตารางเรียน', to: '/schedules', icon: 'cal', match: (p) => p.startsWith('/schedules') },
+  { key: 'finance', label: 'การเงิน', to: '/finance', icon: 'wallet', match: (p) => p.startsWith('/finance') },
+  { key: 'news', label: 'ประกาศ', to: '/announcements', icon: 'meg', match: (p) => p.startsWith('/announcements') || p === '/messages' },
 ];
 
-const allGroups = (): ReadonlyArray<{ title: string; items: readonly NavItem[] }> => [
-  { title: 'เมนูหลัก', items: PRIMARY_NAV_ITEMS },
-  ...MORE_NAV_GROUPS,
+const secondaryGroup: readonly SidebarEntry[] = [
+  { key: 'events', label: 'กิจกรรม', to: '/activities', icon: 'activity', match: (p) => p.startsWith('/activities') },
+  { key: 'people', label: 'สมาชิกในห้อง', to: '/students', icon: 'people', match: (p) => p.startsWith('/students') || p === '/roadmap' },
+  { key: 'mine', label: 'ของฉัน', to: '/me/activity', icon: 'save', match: (p) => p.startsWith('/me') },
 ];
+
+const isHome = computed(() => route.path === '/dashboard');
+const isSettingsActive = computed(
+  () =>
+    route.path === '/more' ||
+    route.path.startsWith('/settings') ||
+    route.path === '/discord-connect',
+);
 </script>
 
 <template>
-  <aside
-    class="relative z-30 hidden shrink-0 transition-[width] duration-300 ease-smooth lg:flex"
-    :class="collapsed ? 'lg:w-[80px]' : 'lg:w-[264px]'"
-  >
-    <div class="flex h-full flex-col overflow-hidden border-r border-line bg-surface">
-      <!-- โลโก้ — ความสูงเท่า header (56px) เพื่อให้เส้นคั่นตรงกัน -->
+  <aside class="sr-aside" aria-label="เมนูหลักของห้อง">
+    <!-- การ์ดห้องเรียนปัจจุบัน -->
+    <button
+      v-if="roomId"
+      type="button"
+      class="sr-room mb-5"
+      aria-haspopup="menu"
+      @click.stop="emit('toggleDropdown', $event, 'roomSwitcher')"
+    >
+      <span class="sr-badge tint">
+        <SrIcon name="school" :size="22" />
+      </span>
+      <span class="min-w-0 flex-1">
+        <b class="block truncate text-[1.03rem] font-bold leading-snug text-ink-1">
+          {{ roomName || `ห้อง ${roomId}` }}
+        </b>
+        <small class="block truncate text-xs text-ink-3">{{ roomSubtitle }}</small>
+      </span>
+      <SrIcon name="down" :size="17" class="shrink-0 text-ink-3" />
+    </button>
+
+    <!-- เมนูกลุ่มหลัก -->
+    <nav class="grid gap-1" aria-label="หมวดหลัก">
       <RouterLink
-        to="/dashboard"
-        class="flex h-14 shrink-0 items-center border-b border-line px-4 transition-colors hover:bg-canvas"
-        :class="collapsed ? 'justify-center px-0' : ''"
+        v-for="item in primaryGroup"
+        :key="item.key"
+        :to="item.to"
+        class="sr-navbtn"
+        :class="item.match(route.path) ? 'active' : ''"
+        :aria-current="item.match(route.path) ? 'page' : undefined"
       >
-        <div
-          class="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-brand text-white"
-          :class="collapsed ? '' : 'me-3'"
-        >
-          <i class="bi bi-box-fill text-base"></i>
-        </div>
-        <span
-          v-if="!collapsed"
-          class="font-display whitespace-nowrap text-lg font-bold tracking-[0.16em] text-ink-1"
-        >
-          SYNC<span class="font-normal text-ink-3">ROOM</span>
-        </span>
+        <SrIcon
+          :name="item.icon"
+          :size="22"
+          :stroke-width="item.match(route.path) ? 2.15 : 1.85"
+        />
+        <span class="truncate">{{ item.label }}</span>
       </RouterLink>
 
-      <!-- เมนู -->
-      <div class="flex flex-1 flex-col overflow-y-auto overflow-x-hidden py-4">
-        <nav class="flex-1 space-y-5 px-3">
-          <div v-for="(group, index) in allGroups()" :key="group.title">
-            <p
-              v-if="!collapsed"
-              class="mb-1.5 px-3 text-xs font-semibold text-ink-3"
-            >
-              {{ group.title }}
-            </p>
-            <div v-else-if="index > 0" class="mx-2 mb-2 border-t border-line"></div>
+      <hr class="mx-2.5 my-3 border-t border-line" />
 
-            <div class="space-y-0.5">
-              <RouterLink
-                v-for="item in group.items"
-                :key="item.path"
-                :to="item.path"
-                :class="itemClass(item.path, collapsed)"
-                :title="collapsed ? item.name : undefined"
-              >
-                <!-- ความกว้างกล่องไอคอนคงที่ ⇒ ไอคอนต่างรูปทรง (เช่น bi-map) ไม่ทำให้ข้อความเหลื่อมกัน -->
-                <i
-                  :class="[
-                    'bi',
-                    item.icon,
-                    'w-5 shrink-0 text-center text-lg',
-                    collapsed ? '' : 'me-3',
-                  ]"
-                  aria-hidden="true"
-                ></i>
-                <span v-if="!collapsed" class="truncate">{{ item.name }}</span>
-              </RouterLink>
-            </div>
-          </div>
-        </nav>
+      <!-- เมนูกลุ่มรอง -->
+      <RouterLink
+        v-for="item in secondaryGroup"
+        :key="item.key"
+        :to="item.to"
+        class="sr-navbtn"
+        :class="item.match(route.path) ? 'active' : ''"
+        :aria-current="item.match(route.path) ? 'page' : undefined"
+      >
+        <SrIcon
+          :name="item.icon"
+          :size="22"
+          :stroke-width="item.match(route.path) ? 2.15 : 1.85"
+        />
+        <span class="truncate">{{ item.label }}</span>
+      </RouterLink>
+    </nav>
 
-        <!-- ปุ่มย่อ/ขยาย -->
-        <div class="mt-4 px-3">
-          <button
-            type="button"
-            class="flex h-10 w-full items-center justify-center gap-2 rounded-control border border-line text-xs font-bold text-ink-2 transition-colors hover:bg-canvas hover:text-ink-1"
-            :title="collapsed ? 'ขยายเมนู' : 'ย่อเมนู'"
-            @click="emit('toggleCollapse')"
-          >
-            <i
-              :class="[
-                'bi text-base',
-                collapsed ? 'bi-chevron-double-right' : 'bi-chevron-double-left',
-              ]"
-              aria-hidden="true"
-            ></i>
-            <span v-if="!collapsed">ย่อเมนูบาร์</span>
-          </button>
-        </div>
-      </div>
+    <!-- ปุ่ม + สร้างรายการ (ตรงพรีวิว: primary บนหน้าแรก, outline บนหน้าอื่น) -->
+    <button
+      v-if="canCreate"
+      type="button"
+      class="mt-5 w-full rounded-[14px]"
+      :class="isHome ? 'btn-primary min-h-[47px] text-base' : 'btn-ghost-ui min-h-[46px]'"
+      @click="emit('openCreate')"
+    >
+      <SrIcon name="plus" :size="19" />
+      <span>สร้างรายการ</span>
+    </button>
 
-      <!-- ผู้ใช้ -->
-      <div class="shrink-0 border-t border-line p-3">
-        <!-- 👤 ไปหน้าบัญชีส่วนกลาง (ไม่ใช่หน้า "เพิ่มเติม") — บัญชีอยู่นอกห้อง -->
-        <RouterLink
-          to="/account"
-          class="flex items-center gap-2 rounded-control p-1.5 transition-colors hover:bg-canvas"
-          :class="collapsed ? 'justify-center p-1' : ''"
-          :title="collapsed ? `${userName} · บัญชีส่วนกลาง` : 'บัญชีส่วนกลาง'"
-        >
-          <div
-            class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-tint text-sm font-bold text-brand"
-          >
-            {{ avatarChar }}
-          </div>
-          <div v-if="!collapsed" class="ms-1 min-w-0 flex-1 overflow-hidden">
-            <p class="truncate text-sm font-bold leading-tight text-ink-1">
-              {{ userName }}
-            </p>
-            <p class="mt-0.5 truncate text-xs font-medium text-ink-3">{{ roleLabel }}</p>
-          </div>
-        </RouterLink>
-      </div>
-    </div>
+    <hr class="mx-2.5 my-3.5 border-t border-line" />
+
+    <!-- ตั้งค่า -->
+    <RouterLink
+      to="/more"
+      class="sr-navbtn"
+      :class="isSettingsActive ? 'active' : ''"
+      :aria-current="isSettingsActive ? 'page' : undefined"
+    >
+      <SrIcon
+        name="settings"
+        :size="22"
+        :stroke-width="isSettingsActive ? 2.15 : 1.85"
+      />
+      <span>ตั้งค่า</span>
+    </RouterLink>
   </aside>
 </template>

@@ -245,7 +245,7 @@ function toggle(key: string): void {
     </div>
 
     <p v-if="unplacedCount > 0" class="mt-2 text-xs text-ink-3">
-      มี {{ unplacedCount }} ภูมิภาคที่แสดงบนแผนภาพไม่ได้ — ดูรายละเอียดได้ในรายการภูมิภาคด้านล่าง
+      มี {{ unplacedCount }} กลุ่มที่แสดงบนแผนภาพไม่ได้ — ดูรายละเอียดได้ในรายการกลุ่มด้านล่าง
     </p>
   </div>
 </template>

@@ -39,9 +39,9 @@ async def list_audit_logs(
     q: Optional[str] = Query(None, max_length=100, description="ค้นในผู้ทำ/endpoint/entity/ข้อผิดพลาด"),
     limit: int = Query(audit_service.DEFAULT_LIMIT, ge=1, le=audit_service.MAX_LIMIT),
     cursor: Optional[str] = Query(None, max_length=200),
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     client_source, actor = get_audit_context(request, user_ctx)
     try:
@@ -69,9 +69,9 @@ async def list_audit_logs(
 
 @router.get("/{target_id}/audit-logs/options", response_model=AuditLogOptions)
 async def list_audit_log_options(
+    user_ctx: dict = Depends(get_current_user),
     room_id: int = Depends(resolve_target_to_room_id),
     pool: asyncpg.Pool = Depends(get_db_pool),
-    user_ctx: dict = Depends(get_current_user),
 ):
     try:
         return await audit_service.get_options(

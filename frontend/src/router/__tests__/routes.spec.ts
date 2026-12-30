@@ -218,11 +218,22 @@ describe('navTab ใต้ MainLayout', () => {
     expect(missing).toEqual([]);
   });
 
-  it('navTab ใช้ค่าในชุดที่กำหนด', () => {
-    const allowed = new Set(['home', 'students', 'tasks', 'finance', 'more']);
+  it('navTab ใช้ค่าในชุดที่กำหนด (SyncRoom v2: home · tasks · schedules · finance · more)', () => {
+    const allowed = new Set(['home', 'tasks', 'schedules', 'finance', 'more']);
     for (const route of appPages) {
       expect(allowed.has(route.navTab ?? '')).toBe(true);
     }
+  });
+
+  it('แท็บล่างมือถือเรียง หน้าแรก · งาน · ตารางเรียน · การเงิน · เพิ่มเติม และกิจกรรมอยู่แรกในเพิ่มเติม', () => {
+    expect(NAV_TABS.map((t) => t.path)).toEqual([
+      '/dashboard',
+      '/tasks',
+      '/schedules',
+      '/finance',
+      '/more',
+    ]);
+    expect(MORE_NAV_GROUPS[0]?.items[0]?.path).toBe('/activities');
   });
 });
 

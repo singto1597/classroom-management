@@ -1,20 +1,11 @@
 <script setup lang="ts">
 /**
- * 🔵 CompareActivities — เทียบ 2–3 กิจกรรม แล้ว export Excel ของภูมิภาคที่เลือก
+ * 🔵 CompareActivities — เปรียบเทียบ 2–3 กิจกรรม (SyncRoom v3 · ข้อ 36)
  *
- * 🎯 ตอบโจทย์ผู้ใช้ 3 ข้อในหน้าเดียว:
- *   1. Intersection / Union / ลบ — "ปุ่มสำเร็จรูป" เป็นแค่ **ทางลัดของการติ๊กภูมิภาค**
- *      ⇒ ในหน้านี้มีสถานะเดียวที่ควบคุมทุกอย่าง คือ `selectedRegionKeys: string[]`
- *      ปุ่มสำเร็จรูปแค่เขียนทับทั้งชุด ไม่ได้เป็นกลไกคนละอัน (ไม่งั้นปุ่มกับตัวเลขจะไม่ตรงกัน)
- *   2. เห็นก่อนตัดสินใจ — แผนภาพเวน + ชื่อเล่นรายภูมิภาค (กดเลือกภูมิภาคได้จากทั้งแผนภาพและรายการ)
- *   3. วันที่ในไฟล์ออกมาเป็นรูปแบบไทย — backend จัดให้แล้ว (read-side) หน้านี้ไม่ต้องทำอะไร
- *
- * 🔴 `selectedRegionKeys` ต้องมีแต่คีย์ที่ **backend ส่งมา** เท่านั้น
- *    ห้ามประกอบคีย์เอง (`ids.join('-')`) — รูปแบบคีย์เป็นสัญญาของ `services/activity/sets.py`
- *    และ backend คำนวณใหม่จาก DB ทุกครั้งที่ export ⇒ คีย์ที่เดาเองจะได้ 400
- *
- * 🔒 สิทธิ์: `compare` เปิดให้สมาชิกห้องทุกคน (require_member) แต่ `export` ต้องมี
- *    `MANAGE_ACTIVITIES` ⇒ คนที่ไม่มีสิทธิ์ดูแผนภาพได้ แต่ไม่เห็นปุ่ม export
+ * - ปุ่มเลือกกิจกรรมห่อชื่อได้ (whitespace-normal break-words) ไม่ล้นจอ 390 px
+ * - ใช้คำว่า "กลุ่ม" ชัดเจน แสดงรายการตัวเลขและชื่อเล่นครบทุกคนควบคู่กับแผนภาพเวน
+ * - คงการเลือกกลุ่มหลังโหลดรายการกิจกรรมเสร็จ (ไม่รีเซ็ตทับเมื่อ query IDs ยังเดิมทุกตัว)
+ * - ส่งออก Excel เฉพาะกลุ่มที่เลือก (backend dedupe ไม่ให้มีชื่อซ้ำ)
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -36,9 +27,9 @@ import RegionMemberNames from '@/components/activities/RegionMemberNames.vue'
 import PageIntro from '@/components/ui/PageIntro.vue'
 import SkeletonRows from '@/components/ui/SkeletonRows.vue'
 import StateBlock from '@/components/ui/StateBlock.vue'
+import SrIcon, { type SrIconName } from '@/components/syncroom/SrIcon.vue'
 import { useDialog } from '@/composables/useDialog'
 
-/** เพดานกิจกรรมที่เปรียบเทียบได้ — เกินนี้แผนภาพเวนไม่ครอบคลุมทุกภูมิภาคทางเรขาคณิต */
 const MAX_ACTIVITIES = 3
 const MIN_ACTIVITIES = 2
 
@@ -54,12 +45,10 @@ const canManageActivities = computed(
   () => authStore.isAdmin || authStore.currentPermissions.includes('MANAGE_ACTIVITIES'),
 )
 
-// --- รายการกิจกรรมของห้อง (ตัวเลือก) ---
 const activities = ref<Activity[]>([])
 const isLoadingList = ref(true)
 const listError = ref(false)
 
-// --- ผลการเทียบ (ภูมิภาค) ---
 const compare = ref<ActivityCompare | null>(null)
 const isLoadingCompare = ref(false)
 const compareError = ref(false)
@@ -69,8 +58,6 @@ const selectedRegionKeys = ref<string[]>([])
 const includeActivityFields = ref(false)
 const isExporting = ref(false)
 
-/** 🔢 ตัวโหลดสองตัวที่ผูกกับ watch คนละจังหวะ ⇒ ต้องมี guard คนละตัว
- *  (ใช้ร่วมกันแล้ว `begin()` ของตัวหนึ่งจะฆ่า token ของอีกตัว) — ดู utils/latest.ts */
 const listGuard = createLatestGuard()
 const compareGuard = createLatestGuard()
 
@@ -78,14 +65,6 @@ const regions = computed<CompareRegion[]>(() => compare.value?.regions ?? [])
 const compareInfo = computed(() => compare.value?.activities ?? [])
 const selectedSet = computed(() => new Set(selectedRegionKeys.value))
 
-/**
- * 📋 แถวของรายการภูมิภาค — คำนวณป้ายกำกับและชื่อเล่นไว้ล่วงหน้า
- *
- * 🔴 ชื่อเล่นต้องอยู่ในรูป **รายการแยกชื่อ** ไม่ใช่สตริงที่ `join(', ')` แล้ว
- *    เทมเพลตต้องตัดบรรทัด **ระหว่างชื่อ** ได้ เพื่อให้เห็นชื่อทุกคนครบ
- *    ⇒ ฝั่งเทมเพลตห่อแต่ละชื่อด้วย `whitespace-nowrap` (ชื่อเดียวไม่ถูกตัดกลางคำ)
- *      แล้วคั่นด้วยช่องว่างหลังจุลภาค ซึ่งเป็นจุดตัดบรรทัดธรรมชาติ
- */
 const regionRows = computed(() =>
   regions.value.map((region) => ({
     key: region.key,
@@ -99,7 +78,6 @@ const selectedMemberCount = computed(() =>
 )
 const hasEnoughSelected = computed(() => selectedIds.value.length >= MIN_ACTIVITIES)
 
-/** กิจกรรมที่เลือกได้จาก query (`?ids=3,7`) — กรองค่าขยะทิ้ง ไม่ให้ชิปผีโผล่ */
 function readIdsFromQuery(): number[] {
   const raw = route.query.ids
   const text = Array.isArray(raw) ? (raw[0] ?? '') : (raw ?? '')
@@ -107,7 +85,7 @@ function readIdsFromQuery(): number[] {
     .split(',')
     .map((part) => Number(part.trim()))
     .filter((value) => Number.isInteger(value) && value > 0)
-  return [...new Set(ids)].slice(0, MAX_ACTIVITIES)
+  return [...new Set(ids)].slice(0, MAX_ACTIVITIES).sort((a, b) => a - b)
 }
 
 const titleById = computed(() => {
@@ -119,12 +97,6 @@ const titleById = computed(() => {
 
 const titleOf = (id: number): string => titleById.value.get(id) ?? `#${id}`
 
-/**
- * 🧩 `metadata_keys` ส่งเป็น `[]` โดยเจตนา — ฝั่ง backend `if only_keys:` แปลว่า
- * **ไม่กรอง** ⇒ ทุกฟิลด์ที่แต่ละกิจกรรมประกาศ (required_fields + dynamic_fields) ออกเป็นคอลัมน์
- * ห้ามเปลี่ยนไปส่ง `required_fields` ของกิจกรรม เพราะจะ **ตัด dynamic_fields ทิ้งเงียบ ๆ**
- * (ผู้ใช้สร้างฟิลด์เองไว้แต่ค่าไม่โผล่ในไฟล์ โดยไม่มี error ให้เห็น)
- */
 const ACTIVITY_FIELD_KEYS: string[] = []
 
 const fetchActivities = async () => {
@@ -135,9 +107,12 @@ const fetchActivities = async () => {
     const rows = await ActivityService.getActivities(currentRoomId)
     if (!listGuard.isCurrent(token)) return
     activities.value = rows
-    // 🧹 กิจกรรมที่ติดมาจาก query อาจถูกลบไปแล้ว — ตัดออก ไม่ให้ค้างเป็นชิปที่เทียบไม่ได้ (404)
+    // ตัดเฉพาะ ID ที่ถูกลบจริงเท่านั้น — ห้ามสร้าง array ใหม่ถ้าเหมือนเดิม (กัน watch รีเซ็ตกลุ่มหลังวาด)
     const known = new Set(rows.map((row) => row.id))
-    selectedIds.value = selectedIds.value.filter((id) => known.has(id))
+    const valid = selectedIds.value.filter((id) => known.has(id))
+    if (valid.length !== selectedIds.value.length) {
+      selectedIds.value = valid
+    }
   } catch (error: unknown) {
     if (!listGuard.isCurrent(token)) return
     listError.value = true
@@ -160,9 +135,6 @@ const fetchCompare = async () => {
     const res = await ActivityService.compareActivities(currentRoomId, [...selectedIds.value])
     if (!compareGuard.isCurrent(token)) return
     compare.value = res
-    // 🔄 เปลี่ยนกิจกรรม = ภูมิภาคทั้งชุดเปลี่ยน ⇒ คีย์เดิมใช้ไม่ได้ (backend จะตอบ 400)
-    //    ตั้งต้นที่ "ทุกภูมิภาค" (= union) เพื่อให้ผู้ใช้เห็นของจริงทันทีแล้วค่อยกดตัดออก
-    //    ทางเลือกอื่นคือคงคีย์เดิมไว้ แต่จะเหลือ 0 ภูมิภาคแล้ว export ไม่ได้เลยโดยไม่รู้สาเหตุ
     selectedRegionKeys.value = res.regions.map((region) => region.key)
   } catch (error: unknown) {
     if (!compareGuard.isCurrent(token)) return
@@ -175,12 +147,6 @@ const fetchCompare = async () => {
   }
 }
 
-// 🔗 ids ต้องสะท้อนใน URL — ครูแชร์ลิงก์ให้กัน หรือกด refresh แล้วได้หน้าเดิม
-//   (และเป็นทางเดียวที่สถานะนี้รอดข้ามการ reload)
-//
-// ⚠️ `watch` ไม่ใช่ `immediate` **โดยเจตนา** — การเรียก `router.replace` ตอน setup
-//    คือการนำทางระหว่างที่ยัง mount ไม่เสร็จ จึงเรียกทั้งสองอย่างใน `onMounted` แทน
-//    (ผลข้างเคียง: ถ้า `fetchActivities` ตัด id ที่ถูกลบออกจริง จะยิงซ้ำอีกรอบ ซึ่งกันได้ด้วย guard)
 watch(selectedIds, (ids) => {
   void router.replace({ query: ids.length ? { ids: ids.join(',') } : {} })
   void fetchCompare()
@@ -195,7 +161,6 @@ function toggleActivity(id: number): void {
     dialog.notify(`เปรียบเทียบได้สูงสุด ${MAX_ACTIVITIES} กิจกรรม`, 'warning')
     return
   }
-  // เรียงตาม id เสมอ — ให้ตรงกับบิตของ mask ฝั่ง backend (ตำแหน่งป้ายบนแผนภาพอ้างค่านี้)
   selectedIds.value = [...selectedIds.value, id].sort((a, b) => a - b)
 }
 
@@ -216,7 +181,7 @@ function selectAllRegions(): void {
 interface PresetButton {
   key: string
   label: string
-  icon: string
+  icon: SrIconName
   keys: string[]
   active: boolean
 }
@@ -226,16 +191,11 @@ const sameKeySet = (a: string[], b: Iterable<string>): boolean => {
   return a.length === setB.size && a.every((key) => setB.has(key))
 }
 
-/**
- * ปุ่มสำเร็จรูป — เขียนทับ `selectedRegionKeys` ทั้งชุด
- * `active` กันปัญหา "ป้ายบอกอย่าง ตัวเลขบอกอีกอย่าง": ปุ่มจะสว่างเฉพาะเมื่อชุดที่เลือก
- * **เท่ากันจริง** กับที่ปุ่มนั้นหมายถึง ไม่ใช่แค่ "เพิ่งกดปุ่มนี้มา"
- */
 const presets = computed<PresetButton[]>(() => {
   const build = (
     key: string,
     label: string,
-    icon: string,
+    icon: SrIconName,
     preset: RegionPreset,
     baseActivityId?: number,
   ): PresetButton => {
@@ -244,18 +204,17 @@ const presets = computed<PresetButton[]>(() => {
   }
 
   return [
-    build('union', 'รวมทั้งหมด', 'bi-collection-fill', 'union'),
-    build('intersection', 'ซ้ำทุกกิจกรรม', 'bi-intersect', 'intersection'),
-    // "ลบ" ต้องระบุว่าลบจากกิจกรรมไหน ⇒ ปุ่มละกิจกรรม (ผู้ใช้อาจอยากได้ A\B หรือ B\A)
+    build('union', 'รวมทั้งหมด', 'grid', 'union'),
+    build('intersection', 'ซ้ำทุกกิจกรรม', 'branch', 'intersection'),
     ...selectedIds.value.map((id) =>
-      build(`difference-${id}`, `เฉพาะ ${titleOf(id)}`, 'bi-dash-circle-fill', 'difference', id),
+      build(`difference-${id}`, `เฉพาะ ${titleOf(id)}`, 'minus', 'difference', id),
     ),
   ]
 })
 
 function applyPreset(preset: PresetButton): void {
   if (preset.keys.length === 0) {
-    dialog.notify('ไม่มีภูมิภาคที่ตรงเงื่อนไข — ลองติ๊กภูมิภาคเองบนแผนภาพ', 'info')
+    dialog.notify('ไม่มีกลุ่มที่ตรงเงื่อนไข — ลองเลือกกลุ่มเองจากแผนภาพหรือรายการด้านล่าง', 'info')
     return
   }
   selectedRegionKeys.value = [...preset.keys]
@@ -263,11 +222,11 @@ function applyPreset(preset: PresetButton): void {
 
 const exportExcel = async () => {
   if (!canManageActivities.value) {
-    void dialog.alert('ไม่มีสิทธิ์', 'เฉพาะผู้ดูแลกิจกรรมเท่านั้นที่ export ได้', 'error')
+    void dialog.alert('ไม่มีสิทธิ์', 'เฉพาะผู้ดูแลกิจกรรมเท่านั้นที่ส่งออกได้', 'error')
     return
   }
   if (selectedRegionKeys.value.length === 0) {
-    void dialog.alert('ยังไม่ได้เลือกภูมิภาค', 'เลือกอย่างน้อย 1 ภูมิภาคก่อน export', 'warning')
+    void dialog.alert('ยังไม่ได้เลือกกลุ่ม', 'เลือกอย่างน้อย 1 กลุ่มก่อนส่งออก', 'warning')
     return
   }
 
@@ -281,12 +240,11 @@ const exportExcel = async () => {
       includeActivityFields.value,
       currentUserName,
     )
-    // ⚠️ ห้ามเขียน anchor เอง — ต้องผ่าน downloadBlob เพราะ revoke ต้องเลื่อนคาบ
     const titles = selectedIds.value.map(titleOf)
     downloadBlob(blob, combinedActivityFilename(titles))
-    dialog.notify('Export Excel เรียบร้อย 📄')
+    dialog.notify('ส่งออกไฟล์ Excel เรียบร้อย')
   } catch (error: unknown) {
-    void dialog.alert('ข้อผิดพลาด', error instanceof Error ? error.message : 'Export ไม่สำเร็จ', 'error')
+    void dialog.alert('ข้อผิดพลาด', error instanceof Error ? error.message : 'ส่งออกไฟล์ไม่สำเร็จ', 'error')
   } finally {
     isExporting.value = false
   }
@@ -294,8 +252,6 @@ const exportExcel = async () => {
 
 onMounted(() => {
   void fetchActivities()
-  // 🔴 ต้องเรียกเอง — หน้านี้เข้าจาก query `?ids=3,7` เป็นปกติ (ปุ่ม "เปรียบเทียบกิจกรรม")
-  //    ถ้าพึ่งแต่ `watch` จะไม่ยิงเลยเมื่อ id ที่ส่งมาถูกต้องครบ ⇒ จอค้างที่สถานะ "ว่าง"
   void fetchCompare()
 })
 </script>
@@ -303,21 +259,27 @@ onMounted(() => {
 <template>
   <div class="space-y-4 sm:space-y-5">
     <PageIntro
-      description="เลือก 2–3 กิจกรรม ดูว่าใครอยู่ร่วมกันบ้าง แล้ว export เฉพาะภูมิภาคที่ต้องการ"
-    ></PageIntro>
+      title="เปรียบเทียบกิจกรรม"
+      description="เลือก 2–3 กิจกรรม ดูรายชื่อแต่ละกลุ่มควบคู่แผนภาพ แล้วส่งออกเฉพาะกลุ่มที่ต้องการ"
+    >
+      <template #actions>
+        <router-link to="/activities" class="btn-soft-ui">
+          <SrIcon name="arrow-left" :size="16" />
+          <span>กลับรายการกิจกรรม</span>
+        </router-link>
+      </template>
+    </PageIntro>
 
-    <!-- ── เลือกกิจกรรม ─────────────────────────────────────────── -->
-    <section class="page-card p-4 sm:p-5">
-      <div class="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 class="font-display text-base font-bold text-ink-1">เลือกกิจกรรม</h2>
-        <p class="num text-xs font-bold text-ink-3">
-          เลือกแล้ว {{ selectedIds.length }}/{{ MAX_ACTIVITIES }} กิจกรรม
-        </p>
+    <!-- เลือกกิจกรรม -->
+    <section class="sr-card">
+      <div class="sr-section flex-wrap gap-2">
+        <h2>เลือกกิจกรรม</h2>
+        <span class="sr-tag brand">เลือกแล้ว {{ selectedIds.length }}/{{ MAX_ACTIVITIES }} กิจกรรม</span>
       </div>
 
-      <SkeletonRows v-if="isLoadingList" :rows="2" height="h-11" class="mt-3" />
+      <SkeletonRows v-if="isLoadingList" :rows="2" height="h-11" />
 
-      <StateBlock v-else-if="listError" variant="error" class="mt-3" @retry="fetchActivities" />
+      <StateBlock v-else-if="listError" variant="error" @retry="fetchActivities" />
 
       <StateBlock
         v-else-if="activities.length === 0"
@@ -325,44 +287,45 @@ onMounted(() => {
         icon="bi-calendar-x"
         title="ยังไม่มีกิจกรรมในห้องนี้"
         hint="สร้างกิจกรรมและเพิ่มผู้เข้าร่วมก่อน จึงจะเปรียบเทียบได้"
-        class="mt-3"
       />
 
       <template v-else>
-        <div class="mt-3 flex flex-wrap gap-2">
+        <div class="flex flex-wrap gap-2">
           <button
             v-for="activity in activities"
             :key="activity.id"
             type="button"
-            class="chip min-h-11 gap-1.5 px-3 transition-colors"
+            class="inline-flex min-h-11 max-w-full items-center gap-2 rounded-[10px] border px-3.5 py-2 text-left text-sm font-bold whitespace-normal break-words transition-colors active:scale-[0.98]"
             :class="
               selectedIds.includes(activity.id)
-                ? 'bg-brand text-white'
-                : 'bg-canvas text-ink-2 hover:bg-line'
+                ? 'border-brand bg-brand text-white'
+                : 'border-line bg-canvas text-ink-2 hover:bg-line/60'
             "
             :aria-pressed="selectedIds.includes(activity.id)"
             @click="toggleActivity(activity.id)"
           >
-            <i
-              :class="selectedIds.includes(activity.id) ? 'bi bi-check-circle-fill' : 'bi bi-circle'"
-              aria-hidden="true"
-            ></i>
-            {{ activity.title }}
+            <SrIcon
+              :name="selectedIds.includes(activity.id) ? 'tick' : 'plus'"
+              :size="15"
+              class="shrink-0"
+            />
+            <span class="min-w-0 break-words">{{ activity.title }}</span>
           </button>
         </div>
 
-        <div v-if="selectedIds.length" class="mt-3 flex items-center justify-between gap-2">
-          <p class="min-w-0 truncate text-xs text-ink-3">
+        <div v-if="selectedIds.length" class="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
+          <p class="min-w-0 flex-1 break-words text-xs text-ink-3">
             กำลังเปรียบเทียบ: {{ selectedIds.map(titleOf).join(' + ') }}
           </p>
           <button type="button" class="btn-ghost-ui shrink-0" @click="clearActivities">
-            <i class="bi bi-x-lg" aria-hidden="true"></i> ล้างที่เลือก
+            <SrIcon name="x" :size="15" />
+            <span>ล้างที่เลือก</span>
           </button>
         </div>
       </template>
     </section>
 
-    <!-- ── ยังเลือกไม่ครบ 2 กิจกรรม ─────────────────────────────── -->
+    <!-- ยังเลือกไม่ครบ 2 กิจกรรม -->
     <StateBlock
       v-if="!hasEnoughSelected && !isLoadingList && activities.length > 0"
       variant="empty"
@@ -370,8 +333,8 @@ onMounted(() => {
       :title="selectedIds.length === 0 ? 'ยังไม่ได้เลือกกิจกรรม' : 'เลือกกิจกรรมเพิ่มอีก 1 รายการ'"
       :hint="
         selectedIds.length === 0
-          ? 'ติ๊กอย่างน้อย 2 กิจกรรมด้านบน เพื่อดูว่าใครอยู่กิจกรรมไหนบ้าง'
-          : 'ต้องมีอย่างน้อย 2 กิจกรรมจึงจะเทียบกันได้ (สูงสุด 3)'
+          ? 'เลือกอย่างน้อย 2 กิจกรรมด้านบน เพื่อดูว่าใครอยู่กลุ่มไหนบ้าง'
+          : 'ต้องมีอย่างน้อย 2 กิจกรรมจึงจะเปรียบเทียบได้ (สูงสุด 3)'
       "
     />
 
@@ -389,20 +352,17 @@ onMounted(() => {
       />
 
       <template v-else>
-        <!-- ── แผนภาพ + ตัวเลือกภูมิภาค ───────────────────────── -->
-        <section class="page-card p-4 sm:p-5">
-          <div class="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 class="font-display text-base font-bold text-ink-1">แผนภาพภูมิภาค</h2>
-            <p class="num text-xs font-bold text-brand-700">
-              เลือกแล้ว {{ selectedRegionKeys.length }}/{{ regions.length }} ภูมิภาค ·
-              {{ selectedMemberCount }} คน
-            </p>
+        <!-- แผนภาพ + รายการตัวเลขของกลุ่ม -->
+        <section class="sr-card">
+          <div class="sr-section flex-wrap gap-2">
+            <h2>แผนภาพกลุ่มและรายชื่อ</h2>
+            <span class="sr-tag brand">
+              เลือกแล้ว {{ selectedRegionKeys.length }}/{{ regions.length }} กลุ่ม · {{ selectedMemberCount }} คน
+            </span>
           </div>
 
-          <!-- 📱 แผนภาพแสดงทุกขนาดจอ — ตัวคอมโพเนนต์คุมความกว้างขั้นต่ำ + เลื่อนแนวนอนเอง
-               (ไม่ซ่อนบนมือถืออีกแล้ว) ⇒ ไม่ต้องมี wrapper อะไรตรงนี้ -->
           <ActivityVennDiagram
-            class="mt-4"
+            class="mt-2"
             :activities="compareInfo"
             :regions="regions"
             :selected-keys="selectedRegionKeys"
@@ -414,34 +374,34 @@ onMounted(() => {
               v-for="preset in presets"
               :key="preset.key"
               type="button"
-              class="btn-ghost-ui"
-              :class="preset.active ? 'border-brand-700 bg-brand-50 text-brand-700' : ''"
+              class="btn-soft-ui max-w-full whitespace-normal break-words text-left"
+              :class="preset.active ? '!border-brand !bg-brand-tint !text-brand' : ''"
               :aria-pressed="preset.active"
               @click="applyPreset(preset)"
             >
-              <i :class="`bi ${preset.icon}`" aria-hidden="true"></i> {{ preset.label }}
+              <SrIcon :name="preset.icon" :size="15" class="shrink-0" />
+              <span class="min-w-0 break-words">{{ preset.label }}</span>
             </button>
             <button type="button" class="btn-ghost-ui" @click="selectAllRegions">
-              <i class="bi bi-check2-square" aria-hidden="true"></i> ทุกภูมิภาค
+              <SrIcon name="tick" :size="15" />
+              <span>เลือกทุกกลุ่ม</span>
             </button>
           </div>
 
-          <!-- 📋 รายการภูมิภาค — แสดงชื่อเล่น **ครบทุกคน** (ป้ายบนแผนภาพมีที่จำกัด)
-               ห้าม truncate ข้อมูลอ่านอย่างเดียว ⇒ ที่นี่คือแหล่งอ้างอิงจริงของผู้ใช้
-               กติกาการตัดบรรทัดอยู่ใน `RegionMemberNames` -->
+          <!-- รายการกลุ่มพร้อมตัวเลขและชื่อครบทุกคน -->
           <ul class="mt-4 divide-y divide-line border-t border-line">
             <li v-for="row in regionRows" :key="row.key">
               <label class="flex min-h-11 cursor-pointer items-start gap-3 py-3">
                 <input
                   type="checkbox"
-                  class="mt-1 h-4 w-4 shrink-0 accent-brand-700"
+                  class="mt-1 h-4 w-4 shrink-0 accent-brand"
                   :checked="selectedSet.has(row.key)"
                   @change="toggleRegion(row.key)"
                 />
                 <span class="min-w-0 flex-1">
                   <span class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                    <span class="text-sm font-bold text-ink-1">{{ row.membership }}</span>
-                    <span class="chip bg-brand-50 text-brand-700">
+                    <span class="break-words text-sm font-bold text-ink-1">{{ row.membership }}</span>
+                    <span class="sr-tag brand shrink-0">
                       <span class="num">{{ row.count }}</span> คน
                     </span>
                   </span>
@@ -455,13 +415,16 @@ onMounted(() => {
           </ul>
         </section>
 
-        <!-- ── Export ──────────────────────────────────────────── -->
-        <section class="page-card p-4 sm:p-5">
-          <h2 class="font-display text-base font-bold text-ink-1">Export Excel</h2>
-          <p class="mt-1 text-sm text-ink-2">
-            จะได้รายชื่อ
-            <span class="font-bold text-ink-1">{{ selectedMemberCount }} คน</span>
-            จาก {{ selectedRegionKeys.length }} ภูมิภาค พร้อมคอลัมน์ติ๊กถูกเทียบทุกกิจกรรม
+        <!-- ส่งออกเฉพาะกลุ่มที่เลือก -->
+        <section class="sr-card">
+          <div class="sr-section">
+            <h2>ส่งออกรายชื่อ (Excel)</h2>
+          </div>
+          <p class="text-sm text-ink-2">
+            จะได้รายชื่อไม่ซ้ำ
+            <span class="num font-bold text-ink-1">{{ selectedMemberCount }} คน</span>
+            จาก <span class="num font-bold text-ink-1">{{ selectedRegionKeys.length }} กลุ่ม</span>
+            พร้อมคอลัมน์เช็กสิทธิ์เทียบทุกกิจกรรม
           </p>
 
           <label
@@ -471,10 +434,10 @@ onMounted(() => {
             <input
               v-model="includeActivityFields"
               type="checkbox"
-              class="h-4 w-4 shrink-0 accent-brand-700"
+              class="h-4 w-4 shrink-0 accent-brand"
             />
             <span class="text-sm text-ink-1">
-              รวมข้อมูลที่เก็บรายคนของแต่ละกิจกรรม (วันที่ หน้าที่ และฟิลด์ที่สร้างเอง)
+              รวมข้อมูลที่เก็บรายคนของแต่ละกิจกรรม (วันที่ หน้าที่ และฟิลด์เพิ่มเติม)
             </span>
           </label>
 
@@ -486,15 +449,12 @@ onMounted(() => {
               :disabled="isExporting || selectedRegionKeys.length === 0"
               @click="exportExcel"
             >
-              <i
-                :class="isExporting ? 'bi bi-hourglass-split' : 'bi bi-file-earmark-excel'"
-                aria-hidden="true"
-              ></i>
-              {{ isExporting ? 'กำลังสร้างไฟล์...' : 'Export Excel' }}
+              <SrIcon name="download" :size="17" />
+              <span>{{ isExporting ? 'กำลังสร้างไฟล์...' : 'ส่งออก Excel เฉพาะกลุ่มที่เลือก' }}</span>
             </button>
-            <p v-else class="text-sm text-ink-3">
-              <i class="bi bi-lock" aria-hidden="true"></i>
-              ดูแผนภาพได้ทุกคน แต่การ export ต้องมีสิทธิ์จัดการกิจกรรม
+            <p v-else class="flex items-center gap-1.5 text-sm text-ink-3">
+              <SrIcon name="lock" :size="15" />
+              <span>ดูแผนภาพและรายชื่อได้ทุกคน แต่การส่งออกต้องมีสิทธิ์จัดการกิจกรรม</span>
             </p>
           </div>
         </section>

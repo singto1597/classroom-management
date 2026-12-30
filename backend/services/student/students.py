@@ -32,18 +32,33 @@ from .profiles import upsert_room_overrides, clear_room_overrides
 
 class StudentsMixin:
     @classmethod
-    async def add_student(cls, pool: asyncpg.Pool, student_no: int, first_name: str, last_name: str, user_name: str, client_source: str, actor_identifier: str, server_id: Optional[int] = None, room_id: Optional[int] = None, actor_user_id: Optional[int] = None, first_name_en: str = "", last_name_en: str = "", nickname: str = "", nickname_en: str = ""):
+    async def add_student(cls, pool: asyncpg.Pool, student_no: int, first_name: str, last_name: str, user_name: str, client_source: str, actor_identifier: str, server_id: Optional[int] = None, room_id: Optional[int] = None, actor_user_id: Optional[int] = None, first_name_en: str = "", last_name_en: str = "", nickname: str = "", nickname_en: str = "", student_id: Optional[str] = None, prefix: str = ""):
         start_time = time.time()
         target_room_id = None
-        new_values = {"student_no": student_no, "first_name": first_name, "last_name": last_name, "first_name_en": first_name_en or None, "last_name_en": last_name_en or None, "nickname": nickname or None, "nickname_en": nickname_en or None, "user_name": user_name}
+        clean_student_id = student_id.strip() if isinstance(student_id, str) and student_id.strip() else None
+        clean_prefix = normalize_nfc(prefix) if prefix else ""
+        new_values = {"student_no": student_no, "student_id": clean_student_id, "prefix": clean_prefix or None, "first_name": first_name, "last_name": last_name, "first_name_en": first_name_en or None, "last_name_en": last_name_en or None, "nickname": nickname or None, "nickname_en": nickname_en or None, "user_name": user_name}
         try:
+            if student_no <= 0:
+                raise ValidationError("เลขที่ต้องเป็นจำนวนเต็มมากกว่า 0")
+            if not first_name.strip() or not last_name.strip():
+                raise ValidationError("กรุณากรอกชื่อจริงและนามสกุลให้ครบ")
             async with pool.acquire() as conn:
                 async with conn.transaction():
                     target_room_id = await cls.resolve_room_id(conn, server_id, room_id)
                     # 🛡️ RBAC: ต้องมี MANAGE_STUDENTS ถึงจะเพิ่มนักเรียนได้ (กันนักเรียนธรรมดาเพิ่มเพื่อนเอง)
                     if actor_user_id is not None:
                         await require_permission(conn, target_room_id, actor_user_id, "MANAGE_STUDENTS")
-                    user_id, is_real = await cls._find_or_create_user(conn, first_name, last_name, first_name_en, last_name_en, nickname, nickname_en)
+
+                    if clean_student_id is not None:
+                        dup_sid = await conn.fetchval(
+                            "SELECT 1 FROM students WHERE room_id = $1 AND student_id = $2 AND deleted_at IS NULL",
+                            target_room_id, clean_student_id,
+                        )
+                        if dup_sid:
+                            raise ValidationError(f"รหัสนักเรียน {clean_student_id} มีอยู่ในห้องนี้แล้ว")
+
+                    user_id, is_real = await cls._find_or_create_user(conn, first_name, last_name, first_name_en, last_name_en, nickname, nickname_en, prefix=clean_prefix)
 
                     # 🛡️ กันซ้ำ: บัญชีจริงที่เป็นสมาชิกห้องนี้อยู่แล้ว → ไม่สร้างซ้ำ
                     # (กรณี ghost ที่อยู่ในห้องแล้ว ยังให้ add ที่เลขที่ใหม่ได้ — reuse ชื่อเดิมตาม behavior เดิม)
@@ -55,15 +70,21 @@ class StudentsMixin:
 
                     # 🏠 Room-owned roster: การมีชื่อในห้องไม่ต้องรอ consent
                     # → active ทันทีทั้งบัญชีจริงและ ghost; เจ้าตัวกดยืนยันตัวตนได้ภายหลัง (ไม่บล็อก)
-                    res = await conn.execute("""
-                        INSERT INTO students (room_id, student_no, user_id, status, identity_claimed, added_by)
-                        SELECT $1, $2, $3, 'active', FALSE, $4 WHERE NOT EXISTS (
+                    inserted_id = await conn.fetchval("""
+                        INSERT INTO students (room_id, student_no, student_id, user_id, status, identity_claimed, added_by)
+                        SELECT $1, $2, $3, $4, 'active', FALSE, $5 WHERE NOT EXISTS (
                             SELECT 1 FROM students WHERE room_id = $1 AND student_no = $2 AND deleted_at IS NULL
                         )
-                    """, target_room_id, student_no, user_id, actor_user_id)
+                        RETURNING id
+                    """, target_room_id, student_no, clean_student_id, user_id, actor_user_id)
 
-                    if res != "INSERT 0 1":
+                    if inserted_id is None:
                         raise ValueError(f"เลขที่ {student_no} มีรายชื่ออยู่ในห้องนี้แล้ว")
+
+                    if clean_prefix:
+                        existing_prefix = await conn.fetchval("SELECT prefix FROM users WHERE id = $1", user_id)
+                        if existing_prefix != clean_prefix:
+                            await upsert_room_overrides(conn, inserted_id, {"prefix": clean_prefix}, actor_user_id)
 
                     exec_time = int((time.time() - start_time) * 1000)
                     await service_logger.log(
@@ -111,7 +132,7 @@ class StudentsMixin:
             raise e
 
     @classmethod
-    async def bulk_add_students(cls, pool: asyncpg.Pool, students: List[dict], user_name: str, client_source: str, actor_identifier: str, server_id: Optional[int] = None, room_id: Optional[int] = None, actor_user_id: Optional[int] = None):
+    async def bulk_add_students(cls, pool: asyncpg.Pool, students: List[dict], user_name: str, client_source: str, actor_identifier: str, server_id: Optional[int] = None, room_id: Optional[int] = None, actor_user_id: Optional[int] = None, strict_no_duplicates: bool = False):
         start_time = time.time()
         target_room_id = None
         new_values = {"students": students, "user_name": user_name}
@@ -122,6 +143,49 @@ class StudentsMixin:
                     # 🛡️ RBAC: ต้องมี MANAGE_STUDENTS ถึงจะเพิ่มนักเรียน bulk ได้
                     if actor_user_id is not None:
                         await require_permission(conn, target_room_id, actor_user_id, "MANAGE_STUDENTS")
+
+                    if strict_no_duplicates:
+                        if not students:
+                            raise ValidationError("ไม่มีรายชื่อที่จะนำเข้า")
+                        existing_rows = await conn.fetch(
+                            "SELECT student_no, student_id FROM students WHERE room_id = $1 AND deleted_at IS NULL",
+                            target_room_id,
+                        )
+                        existing_nos = {r["student_no"] for r in existing_rows}
+                        existing_sids = {
+                            r["student_id"].strip()
+                            for r in existing_rows
+                            if r["student_id"] and r["student_id"].strip()
+                        }
+                        seen_nos: set[int] = set()
+                        seen_sids: set[str] = set()
+                        errors: list[str] = []
+                        for idx, s in enumerate(students, start=1):
+                            sno = s.get("student_no")
+                            fname = (s.get("first_name") or "").strip()
+                            lname = (s.get("last_name") or "").strip()
+                            sid_raw = s.get("student_id")
+                            sid = sid_raw.strip() if isinstance(sid_raw, str) and sid_raw.strip() else None
+                            if not isinstance(sno, int) or sno <= 0:
+                                errors.append(f"รายการที่ {idx}: เลขที่ต้องเป็นจำนวนเต็มมากกว่า 0")
+                            elif sno in existing_nos:
+                                errors.append(f"รายการที่ {idx}: เลขที่ {sno} ซ้ำกับสมาชิกเดิมในห้อง")
+                            elif sno in seen_nos:
+                                errors.append(f"รายการที่ {idx}: เลขที่ {sno} ซ้ำกันเองในชุดนำเข้า")
+                            else:
+                                seen_nos.add(sno)
+                            if not fname or not lname:
+                                errors.append(f"รายการที่ {idx}: ชื่อจริงและนามสกุลต้องไม่ว่าง")
+                            if sid is not None:
+                                if sid in existing_sids:
+                                    errors.append(f"รายการที่ {idx}: รหัสนักเรียน {sid} ซ้ำกับสมาชิกเดิมในห้อง")
+                                elif sid in seen_sids:
+                                    errors.append(f"รายการที่ {idx}: รหัสนักเรียน {sid} ซ้ำกันเองในชุดนำเข้า")
+                                else:
+                                    seen_sids.add(sid)
+                        if errors:
+                            raise ValidationError("พบข้อมูลไม่ถูกต้องหรือซ้ำ (ยังไม่ได้เพิ่มรายการใด): " + " · ".join(errors[:5]))
+
                     # 🌟 identity: ชื่ออังกฤษเป็นกุญแจหลัก (English-primary), fallback ไทย NFC
                     # — ใช้ _find_or_create_user จุดเดียวกับ add_student กัน dedupe พัง
                     # (user_id, is_real) — ทั้งคู่ active; is_real → ส่งคำเชิญยืนยันตัวตน (ไม่บล็อก)
@@ -137,6 +201,7 @@ class StudentsMixin:
                                 conn, s['first_name'], s['last_name'],
                                 s.get('first_name_en') or '', s.get('last_name_en') or '',
                                 s.get('nickname') or '', s.get('nickname_en') or '',
+                                prefix=s.get('prefix') or '',
                             )
                         user_by_index[idx] = user_map[key]
 
@@ -144,13 +209,15 @@ class StudentsMixin:
                     real_account_infos = []  # (student_no, first, last, first_en, last_en) สำหรับแจ้งยืนยันตัวตน
                     for i, s in enumerate(students):
                         uid, is_real = user_by_index[i]
+                        sid_raw = s.get('student_id')
+                        clean_sid = sid_raw.strip() if isinstance(sid_raw, str) and sid_raw.strip() else None
                         # 🛡️ กันซ้ำ: คนที่อยู่ในห้องนี้อยู่แล้ว (active หรือ pending) → ข้าม ไม่สร้างซ้ำ
                         if await conn.fetchval(
                             "SELECT 1 FROM students WHERE room_id = $1 AND user_id = $2 AND deleted_at IS NULL",
                             target_room_id, uid,
                         ):
                             continue
-                        active_tuples.append((target_room_id, s['student_no'], uid, actor_user_id))
+                        active_tuples.append((target_room_id, s['student_no'], clean_sid, uid, actor_user_id))
                         if is_real:
                             real_account_infos.append((
                                 s['student_no'], s['first_name'], s['last_name'],
@@ -159,8 +226,8 @@ class StudentsMixin:
 
                     if active_tuples:
                         await conn.executemany("""
-                            INSERT INTO students (room_id, student_no, user_id, status, identity_claimed, added_by)
-                            SELECT $1, $2, $3, 'active', FALSE, $4 WHERE NOT EXISTS (
+                            INSERT INTO students (room_id, student_no, student_id, user_id, status, identity_claimed, added_by)
+                            SELECT $1, $2, $3, $4, 'active', FALSE, $5 WHERE NOT EXISTS (
                                 SELECT 1 FROM students WHERE room_id = $1 AND student_no = $2 AND deleted_at IS NULL
                             )
                         """, active_tuples)
@@ -227,14 +294,19 @@ class StudentsMixin:
                     if old_row: old_values = dict(old_row)
 
                     target_info = await conn.fetchrow(
-                        "SELECT id, user_id FROM students WHERE room_id = $1 AND student_no = $2 AND deleted_at IS NULL",
+                        "SELECT id, user_id, is_admin, status FROM students WHERE room_id = $1 AND student_no = $2 AND deleted_at IS NULL",
                         target_room_id, student_no
                     )
                     if not target_info: raise StudentNotFoundError("ไม่พบเลขที่นี้")
                     target_user_id = target_info['user_id']
                     target_student_id = target_info['id']
 
-                    actor_row = await conn.fetchrow("SELECT is_admin, permissions FROM students WHERE room_id = $1 AND user_id = $2", target_room_id, updater_user_id)
+                    actor_row = await conn.fetchrow(
+                        "SELECT is_admin, permissions FROM students "
+                        "WHERE room_id = $1 AND user_id = $2 "
+                        "AND status = 'active' AND deleted_at IS NULL",
+                        target_room_id, updater_user_id,
+                    )
                     actor_is_god = actor_row['is_admin'] if actor_row else False
                     
                     from core.config import settings
@@ -261,13 +333,46 @@ class StudentsMixin:
                             local_updates.pop('status', None)
                             if new_student_no and new_student_no != student_no:
                                 raise ForbiddenError("คุณไม่มีสิทธิ์แก้ไขเลขที่ของตนเอง")
+                        elif 'status' in local_updates and local_updates['status'] != target_info['status']:
+                            if is_editing_self:
+                                raise ForbiddenError("ไม่สามารถเปลี่ยนสถานะของตนเองได้")
+                            if target_info['is_admin'] or student_no == 0:
+                                raise ForbiddenError("ไม่สามารถเปลี่ยนสถานะผู้ดูแลห้องได้")
 
-                    if new_student_no and new_student_no != student_no:
+                    # 🛡️ Last-Admin Guard: ห้ามปลดหรือระงับผู้ดูแลที่ active คนสุดท้ายของห้อง
+                    #    ล็อกแถวผู้ดูแลของห้องด้วย FOR UPDATE กันการปลดพร้อมกัน 2 คำขอจนเหลือ 0 คน
+                    target_is_active_admin = bool(target_info['is_admin']) and target_info['status'] == 'active'
+                    next_is_admin = local_updates['is_admin'] if 'is_admin' in local_updates else bool(target_info['is_admin'])
+                    next_status = local_updates['status'] if 'status' in local_updates else target_info['status']
+                    if target_is_active_admin and (not next_is_admin or next_status != 'active'):
+                        active_admins = await conn.fetch(
+                            "SELECT id FROM students "
+                            "WHERE room_id = $1 AND is_admin = TRUE AND status = 'active' AND deleted_at IS NULL "
+                            "ORDER BY id ASC FOR UPDATE",
+                            target_room_id,
+                        )
+                        if len(active_admins) <= 1 and any(r['id'] == target_student_id for r in active_admins):
+                            raise ForbiddenError("ไม่สามารถปลดหรือระงับสิทธิ์ผู้ดูแลคนสุดท้ายของห้องได้")
+
+                    if new_student_no is not None and new_student_no != student_no:
+                        if new_student_no <= 0:
+                            raise ValidationError("เลขที่ต้องเป็นจำนวนเต็มมากกว่า 0")
                         exists = await conn.fetchval("SELECT 1 FROM students WHERE room_id = $1 AND student_no = $2 AND deleted_at IS NULL", target_room_id, new_student_no)
                         if exists: raise ValidationError(f"เลขที่ {new_student_no} มีคนใช้ไปแล้วในห้องนี้")
                         
                         await conn.execute("UPDATE students SET student_no = $1, updated_at = CURRENT_TIMESTAMP WHERE room_id = $2 AND student_no = $3", new_student_no, target_room_id, student_no)
                         student_no = new_student_no 
+
+                    if 'student_id' in local_updates:
+                        sid_val = str(local_updates['student_id']).strip()
+                        if sid_val:
+                            local_updates['student_id'] = sid_val
+                            dup_sid = await conn.fetchval(
+                                "SELECT 1 FROM students WHERE room_id = $1 AND student_id = $2 AND id != $3 AND deleted_at IS NULL",
+                                target_room_id, sid_val, target_student_id,
+                            )
+                            if dup_sid:
+                                raise ValidationError(f"รหัสนักเรียน {sid_val} มีคนใช้ไปแล้วในห้องนี้")
 
                     if global_updates:
                         if is_editing_self and target_user_id:
@@ -369,6 +474,7 @@ class StudentsMixin:
                         "id": full_data["id"],
                         "student_no": full_data["student_no"],
                         "student_id": full_data.get("student_id"),
+                        "prefix": full_data.get("prefix"),
                         "first_name": full_data["first_name"],
                         "last_name": full_data["last_name"],
                         "nickname": full_data.get("nickname"),
@@ -422,6 +528,7 @@ class StudentsMixin:
                         u.last_name_en ILIKE $2 OR
                         u.nickname ILIKE $2 OR
                         u.nickname_en ILIKE $2 OR
+                        s.student_id ILIKE $2 OR
                         CAST(s.student_no AS TEXT) = $3
                     )
                     AND s.status = 'active'

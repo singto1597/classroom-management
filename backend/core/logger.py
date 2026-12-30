@@ -24,7 +24,7 @@ _SENSITIVE_KEYS = frozenset({
     # สุขภาพ
     "congenital_disease", "food_allergy", "blood_group", "shirt_size",
     # ติดต่อ
-    "phone_number", "phone_number_parent", "phone_number_parent_relation",
+    "phone", "phone_number", "phone_number_parent", "phone_number_parent_relation",
     "line_id", "ig_username",
     # ที่อยู่
     "address_house_no", "address_road", "address_sub_district",

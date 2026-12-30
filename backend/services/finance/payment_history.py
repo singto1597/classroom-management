@@ -76,6 +76,7 @@ class PaymentHistoryService:
         person_id: Optional[int] = None,
         receiver_id: Optional[int] = None,
         q: Optional[str] = None,
+        has_attachments: Optional[bool] = None,
         cursor: Optional[str] = None,
         limit: int = _DEFAULT_LIMIT,
     ) -> dict:
@@ -118,8 +119,28 @@ class PaymentHistoryService:
                        (($3::date + 1)::timestamp AT TIME ZONE 'Asia/Bangkok'))
                   AND ($4::int IS NULL OR e.student_id = $4)
                   AND ($5::bigint IS NULL OR e.receiver_person_id = $5)
-                  AND ($6::text IS NULL OR e.payer_name ILIKE '%' || $6 || '%'
-                        OR e.receiver_name ILIKE '%' || $6 || '%')
+                  AND ($6::text IS NULL
+                        OR e.payer_name ILIKE '%' || $6 || '%'
+                        OR e.receiver_name ILIKE '%' || $6 || '%'
+                        OR COALESCE(e.reference_no, '') ILIKE '%' || $6 || '%'
+                        OR EXISTS (
+                            SELECT 1 FROM finance_receipts fr
+                            WHERE fr.payment_event_id = e.id
+                              AND fr.room_id = $1
+                              AND fr.deleted_at IS NULL
+                              AND fr.receipt_no ILIKE '%' || $6 || '%'
+                        ))
+                  AND ($13::boolean IS NULL OR EXISTS (
+                        SELECT 1 FROM finance_attachments fa
+                        WHERE fa.deleted_at IS NULL
+                          AND ((fa.owner_type = 'payment_event' AND fa.owner_id = e.id)
+                               OR (fa.owner_type = 'receipt' AND fa.owner_id IN (
+                                   SELECT fr2.id FROM finance_receipts fr2
+                                   WHERE fr2.payment_event_id = e.id
+                                     AND fr2.room_id = $1
+                                     AND fr2.deleted_at IS NULL
+                               )))
+                  ) = $13::boolean)
             """
             handover_sql = """
                 SELECT 'handover'::text AS kind, h.id,
@@ -147,9 +168,27 @@ class PaymentHistoryService:
                         SELECT 1 FROM finance_accounts acc
                         WHERE acc.id IN (h.from_account_id, h.to_account_id)
                           AND acc.owner_person_id = $7))
+                  AND ($6::text IS NULL
+                        OR COALESCE(h.note, '') ILIKE '%' || $6 || '%'
+                        OR EXISTS (
+                            SELECT 1 FROM finance_accounts acc2
+                            WHERE acc2.id IN (h.from_account_id, h.to_account_id)
+                              AND acc2.account_name ILIKE '%' || $6 || '%'
+                        )
+                        OR EXISTS (
+                            SELECT 1 FROM finance_people fp
+                            WHERE fp.id IN (h.handed_over_by_person_id, h.received_by_person_id)
+                              AND fp.display_name ILIKE '%' || $6 || '%'
+                        ))
+                  AND ($13::boolean IS NULL OR EXISTS (
+                        SELECT 1 FROM finance_attachments fa
+                        WHERE fa.deleted_at IS NULL
+                          AND fa.owner_type = 'custody_handover'
+                          AND fa.owner_id = h.id
+                  ) = $13::boolean)
             """
 
-            # ⚠️ ต้องมี **ทั้งสองกิ่งเสมอ** เพื่อให้ทุก parameter ($5/$6/$7) ถูกอ้างอิง
+            # ⚠️ ต้องมี **ทั้งสองกิ่งเสมอ** เพื่อให้ทุก parameter ($5/$6/$7/$13) ถูกอ้างอิง
             #    อย่างน้อยหนึ่งที่ — ถ้าตัดกิ่งทิ้ง asyncpg จะตอบ
             #    `IndeterminateDatatypeError` เพราะเดาชนิดของ param ที่ไม่ได้ใช้ไม่ได้
             #    ⇒ กรองชนิดด้วย `$11::text` ภายใน SQL แทนการประกอบ SQL ตาม kind
@@ -166,6 +205,7 @@ class PaymentHistoryService:
                 sql,
                 room_id, date_from, date_to, student_id, receiver_id, term,
                 person_id, cursor_ts, cursor_kind, cursor_id, kind, fetch_limit,
+                has_attachments,
             )
 
         has_more = len(rows) > int(limit)
@@ -197,6 +237,8 @@ async def _build_items(
     student_names: Dict[int, Optional[str]] = {}
     account_names: Dict[int, str] = {}
     person_names: Dict[int, str] = {}
+    event_att_counts: Dict[int, int] = {}
+    handover_att_counts: Dict[int, int] = {}
 
     async with pool.acquire() as conn:
         if event_ids:
@@ -260,6 +302,30 @@ async def _build_items(
                 name = _full_name(row) or "Unknown"
                 student_names[int(row["id"])] = name
 
+            att_rows = await conn.fetch(
+                """SELECT owner_event_id, COUNT(DISTINCT att_id) AS cnt
+                   FROM (
+                       SELECT fa.owner_id::bigint AS owner_event_id, fa.id AS att_id
+                       FROM finance_attachments fa
+                       WHERE fa.deleted_at IS NULL
+                         AND fa.owner_type = 'payment_event'
+                         AND fa.owner_id = ANY($1::int[])
+                       UNION ALL
+                       SELECT fr.payment_event_id AS owner_event_id, fa.id AS att_id
+                       FROM finance_receipts fr
+                       JOIN finance_attachments fa
+                         ON fa.owner_type = 'receipt' AND fa.owner_id = fr.id
+                       WHERE fr.payment_event_id = ANY($1::bigint[])
+                         AND fr.room_id = $2
+                         AND fr.deleted_at IS NULL
+                         AND fa.deleted_at IS NULL
+                   ) sub
+                   GROUP BY owner_event_id""",
+                event_ids, room_id,
+            )
+            for row in att_rows:
+                event_att_counts[int(row["owner_event_id"])] = int(row["cnt"])
+
         if handover_rows:
             account_rows = await conn.fetch(
                 """SELECT id, account_name FROM finance_accounts
@@ -290,6 +356,18 @@ async def _build_items(
                 for row in people_rows:
                     person_names[int(row["id"])] = row["display_name"]
 
+            h_att_rows = await conn.fetch(
+                """SELECT fa.owner_id::bigint AS owner_handover_id, COUNT(*) AS cnt
+                   FROM finance_attachments fa
+                   WHERE fa.deleted_at IS NULL
+                     AND fa.owner_type = 'custody_handover'
+                     AND fa.owner_id = ANY($1::int[])
+                   GROUP BY fa.owner_id""",
+                handover_ids,
+            )
+            for row in h_att_rows:
+                handover_att_counts[int(row["owner_handover_id"])] = int(row["cnt"])
+
     items: List[dict] = []
     for row in rows:
         occurred = row["occurred_at"]
@@ -300,6 +378,7 @@ async def _build_items(
                 "id": int(row["id"]),
                 "occurred_at": occurred,
                 "status": row["status"],
+                "attachment_count": event_att_counts.get(int(row["id"]), 0),
                 "event": {
                     "student_id": sid,
                     "student_name": student_names.get(sid),
@@ -321,6 +400,7 @@ async def _build_items(
                 "id": int(row["id"]),
                 "occurred_at": occurred,
                 "status": row["status"],
+                "attachment_count": handover_att_counts.get(int(row["id"]), 0),
                 "event": None,
                 "handover": {
                     "from_account_name": account_names.get(int(row["from_account_id"])),

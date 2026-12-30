@@ -104,8 +104,11 @@ class AccountsMixin:
                 #    ⚠️ ต้องประกาศใน `AccountResponse` ด้วย ไม่งั้น `response_model` ตัดทิ้งเงียบ ๆ
                 rows = await conn.fetch(
                     "SELECT id, account_name, balance, account_kind,"
-                    " bank_name, bank_account_no, bank_account_name"
-                    " FROM finance_accounts WHERE room_id = $1 ORDER BY id",
+                    " bank_name, bank_account_no, bank_account_name,"
+                    " is_custody, owner_person_id, is_primary"
+                    " FROM finance_accounts"
+                    " WHERE room_id = $1 AND deleted_at IS NULL"
+                    " ORDER BY id",
                     target_room_id
                 )
                 result = [dict(row) for row in rows]

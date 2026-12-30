@@ -147,10 +147,18 @@ class BaseMixin:
         participants: List[dict],
         requester_user_id: Optional[int],
         viewer_is_manager: bool = False,
+        viewer_can_manage_activity: bool = False,
     ) -> List[dict]:
-        """🛡️ Privacy Policy: Type A (PII) ในกิจกรรมเห็นได้เฉพาะผู้จัดการห้อง / ตัวเอง / super admin
-        — สมาชิกทั่วไปเห็นชื่อ/บทบาทได้ แต่เบอร์/ที่อยู่/ข้อมูลสุขภาพถูก 🔒 mask. ดู core/privacy.py"""
-        is_super_admin = settings.SUPER_ADMIN_ID and requester_user_id and int(requester_user_id) == int(settings.SUPER_ADMIN_ID)
+        """🛡️ Privacy Policy:
+        - Type A (PII) ในกิจกรรมเห็นได้เฉพาะผู้จัดการห้อง / ตัวเอง / super admin
+        - participant.metadata (ข้อมูลเพิ่มเติมเฉพาะคน/ฟิลด์กิจกรรมรายบุคคล) เห็นได้เฉพาะ
+          ผู้จัดการห้อง / ผู้จัดการกิจกรรม (MANAGE_ACTIVITIES) / ตัวเอง / super admin
+          สมาชิกทั่วไปไม่ควรเห็นข้อมูลเพิ่มเติมของเพื่อน. ดู core/privacy.py"""
+        is_super_admin = bool(
+            settings.SUPER_ADMIN_ID
+            and requester_user_id
+            and int(requester_user_id) == int(settings.SUPER_ADMIN_ID)
+        )
         for p in participants:
             can_view = can_view_activity_pii(
                 requester_user_id=requester_user_id,
@@ -159,6 +167,14 @@ class BaseMixin:
                 viewer_is_manager=viewer_is_manager,
             )
             mask_private_fields(p, can_view, fields=PROFILE_TYPE_A_FIELDS)
+            if not (can_view or viewer_can_manage_activity):
+                if "metadata" in p:
+                    p["metadata"] = {}
+                # ตัดบันทึกหน้าที่ (ส่วนหลัง ": ") ของเพื่อนออก เหลือเฉพาะชื่อตำแหน่งสาธารณะ
+                raw_role_detail = p.get("role_detail")
+                if isinstance(raw_role_detail, str) and ": " in raw_role_detail:
+                    pos_only = raw_role_detail.split(": ", 1)[0].strip()
+                    p["role_detail"] = pos_only or None
         return participants
 
     @classmethod

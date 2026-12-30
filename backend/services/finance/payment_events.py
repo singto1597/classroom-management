@@ -32,7 +32,7 @@ from typing import List, Optional
 
 import asyncpg
 
-from core.exceptions import PaymentNotFoundError, StudentNotFoundError
+from core.exceptions import ConflictError, PaymentNotFoundError, StudentNotFoundError
 from core.rbac import require_member, require_permission
 
 from services.action_service import ActionService
@@ -41,7 +41,7 @@ from .allocation import (
     ChannelNotFoundError, assert_plan_equation,
     build_allocation_plan, from_satang, to_satang,
 )
-from .base import _lock_payments_in_order, _lock_room_money, service_logger
+from .base import _assert_period_open, _lock_payments_in_order, _lock_room_money, service_logger
 from .baht_text import baht_text
 from .constants import (
     CREDIT_ENTRY_TOPUP, DOC_TYPE_DEPOSIT, DOC_TYPE_RECEIPT,
@@ -56,6 +56,83 @@ class PaymentEventAccountNotFoundError(Exception):
 
 class PaymentEventsMixin:
     # ================================================================ helpers
+    @staticmethod
+    def _assert_idempotency_match(existing, req) -> None:
+        """ตรวจว่ารายการที่ replay ด้วย idempotency_key เดิมตรงกับคำขอปัจจุบันจริง
+
+        🔴 ป้องกันกรณีส่งคีย์เดิมซ้ำด้วยยอด/นักเรียน/กระเป๋าต่าง (409 แทนคืนของผิดคน)
+        """
+        if existing["status"] != "active":
+            raise ConflictError(
+                "รายการรับเงินนี้ถูกยกเลิกไปแล้ว — "
+                "กรุณาทำรายการใหม่ด้วยรหัสใหม่"
+            )
+        if int(existing["student_id"]) != int(req.student_id):
+            raise ConflictError(
+                "รหัสกันบันทึกซ้ำนี้ถูกใช้กับนักเรียนคนอื่นแล้ว — กรุณารีเฟรชแล้วทำรายการใหม่"
+            )
+        if to_satang(existing["amount_received"]) != to_satang(req.amount_received):
+            raise ConflictError(
+                "รหัสกันบันทึกซ้ำนี้ถูกใช้กับยอดเงินอื่นแล้ว — กรุณาทำรายการใหม่ด้วยรหัสใหม่"
+            )
+        if req.wallet_account_id is not None and int(existing["wallet_account_id"]) != int(req.wallet_account_id):
+            raise ConflictError(
+                "รหัสกันบันทึกซ้ำนี้ถูกใช้กับกระเป๋าเงินอื่นแล้ว — กรุณาทำรายการใหม่ด้วยรหัสใหม่"
+            )
+        if not bool(req.use_credit) and to_satang(existing["credit_used"]) > 0:
+            raise ConflictError(
+                "รหัสกันบันทึกซ้ำนี้ถูกใช้กับตัวเลือกเครดิตต่างจากเดิม — กรุณาทำรายการใหม่ด้วยรหัสใหม่"
+            )
+        if req.channel_id is not None and existing["channel_id"] != req.channel_id:
+            raise ConflictError(
+                "รหัสกันบันทึกซ้ำนี้ถูกใช้กับช่องทางชำระเงินอื่นแล้ว — กรุณาทำรายการใหม่ด้วยรหัสใหม่"
+            )
+
+    @classmethod
+    async def _resolve_event_wallet(
+        cls, conn: asyncpg.Connection, *, target_room_id: int,
+        requested_wallet_id: Optional[int], amount_received_stang: int,
+    ) -> int:
+        """หากระเป๋าอ้างอิงของ event — เงินสด > 0 ต้องระบุ; เครดิตล้วน (=0) อนุญาตให้ละไว้ได้"""
+        if requested_wallet_id is not None:
+            account_ok = await conn.fetchval(
+                """SELECT id FROM finance_accounts
+                   WHERE id = $1 AND room_id = $2 AND deleted_at IS NULL""",
+                requested_wallet_id, target_room_id,
+            )
+            if not account_ok:
+                raise PaymentEventAccountNotFoundError(
+                    "ไม่พบกระเป๋าเงินนี้ในห้อง (หรือถูกลบไปแล้ว)"
+                )
+            return int(account_ok)
+
+        if amount_received_stang > 0:
+            raise ValueError("ต้องระบุกระเป๋าที่รับเงินเมื่อมียอดรับเงินสด")
+
+        # 💳 เครดิตล้วน (amount_received == 0): เลือกกระเป๋าอ้างอิงให้ DB NOT NULL (ไม่แตะยอดกระเป๋า)
+        default_id = await conn.fetchval(
+            """SELECT FA.id
+               FROM finance_settings FS
+               JOIN finance_accounts FA ON FA.id = FS.default_wallet_account_id
+               WHERE FS.room_id = $1 AND FA.room_id = $1 AND FA.deleted_at IS NULL""",
+            target_room_id,
+        )
+        if default_id is not None:
+            return int(default_id)
+
+        fallback = await conn.fetchval(
+            """SELECT id FROM finance_accounts
+               WHERE room_id = $1 AND deleted_at IS NULL
+               ORDER BY is_primary DESC, is_custody ASC, id ASC
+               LIMIT 1""",
+            target_room_id,
+        )
+        if fallback is None:
+            raise PaymentEventAccountNotFoundError(
+                "ยังไม่มีกระเป๋าเงินในห้อง — สร้างกระเป๋าเงินอย่างน้อยหนึ่งใบก่อนทำรายการ"
+            )
+        return int(fallback)
+
     @staticmethod
     def _normalize_event_key(req) -> str:
         """🔑 คีย์กันส่งซ้ำของ event — ตัดช่องว่างและจำกัด 64 ตัว (index เป็น TEXT)"""
@@ -336,11 +413,7 @@ class PaymentEventsMixin:
                     )
                     if existing is None:
                         raise
-                    if existing["status"] != "active":
-                        raise ValueError(
-                            "รายการรับเงินนี้ถูกยกเลิกไปแล้ว — "
-                            "กรุณาทำรายการใหม่ด้วยรหัสใหม่"
-                        )
+                    cls._assert_idempotency_match(existing, req)
                     return await cls._build_event_result(
                         conn, existing, reused=True
                     )
@@ -387,13 +460,14 @@ class PaymentEventsMixin:
 
         key = cls._normalize_event_key(req)
 
-        # 4) 🔁 idempotency อ่านก่อนเขียน — เจอแล้วคืนผลเดิม ไม่กินเลข/ไม่ notify
+        # 4) 🔁 idempotency อ่านก่อนเขียน — เจอแล้วตรวจ payload ก่อนคืนผลเดิม (ไม่กินเลข/ไม่ notify)
         existing = await conn.fetchrow(
             """SELECT * FROM finance_payment_events
-               WHERE room_id = $1 AND idempotency_key = $2 AND status = 'active'""",
+               WHERE room_id = $1 AND idempotency_key = $2""",
             target_room_id, key,
         )
         if existing:
+            cls._assert_idempotency_match(existing, req)
             result = await cls._build_event_result(conn, existing, reused=True)
             return result, None, None
 
@@ -440,15 +514,12 @@ class PaymentEventsMixin:
         if not student:
             raise StudentNotFoundError("ไม่พบนักเรียนคนนี้ในห้องเรียน")
 
-        account_ok = await conn.fetchval(
-            """SELECT id FROM finance_accounts
-               WHERE id = $1 AND room_id = $2 AND deleted_at IS NULL""",
-            req.wallet_account_id, target_room_id,
+        wallet_account_id = await cls._resolve_event_wallet(
+            conn,
+            target_room_id=target_room_id,
+            requested_wallet_id=req.wallet_account_id,
+            amount_received_stang=to_satang(req.amount_received),
         )
-        if not account_ok:
-            raise PaymentEventAccountNotFoundError(
-                "ไม่พบกระเป๋าเงินนี้ในห้อง (หรือถูกลบไปแล้ว)"
-            )
 
         channel_snapshot: dict = {}
         if req.channel_id is not None:
@@ -532,11 +603,33 @@ class PaymentEventsMixin:
                     "เวลาของรายการอยู่ในอนาคตเกิน 1 วัน — ตรวจสอบวันที่อีกครั้ง"
                 )
 
+        # 🔒 Server-Side Period Lock — ห้ามรับเงินในงวดที่ปิดงบเดือนแล้ว
+        await _assert_period_open(conn, target_room_id, event_at_in)
+
         # 6) บิลเปิด/เครดิต **ใต้ล็อก**
         bills = await cls._load_preview_bills(conn, target_room_id, req.student_id)
         balance = await cls._load_credit_balance(
             conn, room_id=target_room_id, student_id=req.student_id
         )
+
+        # 🛡️ Optimistic Concurrency Guard — ถ้ามีคนรับเงินบิลของนักเรียนคนนี้ไประหว่างที่เปิดฟอร์ม
+        #    ยอดค้างจริงใต้ล็อกจะต่างจาก `expected_outstanding` ที่หน้าจอเห็น ⇒ ตอบ 409 ให้โหลดใหม่
+        expected_out = getattr(req, "expected_outstanding", None)
+        if expected_out is not None:
+            if req.bill_selection == "manual":
+                wanted_ids = {int(i) for i in (req.bill_ids or [])}
+                actual_out_stang = sum(
+                    int(b["outstanding_stang"])
+                    for b in bills
+                    if int(b["payment_id"]) in wanted_ids
+                )
+            else:
+                actual_out_stang = sum(int(b["outstanding_stang"]) for b in bills)
+            if actual_out_stang != to_satang(expected_out):
+                raise ConflictError(
+                    "ยอดค้างของบิลเปลี่ยนแปลงระหว่างทำรายการ — "
+                    "กรุณาโหลดข้อมูลใหม่แล้วตรวจสอบยอดก่อนยืนยันอีกครั้ง"
+                )
 
         # 7) engine จัดสรร (pure) — error ของมัน router แปลง 400/409 ให้แล้ว
         plan = build_allocation_plan(
@@ -573,7 +666,7 @@ class PaymentEventsMixin:
                        COALESCE($17::timestamptz, CURRENT_TIMESTAMP), $18)
                RETURNING id, event_at""",
             target_room_id, req.student_id, payer_person_id, payer_name,
-            receiver_person_id, receiver_name, req.wallet_account_id,
+            receiver_person_id, receiver_name, wallet_account_id,
             req.channel_id,
             json.dumps(channel_snapshot, ensure_ascii=False),
             from_satang(plan["amount_received_stang"]),
@@ -597,7 +690,7 @@ class PaymentEventsMixin:
                 conn=conn, target_room_id=target_room_id,
                 payment_id=alloc["payment_id"],
                 paid_amount=paid,
-                paid_to_account_id=req.wallet_account_id,
+                paid_to_account_id=wallet_account_id,
                 slip_image_url=req.slip_image_url,
                 user_name=receiver_name,
             )
@@ -671,7 +764,7 @@ class PaymentEventsMixin:
             topup = await cls._create_excess_credit_locked(
                 conn, target_room_id=target_room_id, student_id=req.student_id,
                 event_id=event_id, amount_stang=credit_added_stang,
-                account_id=req.wallet_account_id, payer_name=payer_name,
+                account_id=wallet_account_id, payer_name=payer_name,
                 user_name=receiver_name, slip_image_url=req.slip_image_url,
                 note=req.note,
                 # 🔑 ต่างจาก event key: กันชนกับ unique ของ student_credits ระดับห้อง

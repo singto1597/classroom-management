@@ -1,8 +1,7 @@
 <script setup lang="ts">
 /**
- * 📋 ParticipantInfoModal — modal ข้อมูลเพิ่มเติมของนักเรียน 1 คน
- * แบ่งส่วน: หน้าที่ / ข้อมูลที่จัดเก็บ (Type B + custom_fields) / ข้อมูลจากโปรไฟล์ (Type A 🔒)
- * Presentational — parent เป็นคนยิง API ตอนกดบันทึก
+ * 📋 ParticipantInfoModal — แผ่นข้อมูลเพิ่มเติมของนักเรียน 1 คน (SyncRoom v3)
+ * แบ่งส่วน: หน้าที่ / ข้อมูลที่จัดเก็บ (Type B + dynamic_fields + custom_fields) / ข้อมูลจากโปรไฟล์ (Type A 🔒)
  */
 import { computed, ref, watch } from 'vue'
 import {
@@ -15,6 +14,7 @@ import ActivityFieldControl from '@/components/activities/ActivityFieldControl.v
 import ExtraInfoRows from '@/components/activities/ExtraInfoRows.vue'
 import { displayName } from '@/utils/name'
 import AppSheet from '@/components/ui/AppSheet.vue'
+import SrIcon from '@/components/syncroom/SrIcon.vue'
 import type { RosterItem } from '@/types/activity'
 
 const sheetLabel = computed(
@@ -28,9 +28,7 @@ const props = defineProps<{
   typeBFields: ActivityField[]
   positions: string[]
   canManage: boolean
-  /** 🌟 โหมดแสดงผลอย่างเดียว — ไม่มีปุ่มบันทึก/แก้ไข (ActivityDetail) */
   readOnly?: boolean
-  /** 🌟 Dynamic Fields (df_<n>) — ฟิลด์ที่ผู้จัดการกิจกรรมสร้างเอง ค่าเก็บใน metadata เหมือน Type B */
   dynamicFields?: ActivityField[]
 }>()
 
@@ -46,7 +44,6 @@ const emit = defineEmits<{
   ): void
 }>()
 
-// --- Local draft (copy ตอนเปิด modal) ---
 const dutyPosition = ref('')
 const dutyNote = ref('')
 const typeBValues = ref<Record<string, unknown>>({})
@@ -72,14 +69,12 @@ watch(
   },
 )
 
-/** ค่า Type A จาก profile (🔒 อ่านอย่างเดียว) */
 function profileValue(field: ActivityField): unknown {
   return props.item?.profile?.[field.key]
 }
 
 function handleSave() {
   const meta: Record<string, unknown> = { ...typeBValues.value }
-  // custom_fields เฉพาะแถวที่กรอกครบ
   const cleaned = customFields.value
     .map((r) => ({ label: r.label.trim(), value: r.value.trim() }))
     .filter((r) => r.label && r.value)
@@ -108,7 +103,8 @@ function handleSave() {
     <!-- หน้าที่ -->
     <div class="mb-4">
       <div class="mb-2 flex items-center gap-1.5 border-b border-line pb-1.5 text-sm font-bold text-ink-1">
-        <i class="bi bi-diagram-3 shrink-0 text-ink-3" aria-hidden="true"></i> หน้าที่/ตำแหน่ง
+        <SrIcon name="branch" :size="16" class="shrink-0 text-ink-3" />
+        <span>หน้าที่/ตำแหน่ง</span>
       </div>
       <template v-if="readOnly">
         <div
@@ -118,10 +114,10 @@ function handleSave() {
           — ไม่มีหน้าที่ —
         </div>
         <div v-else class="flex flex-wrap gap-1.5">
-          <span v-if="dutyPosition" class="chip bg-brand-50 text-brand-700">
-            <i class="bi bi-diagram-3" aria-hidden="true"></i> {{ dutyPosition }}
+          <span v-if="dutyPosition" class="sr-tag brand">
+            {{ dutyPosition }}
           </span>
-          <span v-if="dutyNote" class="chip bg-canvas text-ink-2">
+          <span v-if="dutyNote" class="sr-tag">
             {{ dutyNote }}
           </span>
         </div>
@@ -140,6 +136,7 @@ function handleSave() {
           v-model="dutyNote"
           type="text"
           placeholder="หมายเหตุ (เพิ่มเติม)"
+          aria-label="หมายเหตุหน้าที่"
           :disabled="!canManage"
           class="field min-w-0 flex-1"
         />
@@ -149,7 +146,8 @@ function handleSave() {
     <!-- Type B ข้อมูลที่จัดเก็บ -->
     <div v-if="typeBFields.length > 0" class="mb-4">
       <div class="mb-2 flex items-center gap-1.5 border-b border-line pb-1.5 text-sm font-bold text-ink-1">
-        <i class="bi bi-list-check shrink-0 text-ink-3" aria-hidden="true"></i> ข้อมูลที่จัดเก็บของกิจกรรมนี้
+        <SrIcon name="list" :size="16" class="shrink-0 text-ink-3" />
+        <span>ข้อมูลที่จัดเก็บของกิจกรรมนี้</span>
       </div>
       <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div v-for="field in typeBFields" :key="field.key">
@@ -168,10 +166,11 @@ function handleSave() {
       </div>
     </div>
 
-    <!-- 🌟 Dynamic Fields -->
+    <!-- Dynamic Fields -->
     <div v-if="dynamicFields && dynamicFields.length > 0" class="mb-4">
       <div class="mb-2 flex items-center gap-1.5 border-b border-line pb-1.5 text-sm font-bold text-ink-1">
-        <i class="bi bi-puzzle shrink-0 text-ink-3" aria-hidden="true"></i> ฟิลด์เพิ่มเติมของกิจกรรมนี้
+        <SrIcon name="tune" :size="16" class="shrink-0 text-ink-3" />
+        <span>ฟิลด์เพิ่มเติมของกิจกรรมนี้</span>
       </div>
       <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div v-for="field in dynamicFields" :key="field.key">
@@ -190,15 +189,16 @@ function handleSave() {
       </div>
     </div>
 
-    <!-- ข้อมูลเพิ่มเติม (หัวข้อ+ค่า) -->
+    <!-- ข้อมูลเพิ่มเติมเฉพาะคนนี้ -->
     <div class="mb-4">
       <div class="mb-2 flex items-center gap-1.5 border-b border-line pb-1.5 text-sm font-bold text-ink-1">
-        <i class="bi bi-asterisk shrink-0 text-ink-3" aria-hidden="true"></i> ข้อมูลเพิ่มเติมเฉพาะคนนี้
+        <SrIcon name="info" :size="16" class="shrink-0 text-ink-3" />
+        <span>ข้อมูลเพิ่มเติมเฉพาะคนนี้</span>
       </div>
       <ExtraInfoRows
         :rows="customFields"
         compact
-        :placeholder="'เช่น เบอร์ที่นั่ง, ขนาดเสื้อ, อาหารที่ชอบ'"
+        placeholder="เช่น เบอร์ที่นั่ง, ขนาดเสื้อ, อาหารที่ชอบ"
         :quick-add="[]"
         :read-only="readOnly"
         @update:rows="
@@ -212,7 +212,8 @@ function handleSave() {
     <!-- Type A (🔒 จากโปรไฟล์) -->
     <div v-if="typeAFields.length > 0">
       <div class="mb-2 flex items-center gap-1.5 border-b border-line pb-1.5 text-sm font-bold text-ink-1">
-        <i class="bi bi-lock-fill shrink-0 text-ink-3" aria-hidden="true"></i> จากโปรไฟล์ส่วนตัว (อ่านอย่างเดียว)
+        <SrIcon name="lock" :size="16" class="shrink-0 text-ink-3" />
+        <span>จากโปรไฟล์ส่วนตัว (อ่านอย่างเดียว)</span>
       </div>
       <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <div
@@ -230,7 +231,7 @@ function handleSave() {
         </div>
       </div>
       <p class="mt-2 flex items-start gap-1.5 text-xs leading-relaxed text-ink-3">
-        <i class="bi bi-lock-fill shrink-0 text-ink-3" aria-hidden="true"></i>
+        <SrIcon name="lock" :size="14" class="mt-0.5 shrink-0 text-ink-3" />
         <span>ข้อมูลนี้อัปเดตได้ที่หน้าโปรไฟล์ของนักเรียน ไม่ถูกบันทึกลงกิจกรรมนี้</span>
       </p>
     </div>
@@ -244,7 +245,8 @@ function handleSave() {
           class="btn-primary"
           @click="handleSave"
         >
-          <i class="bi bi-check-lg" aria-hidden="true"></i> บันทึก
+          <SrIcon name="tick" :size="17" />
+          <span>บันทึก</span>
         </button>
       </div>
     </template>

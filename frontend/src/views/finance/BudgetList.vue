@@ -24,6 +24,7 @@ import SkeletonRows from '@/components/ui/SkeletonRows.vue';
 import RowActionMenu from '@/components/ui/RowActionMenu.vue';
 import type { RowActionItem } from '@/components/ui/RowActionMenu.vue';
 import AppSheet from '@/components/ui/AppSheet.vue';
+import SrIcon from '@/components/syncroom/SrIcon.vue';
 import PeriodPicker from '@/components/finance/PeriodPicker.vue';
 
 import { FinanceService } from '@/services/finance';
@@ -224,15 +225,28 @@ const formError = computed<string | null>(() => {
  */
 const formWarning = computed<string | null>(() => {
   if (!formCategoryId.value || !formStart.value || !formEnd.value) return null;
+  const catId = Number(formCategoryId.value);
   const duplicate = allBudgets.value.some(
     (b) =>
-      b.category_id === Number(formCategoryId.value) &&
+      b.id !== editingId.value &&
+      b.category_id === catId &&
       b.start_date === formStart.value &&
       b.end_date === formEnd.value,
   );
-  return duplicate
-    ? 'มีงบของหมวดนี้ในช่วงวันที่เดียวกันอยู่แล้ว — บันทึกแล้วระบบจะแจ้งว่าซ้ำ'
-    : null;
+  if (duplicate) {
+    return 'มีงบของหมวดนี้ในช่วงวันที่เดียวกันอยู่แล้ว — บันทึกแล้วระบบจะแจ้งว่าซ้ำ';
+  }
+  const overlapping = allBudgets.value.some(
+    (b) =>
+      b.id !== editingId.value &&
+      b.category_id === catId &&
+      b.start_date <= formEnd.value &&
+      b.end_date >= formStart.value,
+  );
+  if (overlapping) {
+    return 'หมวดนี้มีงบอื่นที่ช่วงวันที่คาบเกี่ยวกันอยู่ — ตรวจสอบก่อนบันทึกเพื่อไม่ให้คุมวงเงินซ้อนกัน';
+  }
+  return null;
 });
 
 const canSubmit = computed(() => formError.value === null && !isSaving.value);
@@ -376,14 +390,10 @@ const pctLabel = (item: BudgetItem): string =>
     : `${item.usage_pct.toLocaleString('th-TH', { maximumFractionDigits: 1 })}%`;
 
 // 🏷️ ป้ายสถานะ — เขียนเป็น Record เพื่อให้เพิ่มสถานะใหม่แล้ว type-check จับว่าลืมใส่
-const STATUS_CHIP: Record<'over' | 'near' | 'ok', { label: string; cls: string; icon: string }> = {
-  over: { label: 'เกินงบ', cls: 'bg-danger-50 text-danger-700', icon: 'bi-exclamation-octagon-fill' },
-  near: {
-    label: 'ใกล้เต็ม',
-    cls: 'bg-warn-50 text-warn-700',
-    icon: 'bi-exclamation-triangle-fill',
-  },
-  ok: { label: 'ปกติ', cls: 'bg-ok-50 text-ok-700', icon: 'bi-check-circle-fill' },
+const STATUS_CHIP: Record<'over' | 'near' | 'ok', { label: string; cls: string }> = {
+  over: { label: 'เกินงบ', cls: 'danger' },
+  near: { label: 'ใกล้เต็ม', cls: 'warn' },
+  ok: { label: 'ปกติ', cls: 'ok' },
 };
 
 const statusOf = (item: BudgetItem) => (item.is_over ? 'over' : item.is_near ? 'near' : 'ok');
@@ -392,6 +402,7 @@ const statusOf = (item: BudgetItem) => (item.is_over ? 'over' : item.is_near ? '
 <template>
   <div class="space-y-4 sm:space-y-5">
     <PageIntro
+      title="งบประมาณ"
       :description="`วงเงินและยอดใช้จริง — ${describePeriod(period)}`"
     >
       <template #actions>
@@ -399,18 +410,19 @@ const statusOf = (item: BudgetItem) => (item.is_over ? 'over' : item.is_near ? '
           v-if="canManageFinance"
           type="button"
           class="btn-primary w-full sm:w-auto"
+          data-test="open-create-budget"
           @click="openCreate"
         >
-          <i class="bi bi-plus-lg" aria-hidden="true"></i>
-          ตั้งงบประมาณ
+          <SrIcon name="plus" :size="18" />
+          <span>ตั้งงบประมาณ</span>
         </button>
       </template>
     </PageIntro>
 
     <!-- ตัวเลือกช่วงเวลา — เต็มความกว้างในเนื้อหา ไม่ยัดใน header เพราะมี 2 ช่องวันที่ -->
-    <div class="page-card p-3.5 sm:p-4">
+    <div class="space-y-2">
       <PeriodPicker v-model="period" :modes="['month', 'range']" label="ช่วงที่ต้องการดูงบ" />
-      <p class="mt-2 text-xs text-ink-3">
+      <p class="px-1 text-xs text-ink-3">
         แสดงเฉพาะงบที่คาบเกี่ยวกับช่วงนี้ — ยอด "ใช้ไป" ของแต่ละแถวคิดจากช่วงของงบนั้นเอง
       </p>
     </div>
@@ -418,19 +430,27 @@ const statusOf = (item: BudgetItem) => (item.is_over ? 'over' : item.is_near ? '
     <!-- 🔎 มาจากแบนเนอร์ "เกินงบ" บนแดชบอร์ดการเงิน — บอกให้รู้ว่ากำลังกรองอะไรอยู่ -->
     <div
       v-if="overOnly"
-      class="flex flex-wrap items-center justify-between gap-2 rounded-control border border-danger-200 bg-danger-50 px-3.5 py-2.5"
+      class="sr-card flex flex-wrap items-center justify-between gap-3 border-danger-200 bg-danger-50 !px-4 !py-3"
+      role="status"
+      data-test="over-filter-banner"
     >
       <p class="flex min-w-0 items-center gap-2 text-xs font-bold text-danger-700">
-        <i class="bi bi-funnel-fill shrink-0" aria-hidden="true"></i>
+        <SrIcon name="alert" :size="16" class="shrink-0" />
         <span class="min-w-0">
           แสดงเฉพาะงบที่ใช้เกิน ({{ visibleItems.length }} รายการ)
-          <span class="block font-normal text-ink-3 sm:inline">
+          <span class="block font-normal text-ink-2 sm:inline">
             · ตัวเลข KPI ด้านล่างยังเป็นยอดรวมทั้งช่วง
           </span>
         </span>
       </p>
-      <button type="button" class="btn-ghost-ui shrink-0 px-3 py-2 text-xs" @click="clearOverFilter">
-        <i class="bi bi-x-lg" aria-hidden="true"></i> ล้างตัวกรอง
+      <button
+        type="button"
+        class="btn-ghost-ui shrink-0 text-xs"
+        data-test="clear-over-filter"
+        @click="clearOverFilter"
+      >
+        <SrIcon name="x" :size="15" />
+        <span>ล้างตัวกรอง</span>
       </button>
     </div>
 
@@ -459,60 +479,56 @@ const statusOf = (item: BudgetItem) => (item.is_over ? 'over' : item.is_near ? '
       hint="ทุกหมวดยังอยู่ในวงเงิน — ยอดนี้อัปเดตตามช่วงที่เลือกด้านบน"
     >
       <button type="button" class="btn-ghost-ui" @click="clearOverFilter">
-        <i class="bi bi-list-ul" aria-hidden="true"></i>
-        ดูงบทั้งหมด
+        <SrIcon name="list" :size="16" />
+        <span>ดูงบทั้งหมด</span>
       </button>
     </StateBlock>
 
     <template v-else>
       <!-- KPI: งบรวม / ใช้ไป / คงเหลือ / เกินงบ -->
       <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div class="page-card p-3.5 sm:p-5">
-          <p class="text-caption font-bold text-ink-3">งบรวม</p>
-          <p
-            class="num mt-2 break-words text-2xl font-bold text-ink sm:text-3xl"
-          >
+        <div class="sr-card !p-3.5 sm:!p-4">
+          <p class="text-xs font-bold text-ink-3">งบรวม</p>
+          <p class="font-display num mt-1.5 break-words text-xl font-bold text-ink-1 sm:text-2xl">
             {{ formatMoney(overview?.total_budget ?? 0) }}
           </p>
-          <p class="mt-1 text-xs font-bold text-ink-3">{{ items.length }} รายการ</p>
+          <p class="num mt-0.5 text-xs font-semibold text-ink-3">{{ items.length }} รายการ</p>
         </div>
 
-        <div class="page-card p-3.5 sm:p-5">
-          <p class="text-caption font-bold text-ink-3">ใช้ไป</p>
-          <p
-            class="num mt-2 break-words text-2xl font-bold text-brand-700 sm:text-3xl"
-          >
+        <div class="sr-card !p-3.5 sm:!p-4">
+          <p class="text-xs font-bold text-ink-3">ใช้ไป</p>
+          <p class="font-display num mt-1.5 break-words text-xl font-bold text-brand sm:text-2xl">
             {{ formatMoney(overview?.total_used ?? 0) }}
           </p>
-          <p class="mt-1 text-xs font-bold text-ink-3">เฉพาะงบที่แสดงอยู่</p>
+          <p class="mt-0.5 text-xs font-semibold text-ink-3">เฉพาะงบที่แสดงอยู่</p>
         </div>
 
-        <div class="page-card p-3.5 sm:p-5">
-          <p class="text-caption font-bold text-ink-3">คงเหลือ</p>
+        <div class="sr-card !p-3.5 sm:!p-4">
+          <p class="text-xs font-bold text-ink-3">คงเหลือ</p>
           <p
-            class="num mt-2 break-words text-2xl font-bold sm:text-3xl"
-            :class="isTotalOver ? 'text-danger-600' : 'text-ok-600'"
+            class="font-display num mt-1.5 break-words text-xl font-bold sm:text-2xl"
+            :class="isTotalOver ? 'text-danger-600' : 'text-ok-700'"
           >
             {{ formatMoney(totalRemaining) }}
           </p>
-          <p class="mt-1 text-xs font-bold text-ink-3">
+          <p class="mt-0.5 text-xs font-semibold text-ink-3">
             {{ isTotalOver ? 'ใช้เกินงบรวมแล้ว' : 'งบรวม − ใช้ไป' }}
           </p>
         </div>
 
         <div
-          class="page-card p-3.5 sm:p-5"
+          class="sr-card !p-3.5 sm:!p-4"
           :class="(overview?.over_count ?? 0) > 0 ? 'border-s-4 border-s-danger-500' : ''"
         >
-          <p class="text-caption font-bold text-ink-3">เกินงบ</p>
+          <p class="text-xs font-bold text-ink-3">เกินงบ</p>
           <p
-            class="num mt-2 text-2xl font-bold sm:text-3xl"
-            :class="(overview?.over_count ?? 0) > 0 ? 'text-danger-600' : 'text-ink'"
+            class="font-display num mt-1.5 text-xl font-bold sm:text-2xl"
+            :class="(overview?.over_count ?? 0) > 0 ? 'text-danger-600' : 'text-ink-1'"
           >
             {{ overview?.over_count ?? 0 }}
-            <span class="text-base font-bold text-ink-3">รายการ</span>
+            <span class="text-sm font-bold text-ink-3">รายการ</span>
           </p>
-          <p class="mt-1 text-xs font-bold text-ink-3">
+          <p class="num mt-0.5 text-xs font-semibold text-ink-3">
             ใกล้เต็มอีก {{ overview?.warning_count ?? 0 }} รายการ
           </p>
         </div>
@@ -520,30 +536,29 @@ const statusOf = (item: BudgetItem) => (item.is_over ? 'over' : item.is_near ? '
 
       <!-- 📱 มือถือ: การ์ด -->
       <div class="space-y-2.5 lg:hidden">
-        <div
+        <article
           v-for="item in visibleItems"
           :key="item.budget_id"
-          class="page-card p-4"
+          class="sr-card !p-4"
           :class="item.is_over ? 'border-s-4 border-s-danger-500' : ''"
         >
           <div class="flex items-start justify-between gap-3">
-            <div class="min-w-0">
-              <h2 class="min-w-0 truncate text-base font-bold text-ink">
+            <div class="min-w-0 flex-1">
+              <h2 class="break-words text-base font-bold text-ink-1">
                 {{ item.category_name }}
               </h2>
-              <p class="num mt-0.5 truncate text-caption font-bold text-ink-3">
+              <p class="num mt-0.5 text-xs font-semibold text-ink-3">
                 {{ formatThaiDate(item.period_start) }} – {{ formatThaiDate(item.period_end) }}
               </p>
             </div>
-            <span class="chip shrink-0" :class="STATUS_CHIP[statusOf(item)].cls">
-              <i class="bi" :class="STATUS_CHIP[statusOf(item)].icon" aria-hidden="true"></i>
+            <span class="sr-tag shrink-0" :class="STATUS_CHIP[statusOf(item)].cls">
               {{ STATUS_CHIP[statusOf(item)].label }}
             </span>
           </div>
 
           <div class="mt-3">
             <div class="flex items-baseline justify-between gap-2">
-              <p class="num text-lg font-bold text-ink">
+              <p class="num text-lg font-bold text-ink-1">
                 {{ formatMoney(item.used) }}
               </p>
               <p class="num shrink-0 text-xs font-bold text-ink-3">
@@ -558,9 +573,9 @@ const statusOf = (item: BudgetItem) => (item.is_over ? 'over' : item.is_near ? '
               ></div>
             </div>
             <div class="mt-1.5 flex items-center justify-between gap-2">
-              <span class="num text-caption font-bold text-ink-3">{{ pctLabel(item) }}</span>
+              <span class="num text-xs font-bold text-ink-3">{{ pctLabel(item) }}</span>
               <span
-                class="num text-caption font-bold"
+                class="num text-xs font-bold"
                 :class="item.remaining < 0 ? 'text-danger-600' : 'text-ink-3'"
               >
                 คงเหลือ {{ formatMoney(item.remaining) }}
@@ -577,8 +592,8 @@ const statusOf = (item: BudgetItem) => (item.is_over ? 'over' : item.is_near ? '
 
           <div v-if="canManageFinance" class="mt-3 flex items-center gap-2 border-t border-line pt-3">
             <button type="button" class="btn-ghost-ui min-w-0 flex-1" @click="openEdit(item)">
-              <i class="bi bi-pencil" aria-hidden="true"></i>
-              แก้ไข
+              <SrIcon name="edit" :size="16" />
+              <span>แก้ไข</span>
             </button>
             <RowActionMenu
               :label="`ตัวเลือกของงบ ${item.category_name}`"
@@ -586,11 +601,11 @@ const statusOf = (item: BudgetItem) => (item.is_over ? 'over' : item.is_near ? '
               @select="handleBudgetAction(item, $event)"
             />
           </div>
-        </div>
+        </article>
       </div>
 
       <!-- 🖥️ เดสก์ท็อป: ตาราง -->
-      <div class="page-card hidden overflow-hidden lg:block">
+      <div class="sr-card hidden overflow-hidden !p-0 lg:block">
         <div class="overflow-x-auto">
           <table class="data-table">
             <thead>
@@ -612,7 +627,7 @@ const statusOf = (item: BudgetItem) => (item.is_over ? 'over' : item.is_near ? '
                 :class="item.is_over ? 'border-s-4 border-s-danger-500' : ''"
               >
                 <td>
-                  <p class="font-bold text-ink">{{ item.category_name }}</p>
+                  <p class="font-bold text-ink-1">{{ item.category_name }}</p>
                   <p v-if="item.note" class="mt-0.5 max-w-xs truncate text-xs text-ink-3">
                     {{ item.note }}
                   </p>
@@ -620,10 +635,10 @@ const statusOf = (item: BudgetItem) => (item.is_over ? 'over' : item.is_near ? '
                 <td class="num whitespace-nowrap text-ink-3">
                   {{ formatThaiDate(item.period_start) }} – {{ formatThaiDate(item.period_end) }}
                 </td>
-                <td class="num whitespace-nowrap text-right font-bold text-ink">
+                <td class="num whitespace-nowrap text-right font-bold text-ink-1">
                   {{ formatMoney(item.amount) }}
                 </td>
-                <td class="num whitespace-nowrap text-right font-bold text-brand-700">
+                <td class="num whitespace-nowrap text-right font-bold text-brand">
                   {{ formatMoney(item.used) }}
                 </td>
                 <td
@@ -643,8 +658,7 @@ const statusOf = (item: BudgetItem) => (item.is_over ? 'over' : item.is_near ? '
                   <p class="num mt-1 text-caption font-bold text-ink-3">{{ pctLabel(item) }}</p>
                 </td>
                 <td class="text-center">
-                  <span class="chip" :class="STATUS_CHIP[statusOf(item)].cls">
-                    <i class="bi" :class="STATUS_CHIP[statusOf(item)].icon" aria-hidden="true"></i>
+                  <span class="sr-tag" :class="STATUS_CHIP[statusOf(item)].cls">
                     {{ STATUS_CHIP[statusOf(item)].label }}
                   </span>
                 </td>
@@ -656,8 +670,8 @@ const statusOf = (item: BudgetItem) => (item.is_over ? 'over' : item.is_near ? '
                       :title="`แก้ไขงบของ ${item.category_name}`"
                       @click="openEdit(item)"
                     >
-                      <i class="bi bi-pencil" aria-hidden="true"></i>
-                      แก้ไข
+                      <SrIcon name="edit" :size="15" />
+                      <span>แก้ไข</span>
                     </button>
                     <RowActionMenu
                       :label="`ตัวเลือกของงบ ${item.category_name}`"
@@ -673,14 +687,14 @@ const statusOf = (item: BudgetItem) => (item.is_over ? 'over' : item.is_near ? '
       </div>
 
       <!-- แถบสรุปรวม — บนเดสก์ท็อปยอดรวมอยู่ใน KPI แล้ว จึงแสดงเฉพาะที่ตารางเพื่อเทียบรายแถว -->
-      <div class="page-card hidden items-center justify-between gap-4 p-4 lg:flex">
+      <div class="sr-card hidden items-center justify-between gap-4 !p-4 lg:flex">
         <p class="text-sm font-bold text-ink-3">
           รวม {{ items.length }} รายการ · เกินงบ {{ overview?.over_count ?? 0 }} · ใกล้เต็ม
           {{ overview?.warning_count ?? 0 }}
         </p>
         <p
           class="num text-lg font-bold"
-          :class="isTotalOver ? 'text-danger-600' : 'text-ink'"
+          :class="isTotalOver ? 'text-danger-600' : 'text-ink-1'"
         >
           ใช้ไป {{ formatMoney(overview?.total_used ?? 0) }} /
           {{ formatMoney(overview?.total_budget ?? 0) }}
@@ -767,13 +781,21 @@ const statusOf = (item: BudgetItem) => (item.is_over ? 'over' : item.is_near ? '
         </div>
 
         <!-- สองระดับ: แดง = บันทึกไม่ได้ (ดักไว้ก่อน), เหลือง = บันทึกได้แต่ backend อาจตีกลับ -->
-        <p v-if="formError" class="chip w-full justify-start bg-danger-50 text-danger-700">
-          <i class="bi bi-exclamation-circle" aria-hidden="true"></i>
-          {{ formError }}
+        <p
+          v-if="formError"
+          class="flex items-start gap-2 rounded-control border border-danger-200 bg-danger-50 px-3 py-2 text-xs font-bold text-danger-700"
+          data-test="budget-form-error"
+        >
+          <SrIcon name="alert" :size="15" class="mt-0.5 shrink-0" />
+          <span>{{ formError }}</span>
         </p>
-        <p v-else-if="formWarning" class="chip w-full justify-start bg-warn-50 text-warn-700">
-          <i class="bi bi-info-circle" aria-hidden="true"></i>
-          {{ formWarning }}
+        <p
+          v-else-if="formWarning"
+          class="flex items-start gap-2 rounded-control border border-warn-200 bg-warn-50 px-3 py-2 text-xs font-bold text-warn-700"
+          data-test="budget-form-warning"
+        >
+          <SrIcon name="info" :size="15" class="mt-0.5 shrink-0" />
+          <span>{{ formWarning }}</span>
         </p>
       </div>
 
@@ -786,14 +808,11 @@ const statusOf = (item: BudgetItem) => (item.is_over ? 'over' : item.is_near ? '
             type="button"
             class="btn-primary w-full sm:w-auto"
             :disabled="!canSubmit"
+            data-test="submit-budget"
             @click="submit"
           >
-            <i
-              class="bi"
-              :class="isSaving ? 'bi-hourglass-split' : 'bi-check-circle-fill'"
-              aria-hidden="true"
-            ></i>
-            {{ isSaving ? 'กำลังบันทึก...' : isEditing ? 'บันทึกการแก้ไข' : 'ตั้งงบประมาณ' }}
+            <SrIcon name="tick" :size="17" />
+            <span>{{ isSaving ? 'กำลังบันทึก...' : isEditing ? 'บันทึกการแก้ไข' : 'ตั้งงบประมาณ' }}</span>
           </button>
         </div>
       </template>

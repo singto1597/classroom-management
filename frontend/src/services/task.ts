@@ -25,7 +25,18 @@ export const TaskService = {
   },
 
   async markPending(roomId: number, taskId: number, userName: string): Promise<void> {
-    await api.patch(`/api/classroom/${roomId}/tasks/${taskId}/restore?target_type=room`, { user_name: userName })
+    await api.patch(`/api/classroom/${roomId}/tasks/${taskId}/pending?target_type=room`, { user_name: userName })
+  },
+
+  async setPersonalStatus(
+    roomId: number,
+    taskId: number,
+    completed: boolean,
+  ): Promise<{ task_id: number; my_completed: boolean }> {
+    return (await api.put(
+      `/api/classroom/${roomId}/tasks/${taskId}/my-status?target_type=room`,
+      { completed },
+    )) as unknown as { task_id: number; my_completed: boolean }
   },
 
   async deleteTask(roomId: number, taskId: number, userName: string): Promise<void> {

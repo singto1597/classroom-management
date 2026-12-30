@@ -44,6 +44,7 @@ import AppTabs from '@/components/ui/AppTabs.vue'
 import type { AppTabItem } from '@/components/ui/AppTabs.vue'
 import RowActionMenu from '@/components/ui/RowActionMenu.vue'
 import type { RowActionItem } from '@/components/ui/RowActionMenu.vue'
+import SrIcon from '@/components/syncroom/SrIcon.vue'
 import ReceiveMoneyModal from '@/components/finance/ReceiveMoneyModal.vue'
 import BulkReceiveSheet from '@/components/finance/BulkReceiveSheet.vue'
 import BulkCreditSheet from '@/components/finance/BulkCreditSheet.vue'
@@ -603,14 +604,15 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="space-y-3">
+  <div class="space-y-4">
     <PageIntro
-      description="ยอดค้าง เครดิต และรายการเดินบัญชีของนักเรียนแต่ละคน — รับเงิน เติมเครดิต และออกใบแจ้งหนี้ได้จากหน้านี้"
+      title="บัญชีรายบุคคล"
+      description="ยอดค้าง เครดิต และรายการเดินบัญชีของนักเรียนแต่ละคน"
     >
       <template #actions>
         <RouterLink to="/finance/aging" class="btn-ghost-ui">
-          <i class="bi bi-graph-up" aria-hidden="true"></i>
-          รายงานอายุหนี้
+          <SrIcon name="clock" :size="17" />
+          <span>รายงานอายุหนี้</span>
         </RouterLink>
       </template>
     </PageIntro>
@@ -624,7 +626,7 @@ onMounted(() => {
     />
 
     <!-- ══════════════════════ ตัวกรอง ══════════════════════ -->
-    <div class="flex flex-wrap items-center gap-2">
+    <div class="flex flex-wrap items-center gap-2.5">
       <select
         v-model="fundTypeFilter"
         class="field w-auto min-w-36 text-sm"
@@ -638,111 +640,123 @@ onMounted(() => {
       <input
         v-model="searchInput"
         type="search"
-        class="field w-full text-sm sm:w-56"
+        class="field w-full text-sm sm:w-64"
         placeholder="ค้นหาชื่อ / เลขที่นักเรียน"
         aria-label="ค้นหาบัญชีรายบุคคล"
       />
 
       <p v-if="asOf && !isLoading" class="ms-auto text-caption text-ink-3">
-        <i class="bi bi-calendar-check me-1" aria-hidden="true"></i>
         ข้อมูล ณ {{ formatThaiDate(asOf) }}
       </p>
     </div>
 
-    <!-- ══════════════════════ 📊 KPI ของรายการที่กรองอยู่ ══════════════════════ -->
-    <div
+    <!-- ══════════════════════ 📊 KPI พับได้ (ข้อ 41 — ไม่บังรายชื่อด้านล่าง) ══════════════════════ -->
+    <details
       v-if="!isLoading && !hasError && items.length"
-      class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5"
+      class="sr-card !py-3"
     >
-      <div class="page-card p-3">
-        <p class="text-caption font-bold text-ink-3">ยอดค้างรวม</p>
-        <p class="num mt-0.5 text-lg font-bold text-danger-600">
-          {{ formatMoney(totals.outstanding) }}
-        </p>
+      <summary class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-sm font-bold text-ink-1">
+        <span>
+          ดูสรุปยอด ({{ items.length }} คน) · ค้าง
+          <span class="num text-danger-600">{{ formatMoney(totals.outstanding) }}</span>
+          <template v-if="totals.credit > 0">
+            · เครดิต <span class="num text-ok-700">{{ formatMoney(totals.credit) }}</span>
+          </template>
+        </span>
+        <SrIcon name="chev" :size="16" class="shrink-0 text-ink-3" />
+      </summary>
+
+      <div class="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
+        <div class="page-card p-3">
+          <p class="text-caption font-bold text-ink-3">ยอดค้างรวม</p>
+          <p class="num mt-0.5 text-lg font-bold text-danger-600">
+            {{ formatMoney(totals.outstanding) }}
+          </p>
+        </div>
+        <div class="page-card p-3">
+          <p class="text-caption font-bold text-ink-3">เกินกำหนด</p>
+          <p class="num mt-0.5 text-lg font-bold text-danger-700">
+            {{ formatMoney(totals.overdue) }}
+          </p>
+        </div>
+        <div class="page-card p-3">
+          <p class="text-caption font-bold text-ink-3">ยังไม่ถึงกำหนด</p>
+          <p class="num mt-0.5 text-lg font-bold text-ink-2">
+            {{ formatMoney(totals.upcoming) }}
+          </p>
+        </div>
+        <div class="page-card p-3">
+          <p class="text-caption font-bold text-ink-3">เครดิตคงเหลือ</p>
+          <p class="num mt-0.5 text-lg font-bold text-ok-700">
+            {{ formatMoney(totals.credit) }}
+          </p>
+        </div>
+        <div class="page-card p-3">
+          <p class="text-caption font-bold text-ink-3">เครดิตใช้ได้</p>
+          <p class="num mt-0.5 text-lg font-bold text-ink-2">
+            {{ formatMoney(totals.ready) }}
+          </p>
+        </div>
       </div>
-      <div class="page-card p-3">
-        <p class="text-caption font-bold text-ink-3">เกินกำหนด</p>
-        <p class="num mt-0.5 text-lg font-bold text-danger-700">
-          {{ formatMoney(totals.overdue) }}
-        </p>
-      </div>
-      <div class="page-card p-3">
-        <p class="text-caption font-bold text-ink-3">ยังไม่ถึงกำหนด</p>
-        <p class="num mt-0.5 text-lg font-bold text-ink-2">
-          {{ formatMoney(totals.upcoming) }}
-        </p>
-      </div>
-      <div class="page-card p-3">
-        <p class="text-caption font-bold text-ink-3">เครดิตคงเหลือ</p>
-        <p class="num mt-0.5 text-lg font-bold text-ok-700">
-          {{ formatMoney(totals.credit) }}
-        </p>
-      </div>
-      <div class="page-card p-3">
-        <p class="text-caption font-bold text-ink-3">เครดิตใช้ได้</p>
-        <p class="num mt-0.5 text-lg font-bold text-ink-2">
-          {{ formatMoney(totals.ready) }}
-        </p>
-      </div>
-    </div>
+    </details>
 
     <!-- ══════════════════════ 💳 งานรวบยอด (เฉพาะผู้มีสิทธิ์เขียน) ══════════════════════ -->
     <div
       v-if="canManageFinance && !isLoading && !hasError && items.length"
-      class="flex flex-wrap items-center justify-between gap-2 rounded-control border border-line px-3 py-2"
+      class="sr-card flex flex-wrap items-center justify-between gap-2.5 !py-3"
     >
       <div class="flex flex-wrap items-center gap-2">
-        <label class="flex items-center gap-2 text-caption text-ink-2">
+        <label class="flex min-h-11 cursor-pointer items-center gap-2 text-caption font-bold text-ink-1">
           <input
             type="checkbox"
-            class="h-5 w-5 accent-brand-700"
+            class="h-5 w-5 accent-brand"
             :checked="allSelected"
             aria-label="เลือกทุกคนในรายการ"
             @change="toggleSelectAll"
           />
-          เลือกทั้งหมด
+          <span>เลือกทั้งหมด</span>
         </label>
-        <span v-if="selectedCount" class="text-caption font-bold text-ink">
-          · เลือกแล้ว {{ selectedCount }} คน
+        <span v-if="selectedCount" class="sr-tag brand">
+          เลือกแล้ว {{ selectedCount }} คน
         </span>
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          class="btn-ghost-ui"
-          :disabled="!selectedCount"
-          @click="openBulkReceive"
-        >
-          <i class="bi bi-cash-stack" aria-hidden="true"></i>
-          รับเงินที่เลือก
-        </button>
-        <button
-          type="button"
-          class="btn-ghost-ui"
-          :disabled="!selectedCount || isIssuingInvoices"
-          @click="handleIssueSelectedInvoices"
-        >
-          <i class="bi bi-file-earmark-text" aria-hidden="true"></i>
-          ออกใบแจ้งหนี้ที่เลือก
-        </button>
+        <template v-if="selectedCount > 0">
+          <button
+            type="button"
+            class="btn-primary"
+            @click="openBulkReceive"
+          >
+            <SrIcon name="wallet" :size="16" />
+            <span>รับเงินที่เลือก</span>
+          </button>
+          <button
+            type="button"
+            class="btn-ghost-ui"
+            :disabled="isIssuingInvoices"
+            @click="handleIssueSelectedInvoices"
+          >
+            <SrIcon name="doc" :size="16" />
+            <span>ออกใบแจ้งหนี้ที่เลือก</span>
+          </button>
+          <button
+            type="button"
+            class="btn-ghost-ui"
+            :disabled="isRoundPlanLoading"
+            @click="openRoundPreview"
+          >
+            <span>{{ isRoundPlanLoading ? 'กำลังดูข้อเสนอ…' : 'ตัดเครดิตที่เลือก' }}</span>
+          </button>
+        </template>
         <button
           type="button"
           class="btn-ghost-ui"
           :disabled="isIssuingInvoices"
           @click="handleIssueRoomInvoices"
         >
-          <i class="bi bi-file-earmark-text" aria-hidden="true"></i>
-          ออกใบแจ้งหนี้ทั้งห้อง
-        </button>
-        <button
-          type="button"
-          class="btn-primary"
-          :disabled="!selectedCount || isRoundPlanLoading"
-          @click="openRoundPreview"
-        >
-          <i class="bi bi-scissors" aria-hidden="true"></i>
-          {{ isRoundPlanLoading ? 'กำลังดูข้อเสนอ…' : 'ตัดเครดิตที่เลือก' }}
+          <SrIcon name="doc" :size="16" />
+          <span>ออกใบแจ้งหนี้ทั้งห้อง</span>
         </button>
       </div>
     </div>
@@ -770,7 +784,7 @@ onMounted(() => {
         <div
           v-for="item in items"
           :key="item.student_id"
-          class="page-card relative block p-4 transition-colors hover:bg-canvas"
+          class="sr-card relative block transition-colors hover:bg-canvas"
           role="link"
           tabindex="0"
           :aria-label="`เปิดบัญชีของ ${item.name}`"
@@ -792,13 +806,13 @@ onMounted(() => {
               <input
                 v-if="canManageFinance"
                 type="checkbox"
-                class="h-5 w-5 shrink-0 accent-brand-700"
+                class="h-5 w-5 shrink-0 accent-brand"
                 :checked="selectedIds.includes(item.student_id)"
                 :aria-label="`เลือก ${item.name}`"
                 @click.stop
                 @change="toggleSelect(item.student_id)"
               />
-              <span class="chip num shrink-0 bg-canvas text-ink-2">#{{ item.student_no }}</span>
+              <span class="sr-tag num shrink-0">#{{ item.student_no }}</span>
               <h2 class="font-display min-w-0 truncate text-base font-bold text-ink-1">
                 {{ item.name }}
               </h2>
@@ -846,16 +860,16 @@ onMounted(() => {
             v-if="canManageFinance"
             class="mt-2.5 flex items-center justify-end border-t border-line pt-2.5"
           >
-            <button type="button" class="btn-ghost-ui" @click.stop="openReceive(item)">
-              <i class="bi bi-cash-coin" aria-hidden="true"></i>
-              รับเงิน
+            <button type="button" class="btn-soft-ui" @click.stop="openReceive(item)">
+              <SrIcon name="wallet" :size="16" />
+              <span>รับเงิน</span>
             </button>
           </div>
         </div>
       </div>
 
       <!-- ══════════════════════ 🖥️ เดสก์ท็อป: ตาราง ══════════════════════ -->
-      <div class="page-card hidden overflow-hidden lg:block">
+      <section class="sr-card hidden overflow-hidden !p-0 lg:block">
         <div class="overflow-x-auto">
           <table class="data-table">
             <thead>
@@ -884,7 +898,7 @@ onMounted(() => {
                   <input
                     v-if="canManageFinance"
                     type="checkbox"
-                    class="h-5 w-5 accent-brand-700"
+                    class="h-5 w-5 accent-brand"
                     :checked="selectedIds.includes(item.student_id)"
                     :aria-label="`เลือก ${item.name}`"
                     @change="toggleSelect(item.student_id)"
@@ -927,11 +941,11 @@ onMounted(() => {
                     <button
                       v-if="canManageFinance"
                       type="button"
-                      class="btn-ghost-ui"
+                      class="btn-soft-ui"
                       @click="openReceive(item)"
                     >
-                      <i class="bi bi-cash-coin" aria-hidden="true"></i>
-                      รับเงิน
+                      <SrIcon name="wallet" :size="16" />
+                      <span>รับเงิน</span>
                     </button>
                     <RouterLink
                       :to="{
@@ -941,7 +955,7 @@ onMounted(() => {
                       class="btn-ghost-ui"
                       :aria-label="`เปิดบัญชีของ ${item.name}`"
                     >
-                      <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                      <SrIcon name="chev" :size="16" />
                     </RouterLink>
                     <RowActionMenu
                       :label="`ตัวเลือกของ ${item.name}`"
@@ -954,7 +968,7 @@ onMounted(() => {
             </tbody>
           </table>
         </div>
-      </div>
+      </section>
     </template>
 
     <!-- ══════════════════════ โมดัล/ชีต ══════════════════════ -->

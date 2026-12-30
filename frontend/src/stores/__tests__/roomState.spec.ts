@@ -197,4 +197,17 @@ describe('ออกจากระบบ', () => {
     expect(auth.rooms).toEqual([]);
     expect(auth.currentRoomId).toBeNull();
   });
+
+  it('พ้นสภาพกลาง session (status เปลี่ยนเป็น inactive) ⇒ เคลียร์ activeRoomId ทันที', () => {
+    const auth = freshStore();
+    auth.setRooms([ROOM_A, ROOM_B]);
+    auth.setActiveRoom(ROOM_A.room_id);
+    expect(auth.currentRoomId).toBe(ROOM_A.room_id);
+
+    auth.setRooms([{ ...ROOM_A, status: 'inactive' }, ROOM_B]);
+
+    expect(auth.currentRoomId).toBeNull();
+    expect(sessionStorage.getItem(SESSION_ROOM_KEY)).toBeNull();
+    expect(localStorage.getItem(LAST_ROOM_KEY)).toBeNull();
+  });
 });

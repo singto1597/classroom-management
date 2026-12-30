@@ -1,47 +1,47 @@
 <script setup lang="ts">
 /**
- * 📒 รายการเดินบัญชีนักเรียน (FIN-V2 / P1.4)
+ * 📒 รายการเดินบัญชีนักเรียน — SyncRoom v3 (ข้อ 43)
  *
- * แสดงบิล/รับเงิน/เครดิตของนักเรียน 1 คนตามช่วงวันที่ — เรียงจากเก่าไปใหม่
- * (backend เรียงให้แล้ว) พร้อม `balance_after` ของบรรทัดเครดิต
- *
- * 🔒 ไม่มี pagination โดยเจตนา: **ช่วงวันที่คือตัวจำกัด** — backend ตัดที่
- *    `STATEMENT_MAX_ROWS` (2000) แล้วตอบ 400 พร้อมข้อความไทย ⇒ หน้านี้แค่บอกผู้ใช้
- *    ให้แคบช่วงลง (ข้อความจาก backend ผ่าน `error.message` ของ interceptor)
+ * แสดงบิล/รับเงิน/เครดิตของนักเรียน 1 คนตามช่วงวันที่ เรียงจากเก่าไปใหม่
+ * พร้อม `balance_after` ของบรรทัดเครดิต และระบุชัดเมื่อข้อมูลอ้างเอกสารเดียวกัน
  */
-import { ref, computed, onMounted, watch } from 'vue'
-import { useRoute } from 'vue-router'
-import { useAuthStore } from '@/stores/auth'
-import { FinanceService } from '@/services/finance'
-import { apiStatus } from '@/services/api'
-import type { StudentStatementResponse } from '@/types/finance'
-import { createLatestGuard } from '@/utils/latest'
-import { formatMoney } from '@/utils/money'
-import { formatThaiDate, formatThaiDateTime, todayIso } from '@/utils/datetime'
-import { firstDayOfMonth, lastDayOfMonth, todayThaiYearMonth } from '@/utils/period'
+import { ref, computed, onMounted, watch } from 'vue';
+import { useRoute } from 'vue-router';
+import { useAuthStore } from '@/stores/auth';
+import { FinanceService } from '@/services/finance';
+import { apiStatus } from '@/services/api';
+import type { StudentStatementResponse } from '@/types/finance';
+import { createLatestGuard } from '@/utils/latest';
+import { formatMoney } from '@/utils/money';
+import { formatThaiDate, formatThaiDateTime, todayIso } from '@/utils/datetime';
+import { firstDayOfMonth, lastDayOfMonth, todayThaiYearMonth } from '@/utils/period';
 
-import StateBlock from '@/components/ui/StateBlock.vue'
-import SkeletonRows from '@/components/ui/SkeletonRows.vue'
-import { useDialog } from '@/composables/useDialog'
+import PageIntro from '@/components/ui/PageIntro.vue';
+import StateBlock from '@/components/ui/StateBlock.vue';
+import SkeletonRows from '@/components/ui/SkeletonRows.vue';
+import SrIcon from '@/components/syncroom/SrIcon.vue';
+import { useDialog } from '@/composables/useDialog';
 
-const route = useRoute()
-const authStore = useAuthStore()
-const dialog = useDialog()
-const currentRoomId = authStore.currentRoomId!
+const route = useRoute();
+const authStore = useAuthStore();
+const dialog = useDialog();
+const currentRoomId = authStore.currentRoomId!;
 
-const statement = ref<StudentStatementResponse | null>(null)
-const isLoading = ref(true)
-const hasError = ref(false)
-const notFound = ref(false)
+const statement = ref<StudentStatementResponse | null>(null);
+const isLoading = ref(true);
+const hasError = ref(false);
+const notFound = ref(false);
 
-// '' = ไม่กรอง (เว้นว่าง = ทั้งหมด) — date input คืน '' เมื่อล้างค่า
-const dateFrom = ref('')
-const dateTo = ref('')
+const dateFrom = ref('');
+const dateTo = ref('');
 
-const listGuard = createLatestGuard()
-const studentId = computed(() => Number(route.params.studentId))
+const listGuard = createLatestGuard();
+const studentId = computed(() => Number(route.params.studentId));
 
-/** ป้ายประเภทบรรทัด — `description` มาจาก backend อยู่แล้ว แต่ป้ายสั้นช่วยกวาดตาง่าย */
+const isInvalidRange = computed(
+  () => Boolean(dateFrom.value && dateTo.value && dateFrom.value > dateTo.value),
+);
+
 const KIND_LABELS: Record<string, string> = {
   bill: 'บิล',
   payment: 'รับเงิน',
@@ -49,84 +49,91 @@ const KIND_LABELS: Record<string, string> = {
   credit_topup: 'เติมเครดิต',
   credit_apply: 'ใช้เครดิต',
   credit_reverse: 'คืนเครดิต',
-}
-const kindLabel = (kind: string) => KIND_LABELS[kind] ?? kind
+};
+const kindLabel = (kind: string) => KIND_LABELS[kind] ?? kind;
 
-const isNegative = (amount: string) => Number(amount) < 0
+const kindTagClass = (kind: string): string => {
+  if (kind === 'payment' || kind === 'payment_event' || kind === 'credit_topup') return 'ok';
+  if (kind === 'credit_apply') return 'warn';
+  if (kind === 'bill') return 'brand';
+  return '';
+};
+
+const isNegative = (amount: string) => Number(amount) < 0;
 
 const loadStatement = async () => {
-  const token = listGuard.begin()
-  isLoading.value = true
-  hasError.value = false
-  notFound.value = false
+  if (isInvalidRange.value) {
+    statement.value = null;
+    isLoading.value = false;
+    return;
+  }
+  const token = listGuard.begin();
+  isLoading.value = true;
+  hasError.value = false;
+  notFound.value = false;
   try {
     const res = await FinanceService.getStudentStatement(currentRoomId, studentId.value, {
       from: dateFrom.value || undefined,
       to: dateTo.value || undefined,
-    })
-    if (!listGuard.isCurrent(token)) return
-    statement.value = res
+    });
+    if (!listGuard.isCurrent(token)) return;
+    statement.value = res;
   } catch (error) {
-    if (!listGuard.isCurrent(token)) return
+    if (!listGuard.isCurrent(token)) return;
     if (apiStatus(error) === 404) {
-      notFound.value = true
-      statement.value = null
-      return
+      notFound.value = true;
+      statement.value = null;
+      return;
     }
-    // 400 = ช่วงกว้างเกิน 2000 แถว หรือ `from` หลัง `to` — backend ส่งข้อความไทยมาแล้ว
     if (apiStatus(error) === 400) {
-      // 🧹 ล้างผลเดิมทิ้ง — ถ้าคงตารางของช่วงก่อนไว้ ผู้ใช้จะอ่านตัวเลขเก่าโดยนึกว่า
-      //    เป็นผลของช่วงที่เพิ่งเลือก (dialog ไม่ได้ขึ้นค้างบนจอตลอดไป)
-      statement.value = null
+      statement.value = null;
       void dialog.alert(
         'ช่วงข้อมูลกว้างเกินไป',
         error instanceof Error ? error.message : 'กรุณาเลือกช่วงวันที่ให้แคบลง',
-        'warning'
-      )
-      return
+        'warning',
+      );
+      return;
     }
-    hasError.value = true
-    void dialog.alert('เกิดข้อผิดพลาด', 'โหลดรายการเดินบัญชีไม่สำเร็จ', 'error')
+    hasError.value = true;
+    void dialog.alert('เกิดข้อผิดพลาด', 'โหลดรายการเดินบัญชีไม่สำเร็จ', 'error');
   } finally {
-    if (listGuard.isCurrent(token)) isLoading.value = false
+    if (listGuard.isCurrent(token)) isLoading.value = false;
   }
-}
+};
 
 const setToday = () => {
-  const today = todayIso()
-  dateFrom.value = today
-  dateTo.value = today
-}
+  const today = todayIso();
+  dateFrom.value = today;
+  dateTo.value = today;
+};
 
 const setThisMonth = () => {
-  const { year, month } = todayThaiYearMonth()
-  dateFrom.value = firstDayOfMonth(year, month)
-  dateTo.value = lastDayOfMonth(year, month)
-}
+  const { year, month } = todayThaiYearMonth();
+  dateFrom.value = firstDayOfMonth(year, month);
+  dateTo.value = lastDayOfMonth(year, month);
+};
 
 const clearRange = () => {
-  dateFrom.value = ''
-  dateTo.value = ''
-}
+  dateFrom.value = '';
+  dateTo.value = '';
+};
 
-// เปลี่ยนช่วงวันที่ → โหลดใหม่ (ไม่ debounce: ผู้ใช้เลือกจาก date picker แล้วจบ)
-watch([dateFrom, dateTo], () => void loadStatement())
-
-watch(studentId, () => void loadStatement())
+watch([dateFrom, dateTo], () => void loadStatement());
+watch(studentId, () => void loadStatement());
 
 const rangeLabel = computed(() => {
-  if (!statement.value) return ''
-  const from = statement.value.date_from
-  const to = statement.value.date_to
-  if (!from && !to) return 'ทั้งประวัติ'
-  return `${from ? formatThaiDate(from) : 'เริ่มต้น'} – ${to ? formatThaiDate(to) : 'ปัจจุบัน'}`
-})
+  if (!statement.value) return 'ทั้งประวัติ';
+  const from = statement.value.date_from;
+  const to = statement.value.date_to;
+  if (!from && !to) return 'ทั้งประวัติ';
+  return `${from ? formatThaiDate(from) : 'เริ่มต้น'} – ${to ? formatThaiDate(to) : 'ปัจจุบัน'}`;
+});
 
-onMounted(loadStatement)
+onMounted(loadStatement);
 </script>
 
 <template>
-  <div class="space-y-3">
+  <div class="space-y-4">
     <StateBlock
       v-if="notFound"
       variant="empty"
@@ -135,44 +142,33 @@ onMounted(loadStatement)
       hint="นักเรียนอาจถูกลบหรือไม่ได้อยู่ในห้องนี้"
     >
       <RouterLink to="/finance/individual-accounts" class="btn-ghost-ui">
-        <i class="bi bi-arrow-left" aria-hidden="true"></i>
-        กลับไปบัญชีรายบุคคล
+        <SrIcon name="arrow-left" :size="17" />
+        <span>กลับไปบัญชีรายบุคคล</span>
       </RouterLink>
     </StateBlock>
 
     <template v-else>
-      <!-- ══════════════════════ หัว/ตัวกรอง ══════════════════════ -->
-      <div class="page-card p-4 sm:p-5">
-        <div class="flex flex-wrap items-start justify-between gap-3">
-          <div class="min-w-0">
-            <div class="flex items-center gap-2">
-              <span v-if="statement" class="chip num shrink-0 bg-canvas text-ink-2">
-                #{{ statement.student_no }}
-              </span>
-              <h2 class="font-display min-w-0 truncate text-lg font-bold text-ink-1">
-                {{ statement?.name || 'รายการเดินบัญชี' }}
-              </h2>
-            </div>
-            <p class="mt-1 text-xs text-ink-3">
-              <i class="bi bi-info-circle me-1" aria-hidden="true"></i>
-              ช่วง: {{ rangeLabel }} · บิล · รับเงิน · เครดิต เรียงจากเก่าไปใหม่
-            </p>
-          </div>
-
+      <PageIntro
+        :title="statement ? `รายการเดินบัญชี · ${statement.name}` : 'รายการเดินบัญชี'"
+        :description="`ช่วง: ${rangeLabel} · บิล · รับเงิน · เครดิต เรียงจากเก่าไปใหม่`"
+      >
+        <template v-if="statement" #actions>
           <RouterLink
-            v-if="statement"
             :to="{
               name: 'finance-individual-account-detail',
               params: { studentId: statement.student_id },
             }"
-            class="btn-ghost-ui shrink-0"
+            class="btn-ghost-ui"
           >
-            <i class="bi bi-person-vcard" aria-hidden="true"></i>
-            ดูบัญชีนักเรียน
+            <SrIcon name="me" :size="17" />
+            <span>ดูบัญชีนักเรียน</span>
           </RouterLink>
-        </div>
+        </template>
+      </PageIntro>
 
-        <div class="mt-3 flex flex-wrap items-end gap-2">
+      <!-- ตัวกรองช่วงวันที่ -->
+      <section class="sr-card space-y-3">
+        <div class="flex flex-wrap items-end gap-3">
           <label class="flex flex-col gap-1 text-caption font-bold text-ink-3">
             ตั้งแต่วันที่
             <input v-model="dateFrom" type="date" class="field text-sm" aria-label="ตั้งแต่วันที่" />
@@ -188,14 +184,18 @@ onMounted(loadStatement)
             <button
               v-if="dateFrom || dateTo"
               type="button"
-              class="btn-ghost-ui"
+              class="btn-soft-ui"
               @click="clearRange"
             >
               ทั้งหมด
             </button>
           </div>
         </div>
-      </div>
+
+        <p v-if="isInvalidRange" class="text-xs font-semibold text-danger-600">
+          วันที่เริ่มต้นต้องไม่หลังวันที่สิ้นสุด กรุณาตรวจสอบช่วงวันที่อีกครั้ง
+        </p>
+      </section>
 
       <SkeletonRows v-if="isLoading" :rows="5" height="h-16" />
 
@@ -207,16 +207,32 @@ onMounted(loadStatement)
       />
 
       <StateBlock
+        v-else-if="isInvalidRange"
+        variant="empty"
+        icon="bi-calendar-x"
+        title="ช่วงวันที่ไม่ถูกต้อง"
+        hint="วันที่เริ่มต้นต้องมาก่อนหรือเท่ากับวันที่สิ้นสุด"
+      >
+        <button type="button" class="btn-soft-ui mt-1.5" @click="clearRange">
+          ล้างช่วงวันที่
+        </button>
+      </StateBlock>
+
+      <StateBlock
         v-else-if="!statement || !statement.entries.length"
         variant="empty"
         icon="bi-journal-text"
         title="ไม่มีรายการในช่วงเวลานี้"
         hint="ลองขยายช่วงวันที่ หรือล้างตัวกรองเพื่อดูทั้งประวัติ"
-      />
+      >
+        <button v-if="dateFrom || dateTo" type="button" class="btn-soft-ui mt-1.5" @click="clearRange">
+          ดูทั้งประวัติ
+        </button>
+      </StateBlock>
 
       <template v-else>
-        <!-- ══════════════════════ 🖥️ เดสก์ท็อป: ตาราง ══════════════════════ -->
-        <div class="page-card hidden overflow-hidden lg:block">
+        <!-- 🖥️ เดสก์ท็อป: ตาราง -->
+        <section class="sr-card hidden overflow-hidden !p-0 lg:block">
           <div class="overflow-x-auto">
             <table class="data-table">
               <thead>
@@ -234,7 +250,9 @@ onMounted(loadStatement)
                     {{ formatThaiDateTime(entry.occurred_at) }}
                   </td>
                   <td>
-                    <span class="chip bg-canvas text-ink-2">{{ kindLabel(entry.kind) }}</span>
+                    <span class="sr-tag" :class="kindTagClass(entry.kind)">
+                      {{ kindLabel(entry.kind) }}
+                    </span>
                   </td>
                   <td class="text-ink-1">{{ entry.description }}</td>
                   <td class="whitespace-nowrap text-right">
@@ -252,20 +270,22 @@ onMounted(loadStatement)
               </tbody>
             </table>
           </div>
-        </div>
+        </section>
 
-        <!-- ══════════════════════ 📱 มือถือ: การ์ด ══════════════════════ -->
+        <!-- 📱 มือถือ: การ์ด -->
         <div class="space-y-2.5 lg:hidden">
-          <div
+          <article
             v-for="entry in statement.entries"
             :key="entry.entry_id"
-            class="page-card p-3.5"
+            class="sr-card !p-3.5"
           >
             <div class="flex items-start justify-between gap-3">
               <div class="min-w-0">
-                <div class="flex items-center gap-1.5">
-                  <span class="chip shrink-0 bg-canvas text-ink-2">{{ kindLabel(entry.kind) }}</span>
-                  <span class="truncate text-sm font-bold text-ink-1">{{ entry.description }}</span>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="sr-tag shrink-0" :class="kindTagClass(entry.kind)">
+                    {{ kindLabel(entry.kind) }}
+                  </span>
+                  <span class="break-words text-sm font-bold text-ink-1">{{ entry.description }}</span>
                 </div>
                 <p class="num mt-1 text-caption text-ink-3">
                   {{ formatThaiDateTime(entry.occurred_at) }}
@@ -283,12 +303,11 @@ onMounted(loadStatement)
                 </p>
               </div>
             </div>
-          </div>
+          </article>
         </div>
 
         <p class="text-caption text-ink-3">
-          <i class="bi bi-info-circle me-1" aria-hidden="true"></i>
-          จำนวนมีเครื่องหมายตามผลต่อยอดค้างของนักเรียน (บิลเป็นบวก · รับเงินเป็นลบ)
+          แต่ละแถวแยกตามประเภท (บิลเป็นบวก · รับเงินเป็นลบ) · รายการรับเงินและเครดิตอาจอ้างอิงเอกสารหรือเหตุการณ์เดียวกัน
         </p>
       </template>
     </template>

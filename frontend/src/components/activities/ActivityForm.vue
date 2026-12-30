@@ -1,4 +1,14 @@
 <script setup lang="ts">
+/**
+ * 🎪 ActivityForm — ฟอร์มสร้างและแก้ไขกิจกรรม (SyncRoom v3 · ข้อ 33–34)
+ *
+ * กติกาความปลอดภัยข้อมูล:
+ * - โหมดสร้าง: เริ่มจากรายชื่อว่าง (ให้เลือกผู้เข้าร่วมอย่างตั้งใจ), นับฟิลด์จาก ALL_ACTIVITY_FIELDS จริง
+ * - โหมดแก้ไข: เติมค่าจากกิจกรรมเดิมครบ (ตำแหน่ง, ฟิลด์, ผู้เข้าร่วม, หน้าที่, ชั่วโมง, สถานะ, metadata, dynamic_fields)
+ *   • กด "ล้าง" จะล้างเฉพาะการติ๊ก ไม่ลบค่าเดิมของคนเก่าที่เก็บไว้
+ *   • ถอดผู้เข้าร่วมเดิมออก → ต้องขอยืนยันพร้อมระบุชื่อก่อนบันทึกเสมอ (ปฏิเสธ = ยกเลิกการบันทึก)
+ *   • แก้เฉพาะข้อมูลกิจกรรม (ไม่แตะรายชื่อ) → ละ `participants` ออกจาก PATCH เพื่อคงผลเช็กชื่อเดิม 100%
+ */
 import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
@@ -6,7 +16,7 @@ import { StudentService } from '@/services/student'
 import { ActivityService } from '@/services/activity'
 import { displayName } from '@/utils/name'
 import { todayIso } from '@/utils/datetime'
-import type { Activity, ActivityParticipantInput, RosterItem } from '@/types/activity'
+import type { Activity, ActivityParticipantInput, ActivityUpdate, RosterItem } from '@/types/activity'
 import type { Student } from '@/types/student'
 import {
   ALL_ACTIVITY_FIELDS,
@@ -16,6 +26,8 @@ import {
   ACTIVITY_FIELD_CATEGORY_ORDER,
   ACTIVITY_META_QUICK_ADD,
   getActivityPositions,
+  getDynamicFields,
+  dynamicDefsToFields,
   customFieldsFromMeta,
   buildActivityMeta,
   splitDutyRole,
@@ -31,6 +43,7 @@ import BatchApplyModal from '@/components/activities/BatchApplyModal.vue'
 import PageIntro from '@/components/ui/PageIntro.vue'
 import StateBlock from '@/components/ui/StateBlock.vue'
 import SkeletonRows from '@/components/ui/SkeletonRows.vue'
+import SrIcon from '@/components/syncroom/SrIcon.vue'
 import { confirmLeave, useFormDraft, useUnsavedGuard } from '@/composables/useFormDraft'
 import { useDialog } from '@/composables/useDialog'
 
@@ -53,10 +66,11 @@ const editActivityId = computed(() =>
 const isLoading = ref(true)
 const isSaving = ref(false)
 const hasError = ref(false)
-// สถานะแสดงข้อความ validation แบบ inline (แทนกล่องแจ้งเตือนทีละข้อ)
+const savedSuccessfully = ref(false)
 const showErrors = ref(false)
 const touchedTitle = ref(false)
 const touchedDate = ref(false)
+const touchedHours = ref(false)
 const touchedParticipants = ref(false)
 
 const canManage = computed(
@@ -64,7 +78,7 @@ const canManage = computed(
 )
 
 // ================================================================
-// 🏷️ โซน A — ข้อมูลกิจกรรม
+// โซน A — ข้อมูลกิจกรรม
 // ================================================================
 const form = ref({
   title: '',
@@ -72,14 +86,10 @@ const form = ref({
   activity_date: todayIso(),
   base_hours: 0,
   status: 'upcoming' as string,
-  // 🏷️ P4.3 — slug จาก `ACTIVITY_CATEGORIES` ('' = ยังไม่จัดหมวด)
   category: '' as string,
 })
 
-// --- ข้อมูลเพิ่มเติมของกิจกรรม (หัวข้อ + ค่า แบบ user-friendly) ---
 const activityMetaRows = ref<CustomFieldEntry[]>([])
-
-// --- 🎖️ หน้าที่/ตำแหน่งของกิจกรรม (กำหนดเองได้ต่อกิจกรรม) ---
 const positions = ref<string[]>([])
 const newPosition = ref('')
 
@@ -110,9 +120,18 @@ const movePosition = (index: number, dir: -1 | 1) => {
 }
 
 // ================================================================
-// 🔘 โซน B — ข้อมูลที่เก็บของนักเรียน (Field Selector) + ผู้เข้าร่วม
+// โซน B — ข้อมูลที่เก็บของนักเรียน (Field Selector) + ผู้เข้าร่วม
 // ================================================================
+const knownFieldKeys = new Set(ALL_ACTIVITY_FIELDS.map((f) => f.key))
 const requiredFields = ref<Set<string>>(new Set())
+
+const selectedKnownFieldCount = computed(() => {
+  let count = 0
+  for (const key of requiredFields.value) {
+    if (knownFieldKeys.has(key)) count++
+  }
+  return count
+})
 
 const typeAColumns = computed<ActivityField[]>(() =>
   ALL_ACTIVITY_FIELDS.filter(
@@ -121,6 +140,9 @@ const typeAColumns = computed<ActivityField[]>(() =>
 )
 const typeBColumns = computed<ActivityField[]>(() =>
   ALL_ACTIVITY_FIELDS.filter((f) => EVENT_FIELD_KEYS.has(f.key) && requiredFields.value.has(f.key)),
+)
+const dynamicFields = computed<ActivityField[]>(() =>
+  props.mode === 'edit' ? dynamicDefsToFields(getDynamicFields(props.initialActivity?.metadata)) : [],
 )
 
 const toggleRequiredField = (key: string) => {
@@ -132,6 +154,7 @@ const toggleRequiredField = (key: string) => {
 
 // --- ผู้เข้าร่วม (local draft state — map ตาม student_no) ---
 const students = ref<Student[]>([])
+const initialParticipantNos = ref<Set<number>>(new Set())
 const selectedNos = ref<Set<number>>(new Set())
 const dutyPosition = ref<Record<number, string>>({})
 const dutyNote = ref<Record<number, string>>({})
@@ -140,10 +163,60 @@ const participantHours = ref<Record<number, number>>({})
 const participantRoleType = ref<Record<number, string>>({})
 const participantStatus = ref<Record<number, string>>({})
 
-// 📝 ร่างฟอร์ม (โหมดสร้างเท่านั้น) — เก็บฟิลด์หลัก + รายชื่อที่ติ๊กไว้
-// เหตุผลที่ใช้ "กระจก" (draftState) แทนการผูก state ตรง ๆ: ฟอร์มนี้มีทั้ง Set/Record
-// และ state ที่ผูกกับ students ที่โหลดทีหลัง — sessionStorage เก็บได้เฉพาะ JSON
-// หมายเหตุ: ตำแหน่ง/โน้ต "รายคน" (dutyPosition/dutyNote) ยังไม่ถูกร่างไว้
+// Snapshot สำหรับโหมด edit เพื่อตรวจว่าผู้ใช้แก้ข้อมูลหรือแก้ผู้เข้าร่วมหรือไม่
+const initialFormSnapshot = ref('')
+const initialParticipantsSnapshot = ref('')
+
+function buildParticipantsPayload(): ActivityParticipantInput[] {
+  const participants: ActivityParticipantInput[] = []
+  const sortedNos = Array.from(selectedNos.value).sort((a, b) => a - b)
+  for (const no of sortedNos) {
+    const isExisting = initialParticipantNos.value.has(no)
+    const student = students.value.find((s) => s.student_no === no)
+    if (!student && !isExisting) continue
+
+    const meta = participantMeta.value[no] || {}
+    const cleanMeta: Record<string, unknown> = {}
+    if (props.mode === 'edit') {
+      Object.assign(cleanMeta, meta)
+    } else {
+      for (const [k, v] of Object.entries(meta)) {
+        if (EVENT_FIELD_KEYS.has(k) || k === 'custom_fields' || k.startsWith('df_')) cleanMeta[k] = v
+      }
+    }
+    const baseHours = Number(form.value.base_hours) > 0 ? Number(form.value.base_hours) : 0
+    participants.push({
+      student_no: no,
+      role_type:
+        props.mode === 'edit' && isExisting
+          ? participantRoleType.value[no] || 'participant'
+          : 'participant',
+      role_detail: joinDutyRole(dutyPosition.value[no] ?? '', dutyNote.value[no] ?? '') || null,
+      earned_hours:
+        props.mode === 'edit' && isExisting
+          ? (participantHours.value[no] ?? 0)
+          : baseHours,
+      status:
+        props.mode === 'edit' && isExisting
+          ? participantStatus.value[no] || 'confirmed'
+          : 'confirmed',
+      metadata: cleanMeta,
+    })
+  }
+  return participants
+}
+
+function serializeEditState(): string {
+  return JSON.stringify({
+    form: form.value,
+    metaRows: activityMetaRows.value,
+    positions: positions.value,
+    requiredFields: Array.from(requiredFields.value).sort(),
+    participants: buildParticipantsPayload(),
+  })
+}
+
+// ร่างฟอร์ม (โหมดสร้างเท่านั้น)
 const draftState = reactive({
   title: '',
   description: '',
@@ -180,7 +253,6 @@ watch(
   { deep: true },
 )
 
-/** คืนค่าร่างลง state จริง — เรียกหลังโหลดรายชื่อนักเรียนเสร็จ (ต้องรู้ว่ามีใครอยู่จริง) */
 const applyDraft = () => {
   form.value.title = typeof draftState.title === 'string' ? draftState.title : ''
   form.value.description = typeof draftState.description === 'string' ? draftState.description : ''
@@ -189,13 +261,14 @@ const applyDraft = () => {
   form.value.status = draftState.status || 'upcoming'
   form.value.category = typeof draftState.category === 'string' ? draftState.category : ''
   activityMetaRows.value = Array.isArray(draftState.metaRows) ? draftState.metaRows : []
-  positions.value = Array.isArray(draftState.positions)
+  positions.value = Array.isArray(draftState.positions) && draftState.positions.length > 0
     ? draftState.positions.map(String)
     : getActivityPositions(undefined)
   requiredFields.value = new Set(
-    Array.isArray(draftState.requiredFields) ? draftState.requiredFields.map(String) : [],
+    Array.isArray(draftState.requiredFields)
+      ? draftState.requiredFields.map(String).filter((k) => knownFieldKeys.has(k))
+      : [],
   )
-  // ตัดนักเรียนที่ถูกลบ/ย้ายห้องออกจากร่าง กันบันทึกไปหาคนที่ไม่มีแล้ว (backend จะ error)
   const known = new Set(students.value.map((s) => s.student_no))
   selectedNos.value = new Set(
     (Array.isArray(draftState.selectedNos) ? draftState.selectedNos : [])
@@ -204,9 +277,6 @@ const applyDraft = () => {
   )
 }
 
-
-/** รายการที่ normalize สำหรับ ParticipantRosterList — โชว์นักเรียน active ทั้งหมด
- * (checkbox บอกว่าเลือกหรือยัง — ตามแบบ StudentList) */
 const rosterItems = computed<RosterItem[]>(() => {
   return students.value.map((s) => ({
     key: s.student_no,
@@ -239,13 +309,11 @@ const infoItem = computed<RosterItem | null>(() => {
   return rosterItems.value.find((r) => r.key === infoModalKey.value) ?? null
 })
 
-/** เปิด modal ข้อมูลเพิ่มเติมของนักเรียนคนนี้ */
 const openInfoModal = (key: string | number) => {
   infoModalKey.value = Number(key)
   infoModalOpen.value = true
 }
 
-/** ปิด modal ข้อมูลเพิ่มเติม */
 const closeInfoModal = () => {
   infoModalOpen.value = false
   infoModalKey.value = null
@@ -253,14 +321,17 @@ const closeInfoModal = () => {
 
 const selectedCount = computed(() => selectedNos.value.size)
 
+/** รายชื่อผู้เข้าร่วมเดิมที่จะถูกถอดออก (เฉพาะโหมด edit) */
+const removedExistingParticipants = computed(() => {
+  if (props.mode !== 'edit' || !props.initialActivity) return []
+  return (props.initialActivity.participants ?? []).filter((p) => !selectedNos.value.has(p.student_no))
+})
+
 const toggleSelect = (no: number) => {
   touchedParticipants.value = true
   const next = new Set(selectedNos.value)
-  if (next.has(no)) {
-    next.delete(no)
-  } else {
-    next.add(no)
-  }
+  if (next.has(no)) next.delete(no)
+  else next.add(no)
   selectedNos.value = next
 }
 
@@ -269,28 +340,25 @@ const selectAll = () => {
   selectedNos.value = new Set(students.value.map((s) => s.student_no))
 }
 
+/** โหมดแก้ไข: ล้างเฉพาะการติ๊ก คงค่าหน้าที่/ชั่วโมง/สถานะ/metadata เดิมไว้เผื่อผู้ใช้ติ๊กกลับ */
 const clearAll = () => {
   touchedParticipants.value = true
   selectedNos.value = new Set()
-  dutyPosition.value = {}
-  dutyNote.value = {}
-  participantMeta.value = {}
-  participantHours.value = {}
-  participantRoleType.value = {}
-  participantStatus.value = {}
+  if (props.mode === 'create') {
+    dutyPosition.value = {}
+    dutyNote.value = {}
+    participantMeta.value = {}
+    participantHours.value = {}
+    participantRoleType.value = {}
+    participantStatus.value = {}
+  }
 }
 
 const changeDuty = (no: number, position: string, note: string) => {
-  dutyPosition.value[no] = position
-  dutyNote.value[no] = note
-  // trigger reactivity
-  dutyPosition.value = { ...dutyPosition.value }
-  dutyNote.value = { ...dutyNote.value }
+  dutyPosition.value = { ...dutyPosition.value, [no]: position }
+  dutyNote.value = { ...dutyNote.value, [no]: note }
 }
 
-// ================================================================
-// 📋 Modal: ข้อมูลเพิ่มเติมของนักเรียน (ต่อคน)
-// ================================================================
 const saveInfoModal = (payload: {
   role_detail: string | null
   metadata: Record<string, unknown>
@@ -304,17 +372,9 @@ const saveInfoModal = (payload: {
   participantMeta.value = { ...participantMeta.value, [no]: payload.metadata }
   infoModalOpen.value = false
   infoModalKey.value = null
-  void dialog.fire({
-    icon: 'success',
-    title: 'บันทึกข้อมูลของนักเรียนคนนี้แล้ว',
-    text: 'ยังไม่บันทึกกิจกรรม',
-    timer: 1500,
-  })
+  dialog.notify('บันทึกข้อมูลนักเรียนไว้ชั่วคราวแล้ว (กดบันทึกกิจกรรมเพื่อยืนยัน)')
 }
 
-// ================================================================
-// 🎯 Modal: ตั้งค่าแบบกลุ่ม (Batch Apply) — หน้าที่ + Type B
-// ================================================================
 const openBatchModal = () => {
   if (!canManage.value) return
   batchModalOpen.value = true
@@ -327,37 +387,26 @@ const applyBatch = (payload: { dutyPosition: string; typeB: Record<string, unkno
     return
   }
   for (const no of targets) {
-    // หน้าที่/ตำแหน่ง — ตั้งชุดให้ทุกคน (แทนที่ของเดิม + เคลียร์หมายเหตุเดิม ตามคำเตือนใน modal)
     if (payload.dutyPosition) {
       dutyPosition.value[no] = payload.dutyPosition
       dutyNote.value[no] = ''
     }
-    // Type B — merge กับของเดิม (ตาม batch semantic)
     const meta = { ...participantMeta.value[no] }
     for (const [k, v] of Object.entries(payload.typeB)) {
-      if (v === '' || v === null || v === undefined) {
-        delete meta[k]
-      } else {
-        meta[k] = v
-      }
+      if (v === '' || v === null || v === undefined) delete meta[k]
+      else meta[k] = v
     }
     participantMeta.value[no] = meta
   }
-  // trigger reactivity
   dutyPosition.value = { ...dutyPosition.value }
   dutyNote.value = { ...dutyNote.value }
   participantMeta.value = { ...participantMeta.value }
   batchModalOpen.value = false
-  void dialog.fire({
-    icon: 'success',
-    title: `ตั้งค่าแบบกลุ่มให้ ${targets.length} คนแล้ว`,
-    text: 'ยังไม่บันทึกกิจกรรม',
-    timer: 1500,
-  })
+  dialog.notify(`ตั้งค่าแบบกลุ่มให้ ${targets.length} คนแล้ว (กดบันทึกกิจกรรมเพื่อยืนยัน)`)
 }
 
 // ================================================================
-// 📥 Edit prefill
+// Edit prefill
 // ================================================================
 const applyInitial = () => {
   const act = props.initialActivity
@@ -369,7 +418,6 @@ const applyInitial = () => {
     activity_date: act.activity_date,
     base_hours: Number(act.base_hours) || 0,
     status: typeof act.status === 'string' ? act.status : 'upcoming',
-    // ค่าที่ไม่รู้จัก (backend เพิ่มก่อน deploy หน้าเว็บ) ต้องไม่ทำให้ดรอปดาวน์เพี้ยน
     category:
       typeof act.category === 'string' &&
       ACTIVITY_CATEGORIES.some((c) => c.value === act.category)
@@ -382,9 +430,10 @@ const applyInitial = () => {
   positions.value = getActivityPositions(meta)
 
   const reqFields = meta.required_fields
-  requiredFields.value = new Set(Array.isArray(reqFields) ? reqFields.map(String) : [])
+  requiredFields.value = new Set(
+    Array.isArray(reqFields) ? reqFields.map(String).filter((k) => knownFieldKeys.has(k)) : [],
+  )
 
-  // ผู้เข้าร่วมเดิม → เลือกไว้ + เติมค่า
   const parts = act.participants || []
   const nos = new Set<number>()
   const pos: Record<number, string> = {}
@@ -404,6 +453,7 @@ const applyInitial = () => {
     roleTypes[no] = typeof p.role_type === 'string' ? p.role_type : 'participant'
     statuses[no] = typeof p.status === 'string' ? p.status : 'confirmed'
   }
+  initialParticipantNos.value = new Set(nos)
   selectedNos.value = nos
   dutyPosition.value = pos
   dutyNote.value = note
@@ -411,9 +461,16 @@ const applyInitial = () => {
   participantHours.value = hours
   participantRoleType.value = roleTypes
   participantStatus.value = statuses
+
+  initialParticipantsSnapshot.value = JSON.stringify(buildParticipantsPayload())
+  initialFormSnapshot.value = serializeEditState()
 }
 
 const load = async () => {
+  if (!canManage.value) {
+    isLoading.value = false
+    return
+  }
   isLoading.value = true
   hasError.value = false
   try {
@@ -433,53 +490,87 @@ const load = async () => {
 }
 
 onMounted(async () => {
+  if (!canManage.value) {
+    isLoading.value = false
+    return
+  }
   await load()
-  // กู้ร่างหลังโหลดรายชื่อเสร็จ — ต้องกรอง selectedNos ด้วยรายชื่อจริง
   if (props.mode === 'create' && draft.restore()) applyDraft()
 })
 
 // ================================================================
-// ✍️ Validation แบบ inline (ใต้ช่อง) + ปุ่มบันทึก disabled
+// Validation แบบ inline
 // ================================================================
 const titleError = computed(() => (form.value.title.trim() ? '' : 'กรุณากรอกชื่อกิจกรรม'))
 const dateError = computed(() => (form.value.activity_date ? '' : 'กรุณาเลือกวันที่'))
+const hoursError = computed(() => {
+  const n = Number(form.value.base_hours)
+  if (!Number.isFinite(n) || n < 0) return 'ชั่วโมงจิตอาสาต้องไม่ติดลบ'
+  return ''
+})
 const participantsError = computed(() =>
   selectedNos.value.size > 0 ? '' : 'กรุณาเลือกผู้เข้าร่วมอย่างน้อย 1 คน',
 )
 const formValid = computed(
-  () => !titleError.value && !dateError.value && !participantsError.value,
+  () => !titleError.value && !dateError.value && !hoursError.value && !participantsError.value,
 )
 
-/** ฟอร์มถูกแก้หรือยัง — ใช้ทั้งก่อนออกจากหน้า และตัดสินว่าเขียนร่างไหม */
-const isDirty = () =>
-  props.mode === 'create' &&
-  canManage.value &&
-  (form.value.title.trim() !== '' ||
+const isDirty = () => {
+  if (savedSuccessfully.value || !canManage.value) return false
+  if (props.mode === 'edit') {
+    return initialFormSnapshot.value !== '' && serializeEditState() !== initialFormSnapshot.value
+  }
+  return (
+    form.value.title.trim() !== '' ||
     form.value.description.trim() !== '' ||
     form.value.activity_date !== todayIso() ||
     Number(form.value.base_hours) > 0 ||
     form.value.category !== '' ||
     selectedNos.value.size > 0 ||
     activityMetaRows.value.length > 0 ||
-    requiredFields.value.size > 0)
+    requiredFields.value.size > 0
+  )
+}
 
 useUnsavedGuard(isDirty)
 onBeforeRouteLeave(() => confirmLeave(isDirty))
 
 // ================================================================
-// 🚀 Submit
+// Submit
 // ================================================================
 const submit = async () => {
   if (!canManage.value) {
     return dialog.alert('ไม่มีสิทธิ์', 'เฉพาะผู้ดูแลกิจกรรมเท่านั้น', 'error')
   }
-  // ปุ่มถูก disable ไว้แล้ว แต่ยังกันซ้ำ (เช่นกด Enter ในช่องข้อความ)
   if (!formValid.value) {
     showErrors.value = true
     return
   }
 
-  // ⚠️ เตือนถ้าผู้เข้าร่วมที่เลือกมีตำแหน่งไม่อยู่ในรายการแล้ว
+  // ขอยืนยันเมื่อมีการถอดผู้เข้าร่วมเดิมออกในโหมดแก้ไข (ข้อ 34)
+  if (props.mode === 'edit' && removedExistingParticipants.value.length > 0) {
+    const removedNames = removedExistingParticipants.value
+      .slice(0, 5)
+      .map((p) => `#${p.student_no} ${displayName(p)}`)
+      .join(', ')
+    const extraCount =
+      removedExistingParticipants.value.length > 5
+        ? ` และอีก ${removedExistingParticipants.value.length - 5} คน`
+        : ''
+    const confirmRemove = await dialog.confirm(
+      `ยืนยันนำผู้เข้าร่วมออก ${removedExistingParticipants.value.length} คน?`,
+      `รายชื่อที่จะถูกนำออกจากกิจกรรม: ${removedNames}${extraCount} — หากไม่ต้องการนำออกให้กดยกเลิกแล้วติ๊กกลับ`,
+      {
+        icon: 'warning',
+        danger: true,
+        confirmButtonText: 'ยืนยันนำออกและบันทึก',
+        cancelButtonText: 'ยกเลิก',
+      },
+    )
+    if (!confirmRemove.isConfirmed) return
+  }
+
+  // เตือนถ้าผู้เข้าร่วมที่เลือกมีตำแหน่งไม่อยู่ในรายการแล้ว
   const orphaned = Array.from(selectedNos.value).filter((no) => {
     const pos = dutyPosition.value[no]
     if (!pos) return false
@@ -493,51 +584,19 @@ const submit = async () => {
     const result = await dialog.confirm(
       'ตำแหน่งที่เลือกไม่อยู่ในรายการ',
       `${names.join(', ')} ยังมีตำแหน่งเก่าที่ถูกลบจากรายการแล้ว — บันทึกต่อไหม?`,
-      { icon: 'warning', confirmButtonText: 'บันทึกต่อ', cancelButtonText: 'กลับไปแก้' }
+      { icon: 'warning', confirmButtonText: 'บันทึกต่อ', cancelButtonText: 'กลับไปแก้' },
     )
     if (!result.isConfirmed) return
   }
 
-  // 🌟 สร้าง metadata กิจกรรม: custom_fields + dual-write คีย์เก่า + positions + required_fields
   const activityMetadata = buildActivityMeta(
     activityMetaRows.value,
     positions.value,
-    Array.from(requiredFields.value),
+    Array.from(requiredFields.value).filter((k) => knownFieldKeys.has(k)),
     props.mode === 'edit' ? (props.initialActivity?.metadata ?? null) : null,
   )
 
-  const participants: ActivityParticipantInput[] = []
-  for (const no of selectedNos.value) {
-    const student = students.value.find((s) => s.student_no === no)
-    if (!student) continue
-    // 🚨 Type A (โปรไฟล์) ห้ามส่งลง metadata — backend JOIN มาจาก users ให้เอง
-    // custom_fields ต้องพกไปด้วย (ไม่งั้นข้อมูลเพิ่มเติมต่อคนหายตอนสร้าง — lesson R1)
-    const meta = participantMeta.value[no] || {}
-    const cleanMeta: Record<string, unknown> = {}
-    if (props.mode === 'edit') {
-      // แก้ไข → ส่ง metadata เต็มที่แก้ใน modal (round-trip) กันข้อมูลหาย
-      Object.assign(cleanMeta, meta)
-    } else {
-      for (const [k, v] of Object.entries(meta)) {
-        // 🧩 อนุญาต dynamic field (df_<n>) ด้วย — กันค่าหายตอนสร้าง/edit
-        if (EVENT_FIELD_KEYS.has(k) || k === 'custom_fields' || k.startsWith('df_')) cleanMeta[k] = v
-      }
-    }
-    participants.push({
-      student_no: no,
-      role_type:
-        props.mode === 'edit' ? participantRoleType.value[no] || 'participant' : 'participant',
-      role_detail: joinDutyRole(dutyPosition.value[no] ?? '', dutyNote.value[no] ?? '') || null,
-      earned_hours:
-        props.mode === 'edit'
-          ? (participantHours.value[no] ?? 0)
-          : form.value.base_hours > 0
-            ? form.value.base_hours
-            : 0,
-      status: props.mode === 'edit' ? participantStatus.value[no] || 'confirmed' : 'confirmed',
-      metadata: cleanMeta,
-    })
-  }
+  const participants = buildParticipantsPayload()
 
   isSaving.value = true
   try {
@@ -548,42 +607,37 @@ const submit = async () => {
         activity_date: form.value.activity_date,
         base_hours: Number(form.value.base_hours) || 0,
         status: form.value.status,
-        // `null` = ไม่ระบุหมวด (ตรงกับ backend)
         category: form.value.category || null,
         metadata: activityMetadata,
         participants,
         user_name: currentUserName,
       })
-      // ✅ บันทึกสำเร็จ = ล้างร่าง ไม่งั้นเปิดฟอร์มครั้งหน้าจะเจอข้อมูลเก่า
       draft.clear()
-      await dialog.fire({
-        icon: 'success',
-        title: 'สร้างกิจกรรมสำเร็จ! 🎪',
-        text: `"${form.value.title}" พร้อมผู้เข้าร่วม ${participants.length} คน ถูกบันทึกแล้ว`,
-        timer: 1500,
-      })
+      savedSuccessfully.value = true
+      dialog.notify(`สร้างกิจกรรม "${form.value.title.trim()}" พร้อมผู้เข้าร่วม ${participants.length} คนแล้ว`)
       emit('saved', 0)
     } else {
       const activityId = editActivityId.value
       if (!activityId) throw new Error('ไม่พบ ID กิจกรรม')
-      await ActivityService.updateActivity(currentRoomId, activityId, {
+      const participantsChanged =
+        JSON.stringify(participants) !== initialParticipantsSnapshot.value
+      const updatePayload: ActivityUpdate = {
         title: form.value.title.trim(),
         description: form.value.description.trim() || null,
         activity_date: form.value.activity_date,
         base_hours: Number(form.value.base_hours) || 0,
         status: form.value.status,
-        // 🏷️ ส่ง `null` = ล้างหมวดจริง (`null` ถูก backend มองว่า "ไม่ส่งมา" แล้วตัดทิ้ง)
         category: form.value.category || null,
         metadata: activityMetadata,
-        participants,
         user_name: currentUserName,
-      })
-      await dialog.fire({
-        icon: 'success',
-        title: 'แก้ไขกิจกรรมสำเร็จ! ✏️',
-        text: `"${form.value.title}" ถูกอัปเดตแล้ว`,
-        timer: 1500,
-      })
+      }
+      // ถ้าไม่แตะผู้เข้าร่วมเลย (เช่น แก้เฉพาะชื่อ) → ไม่ส่ง participants เพื่อให้ backend ไม่แตะแถวเดิม
+      if (participantsChanged) {
+        updatePayload.participants = participants
+      }
+      await ActivityService.updateActivity(currentRoomId, activityId, updatePayload)
+      savedSuccessfully.value = true
+      dialog.notify(`อัปเดตกิจกรรม "${form.value.title.trim()}" เรียบร้อย`)
       emit('saved', activityId)
     }
   } catch (error: unknown) {
@@ -598,31 +652,52 @@ const submit = async () => {
 <template>
   <div class="space-y-4 sm:space-y-5">
     <PageIntro
+      :title="mode === 'edit' ? 'แก้ไขกิจกรรม' : 'สร้างกิจกรรม'"
       :description="
-        mode === 'edit' ? 'แก้ไขข้อมูลและผู้เข้าร่วม' : 'ตั้งค่ากิจกรรมและเลือกผู้เข้าร่วม'
+        mode === 'edit'
+          ? (initialActivity?.title || 'แก้ไขข้อมูลและผู้เข้าร่วม')
+          : 'ตั้งค่ากิจกรรม กำหนดหน้าที่ และเลือกผู้เข้าร่วม'
       "
     >
       <template #actions>
         <router-link
           :to="mode === 'edit' && editActivityId ? `/activities/${editActivityId}` : '/activities'"
-          class="btn-ghost-ui"
+          class="btn-soft-ui"
         >
-          <i class="bi bi-arrow-left" aria-hidden="true"></i>
-          {{ mode === 'edit' ? 'กลับหน้ารายละเอียด' : 'กลับรายการ' }}
+          <SrIcon name="arrow-left" :size="16" />
+          <span>{{ mode === 'edit' ? 'กลับหน้ารายละเอียด' : 'กลับรายการ' }}</span>
         </router-link>
       </template>
     </PageIntro>
 
-    <SkeletonRows v-if="isLoading" :rows="4" height="h-24" />
+    <StateBlock
+      v-if="!canManage"
+      variant="error"
+      icon="bi-shield-lock"
+      :title="mode === 'edit' ? 'คุณไม่มีสิทธิ์แก้ไขกิจกรรม' : 'คุณไม่มีสิทธิ์สร้างกิจกรรม'"
+      hint="ต้องมีสิทธิ์จัดการกิจกรรม (MANAGE_ACTIVITIES) — ติดต่อผู้ดูแลห้องหากจำเป็น"
+    >
+      <router-link
+        :to="mode === 'edit' && editActivityId ? `/activities/${editActivityId}` : '/activities'"
+        class="btn-soft-ui mt-1.5"
+      >
+        <SrIcon name="arrow-left" :size="16" />
+        <span>{{ mode === 'edit' ? 'กลับหน้ารายละเอียด' : 'กลับรายการกิจกรรม' }}</span>
+      </router-link>
+    </StateBlock>
+
+    <SkeletonRows v-else-if="isLoading" :rows="4" height="h-24" />
 
     <div v-else class="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-5">
-      <!-- ========== โซน A: ตั้งค่ากิจกรรม ========== -->
+      <!-- โซน A: ตั้งค่ากิจกรรม -->
       <div class="min-w-0 space-y-4 sm:space-y-5 lg:col-span-2">
-        <!-- ข้อมูลกิจกรรม -->
-        <section class="page-card p-4 sm:p-6">
-          <h2 class="section-title mb-3 flex items-center gap-2 sm:mb-4">
-            <i class="bi bi-card-heading text-brand-700" aria-hidden="true"></i> ข้อมูลกิจกรรม
-          </h2>
+        <section class="sr-card">
+          <div class="sr-section">
+            <h2 class="flex items-center gap-2">
+              <SrIcon name="doc" :size="18" class="text-brand" />
+              <span>ข้อมูลกิจกรรม</span>
+            </h2>
+          </div>
           <div class="space-y-4">
             <div>
               <label class="field-label" for="activityTitle">ชื่อกิจกรรม *</label>
@@ -669,7 +744,7 @@ const submit = async () => {
                 </p>
               </div>
               <div>
-                <label class="field-label" for="activityHours">ชั่วโมงจิตอาสา</label>
+                <label class="field-label" for="activityHours">ชั่วโมงพื้นฐาน</label>
                 <input
                   id="activityHours"
                   v-model.number="form.base_hours"
@@ -678,7 +753,15 @@ const submit = async () => {
                   step="0.5"
                   placeholder="0"
                   class="field num"
+                  :aria-invalid="(showErrors || touchedHours) && !!hoursError"
+                  @blur="touchedHours = true"
                 />
+                <p
+                  v-if="(showErrors || touchedHours) && hoursError"
+                  class="mt-1 text-xs font-bold text-danger-600"
+                >
+                  {{ hoursError }}
+                </p>
               </div>
             </div>
             <div>
@@ -712,17 +795,20 @@ const submit = async () => {
           </div>
         </section>
 
-        <!-- 🎖️ หน้าที่/ตำแหน่งของกิจกรรม -->
-        <section class="page-card p-4 sm:p-6">
-          <h2 class="section-title flex items-center gap-2">
-            <i class="bi bi-diagram-3 text-brand-700" aria-hidden="true"></i> หน้าที่/ตำแหน่ง
-          </h2>
-          <p class="mt-1.5 text-xs leading-relaxed text-ink-3">
-            กำหนดรายการตำแหน่งที่ใช้ในกิจกรรมนี้ — ผู้เข้าร่วมเลือกจากรายการนี้
-            และตั้งค่าแบบกลุ่มได้ (เช่น หัวหน้ากลุ่ม, ทีมงาน, ฝ่ายทะเบียน)
+        <!-- หน้าที่/ตำแหน่ง -->
+        <section class="sr-card">
+          <div class="sr-section">
+            <h2 class="flex items-center gap-2">
+              <SrIcon name="branch" :size="18" class="text-brand" />
+              <span>หน้าที่/ตำแหน่ง</span>
+            </h2>
+            <span class="sr-tag">{{ positions.length }} รายการ</span>
+          </div>
+          <p class="mb-3 text-xs leading-relaxed text-ink-3">
+            ระบุรายการหน้าที่ที่ใช้ในกิจกรรมนี้ — ผู้เข้าร่วมเลือกจากรายการนี้และตั้งค่าแบบกลุ่มได้
           </p>
 
-          <div class="mt-3 flex gap-2 sm:mt-4">
+          <div class="flex gap-2">
             <input
               v-model="newPosition"
               type="text"
@@ -732,142 +818,135 @@ const submit = async () => {
               @keyup.enter="addPosition"
             />
             <button type="button" class="btn-primary shrink-0" @click="addPosition">
-              <i class="bi bi-plus-lg" aria-hidden="true"></i> เพิ่ม
+              <SrIcon name="plus" :size="16" />
+              <span>เพิ่ม</span>
             </button>
           </div>
 
           <p
             v-if="positions.length === 0"
-            class="mt-3 rounded-control border border-line bg-canvas px-4 py-3.5 text-center text-xs text-ink-3 sm:mt-4"
+            class="mt-3 rounded-control border border-line bg-canvas px-4 py-3.5 text-center text-xs text-ink-3"
           >
-            ยังไม่มีตำแหน่ง — เพิ่มด้านบน หรือใช้ค่าเริ่มต้น
+            ยังไม่มีตำแหน่ง — เพิ่มด้านบน หรือบันทึกโดยไม่ระบุตำแหน่ง
           </p>
-          <div v-else class="mt-3 flex flex-wrap gap-2 sm:mt-4">
+          <div v-else class="mt-3 space-y-2">
             <div
               v-for="(pos, index) in positions"
               :key="pos"
-              class="inline-flex items-center gap-0.5 rounded-control border border-brand-200 bg-brand-50 py-0.5 pe-0.5 ps-3 text-xs font-bold text-brand-700"
+              class="flex items-center justify-between gap-2 rounded-control border border-brand-200 bg-brand-tint/60 ps-3 pe-1 py-1 text-sm font-bold text-brand"
             >
-              <span class="max-w-[6.5rem] truncate sm:max-w-[10rem]">{{ pos }}</span>
-              <button
-                v-if="positions.length > 1"
-                type="button"
-                :disabled="index === 0"
-                class="flex h-11 w-11 shrink-0 items-center justify-center rounded-control text-brand-700/60 transition-colors hover:bg-brand-100 hover:text-brand-700 disabled:opacity-30"
-                title="เลื่อนขึ้น"
-                aria-label="เลื่อนตำแหน่งขึ้น"
-                @click="movePosition(index, -1)"
-              >
-                <i class="bi bi-chevron-up text-xs" aria-hidden="true"></i>
-              </button>
-              <button
-                v-if="positions.length > 1"
-                type="button"
-                :disabled="index === positions.length - 1"
-                class="flex h-11 w-11 shrink-0 items-center justify-center rounded-control text-brand-700/60 transition-colors hover:bg-brand-100 hover:text-brand-700 disabled:opacity-30"
-                title="เลื่อนลง"
-                aria-label="เลื่อนตำแหน่งลง"
-                @click="movePosition(index, 1)"
-              >
-                <i class="bi bi-chevron-down text-xs" aria-hidden="true"></i>
-              </button>
-              <button
-                type="button"
-                class="flex h-11 w-11 shrink-0 items-center justify-center rounded-control text-ink-3 transition-colors hover:bg-danger-50 hover:text-danger-600"
-                title="ลบตำแหน่ง"
-                aria-label="ลบตำแหน่ง"
-                @click="removePosition(index)"
-              >
-                <i class="bi bi-x-lg text-xs" aria-hidden="true"></i>
-              </button>
+              <span class="min-w-0 flex-1 break-words">{{ pos }}</span>
+              <div class="flex shrink-0 items-center">
+                <button
+                  v-if="positions.length > 1"
+                  type="button"
+                  :disabled="index === 0"
+                  class="flex h-11 w-11 items-center justify-center rounded-control text-brand/70 transition-colors hover:bg-brand-100 hover:text-brand disabled:opacity-30"
+                  title="เลื่อนขึ้น"
+                  aria-label="เลื่อนตำแหน่งขึ้น"
+                  @click="movePosition(index, -1)"
+                >
+                  <SrIcon name="up" :size="15" />
+                </button>
+                <button
+                  v-if="positions.length > 1"
+                  type="button"
+                  :disabled="index === positions.length - 1"
+                  class="flex h-11 w-11 items-center justify-center rounded-control text-brand/70 transition-colors hover:bg-brand-100 hover:text-brand disabled:opacity-30"
+                  title="เลื่อนลง"
+                  aria-label="เลื่อนตำแหน่งลง"
+                  @click="movePosition(index, 1)"
+                >
+                  <SrIcon name="down" :size="15" />
+                </button>
+                <button
+                  type="button"
+                  class="flex h-11 w-11 items-center justify-center rounded-control text-ink-3 transition-colors hover:bg-danger-50 hover:text-danger-600"
+                  title="ลบตำแหน่ง"
+                  aria-label="ลบตำแหน่ง"
+                  @click="removePosition(index)"
+                >
+                  <SrIcon name="x" :size="15" />
+                </button>
+              </div>
             </div>
           </div>
         </section>
 
-        <!-- 📝 ข้อมูลเพิ่มเติมของกิจกรรม (หัวข้อ + ค่า) -->
-        <section class="page-card p-4 sm:p-6">
-          <h2 class="section-title flex items-center gap-2">
-            <i class="bi bi-asterisk text-brand-700" aria-hidden="true"></i> ข้อมูลเพิ่มเติมของกิจกรรม
-          </h2>
-          <p class="mt-1.5 text-xs leading-relaxed text-ink-3">
-            เพิ่มข้อมูลที่อยากให้คนเห็น เช่น สถานที่, ลิงก์แผนที่, กำหนดการ — แค่บอกหัวข้อกับค่า
-          </p>
-          <div class="mt-3 sm:mt-4">
-            <ExtraInfoRows
-              :rows="activityMetaRows"
-              :quick-add="ACTIVITY_META_QUICK_ADD"
-              placeholder="ค่า (เช่น สนามกีฬาโรงเรียน)"
-              @update:rows="
-                (rows: CustomFieldEntry[]) => {
-                  activityMetaRows = rows
-                }
-              "
-            />
+        <!-- ข้อมูลเพิ่มเติมของกิจกรรม -->
+        <section class="sr-card">
+          <div class="sr-section">
+            <h2 class="flex items-center gap-2">
+              <SrIcon name="info" :size="18" class="text-brand" />
+              <span>ข้อมูลเพิ่มเติมของกิจกรรม</span>
+            </h2>
           </div>
+          <p class="mb-3 text-xs leading-relaxed text-ink-3">
+            เพิ่มข้อมูลที่อยากให้คนเห็น เช่น สถานที่, ลิงก์แผนที่, กำหนดการ
+          </p>
+          <ExtraInfoRows
+            :rows="activityMetaRows"
+            :quick-add="ACTIVITY_META_QUICK_ADD"
+            placeholder="ค่า (เช่น สนามกีฬาโรงเรียน)"
+            @update:rows="(rows: CustomFieldEntry[]) => (activityMetaRows = rows)"
+          />
         </section>
       </div>
 
-      <!-- ========== โซน B: ผู้เข้าร่วม ========== -->
+      <!-- โซน B: ฟิลด์ข้อมูล + ผู้เข้าร่วม -->
       <div class="min-w-0 space-y-4 sm:space-y-5 lg:col-span-3">
         <!-- Field Selector -->
-        <section class="page-card p-4 sm:p-6">
-          <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+        <section class="sr-card">
+          <div class="sr-section flex-wrap gap-2">
             <div class="min-w-0">
-              <h2 class="section-title flex items-center gap-2">
-                <i class="bi bi-list-check text-brand-700" aria-hidden="true"></i>
-                ข้อมูลที่จัดเก็บของนักเรียน
+              <h2 class="flex items-center gap-2">
+                <SrIcon name="list" :size="18" class="text-brand" />
+                <span>ข้อมูลที่จัดเก็บของนักเรียน</span>
               </h2>
               <p class="mt-1 text-xs leading-relaxed text-ink-3">
-                ติ๊กเลือกฟิลด์ → ผู้เข้าร่วมต้องกรอกข้อมูลเหล่านี้ ·
-                <i class="bi bi-lock-fill" aria-hidden="true"></i> = ดึงจากโปรไฟล์อัตโนมัติ
+                เลือกเฉพาะช่องที่ต้องการเก็บ · ช่องที่มีไอคอนแม่กุญแจดึงจากโปรไฟล์อัตโนมัติ
               </p>
             </div>
-            <span class="chip shrink-0 self-start bg-brand-50 text-brand-700">
-              เลือกแล้ว {{ requiredFields.size }}/{{ ALL_ACTIVITY_FIELDS.length }} ฟิลด์
+            <span class="sr-tag brand shrink-0">
+              เลือกแล้ว {{ selectedKnownFieldCount }}/{{ ALL_ACTIVITY_FIELDS.length }} ฟิลด์
             </span>
           </div>
 
-          <div v-for="cat in ACTIVITY_FIELD_CATEGORY_ORDER" :key="cat" class="mt-3 sm:mt-4">
-            <h3
-              class="mb-2.5 flex items-center gap-1.5 text-xs font-bold text-ink-3"
-            >
-              <i
-                class="bi"
-                :class="cat === 'profile' ? 'bi-lock-fill' : 'bi-chevron-right'"
-                aria-hidden="true"
-              ></i>
-              {{ ACTIVITY_FIELD_CATEGORY_LABELS[cat] }}
+          <div v-for="cat in ACTIVITY_FIELD_CATEGORY_ORDER" :key="cat" class="mt-3 first:mt-0 sm:mt-4">
+            <h3 class="mb-2 flex items-center gap-1.5 text-xs font-bold text-ink-3">
+              <SrIcon :name="cat === 'profile' ? 'lock' : 'chev'" :size="14" />
+              <span>{{ ACTIVITY_FIELD_CATEGORY_LABELS[cat] }}</span>
             </h3>
             <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <label
                 v-for="field in ALL_ACTIVITY_FIELDS.filter((f) => f.category === cat)"
                 :key="field.key"
-                class="flex cursor-pointer select-none items-start gap-2.5 rounded-control border px-3 py-2 transition-colors sm:py-2.5"
+                class="flex min-h-11 cursor-pointer select-none items-start gap-2.5 rounded-control border px-3 py-2.5 transition-colors"
                 :class="
                   requiredFields.has(field.key)
-                    ? 'border-brand-200 bg-brand-50'
+                    ? 'border-brand-200 bg-brand-tint/60'
                     : 'border-line bg-surface hover:bg-canvas'
                 "
               >
                 <input
                   type="checkbox"
                   :checked="requiredFields.has(field.key)"
-                  class="mt-0.5 h-4 w-4 shrink-0 rounded accent-brand-700"
+                  class="mt-0.5 h-4 w-4 shrink-0 rounded accent-brand"
                   @change="toggleRequiredField(field.key)"
                 />
                 <span class="min-w-0">
-                  <span class="block text-xs font-bold text-ink-1">
-                    {{ field.label }}
-                    <i
+                  <span class="flex items-center gap-1 text-xs font-bold text-ink-1">
+                    <span>{{ field.label }}</span>
+                    <SrIcon
                       v-if="cat === 'profile'"
-                      class="bi bi-lock-fill text-xs text-brand-700"
-                      title="ระบบจะดึงจากโปรไฟล์ให้อัตโนมัติ ไม่ต้องให้คนกรอกใหม่"
-                      aria-hidden="true"
-                    ></i>
+                      name="lock"
+                      :size="12"
+                      class="text-brand"
+                    />
                   </span>
-                  <span class="mt-0.5 hidden truncate text-xs text-ink-3 sm:block">{{
-                    field.hint || field.placeholder || ''
-                  }}</span>
+                  <span v-if="field.hint || field.placeholder" class="mt-0.5 hidden truncate text-xs text-ink-3 sm:block">
+                    {{ field.hint || field.placeholder }}
+                  </span>
                 </span>
               </label>
             </div>
@@ -875,75 +954,79 @@ const submit = async () => {
         </section>
 
         <!-- เลือกผู้เข้าร่วม -->
-        <section class="page-card p-4 sm:p-6">
-          <h2 class="section-title flex items-center gap-2">
-            <i class="bi bi-people-fill text-brand-700" aria-hidden="true"></i> เลือกผู้เข้าร่วม
-          </h2>
-          <p class="mt-1.5 text-xs leading-relaxed text-ink-3">
-            ติ๊กชื่อ → ตั้งหน้าที่/ข้อมูลเพิ่มเติมของแต่ละคน หรือใช้ "ตั้งค่าแบบกลุ่ม"
-            สำหรับหลายคนพร้อมกัน
+        <section class="sr-card">
+          <div class="sr-section flex-wrap gap-2">
+            <h2 class="flex items-center gap-2">
+              <SrIcon name="people" :size="18" class="text-brand" />
+              <span>เลือกผู้เข้าร่วม</span>
+            </h2>
+            <span class="sr-tag brand">เลือกแล้ว {{ selectedCount }} คน</span>
+          </div>
+          <p class="mb-3 text-xs leading-relaxed text-ink-3">
+            ติ๊กชื่อผู้เข้าร่วมที่ต้องการ แล้วกำหนดหน้าที่หรือข้อมูลเพิ่มเติมรายคน หรือใช้ "ตั้งค่าแบบกลุ่ม"
           </p>
 
           <div
-            class="mt-3 flex items-center gap-2 rounded-control border border-brand-200 bg-brand-50 px-3 py-2 text-xs font-bold text-brand-700 sm:mt-4"
+            v-if="mode === 'edit' && removedExistingParticipants.length > 0"
+            class="sr-soft-warning mb-3 flex items-start gap-2 text-xs"
+            role="status"
           >
-            <i class="bi bi-person-check-fill" aria-hidden="true"></i> เลือกแล้ว
-            <span class="num">{{ selectedCount }}</span> คน
+            <SrIcon name="alert" :size="16" class="mt-0.5 shrink-0" />
+            <span>
+              คุณได้เอาผู้เข้าร่วมเดิมออก {{ removedExistingParticipants.length }} คน — ระบบจะขอยืนยันอีกครั้งก่อนบันทึก
+            </span>
           </div>
 
           <p
             v-if="(showErrors || touchedParticipants) && participantsError"
             id="activityParticipantsError"
-            class="mt-2 text-xs font-bold text-danger-600"
+            class="mb-2 text-xs font-bold text-danger-600"
             role="alert"
           >
             {{ participantsError }}
           </p>
 
-          <div class="mt-3 sm:mt-4">
-            <ParticipantRosterList
-              v-if="students.length > 0"
-              :items="rosterItems"
-              :positions="positions"
-              :selected-keys="selectedNos"
-              selectable
-              :can-manage="canManage"
-              :empty-text="'ยังไม่มีนักเรียนในห้องนี้'"
-              @toggle-select="(key) => toggleSelect(Number(key))"
-              @select-all="selectAll"
-              @clear-all="clearAll"
-              @change-duty="(key, position, note) => changeDuty(Number(key), position, note)"
-              @open-info="openInfoModal"
-              @batch="openBatchModal"
-            />
+          <ParticipantRosterList
+            v-if="students.length > 0"
+            :items="rosterItems"
+            :positions="positions"
+            :selected-keys="selectedNos"
+            selectable
+            :can-manage="canManage"
+            empty-text="ยังไม่มีนักเรียนในห้องนี้"
+            @toggle-select="(key) => toggleSelect(Number(key))"
+            @select-all="selectAll"
+            @clear-all="clearAll"
+            @change-duty="(key, position, note) => changeDuty(Number(key), position, note)"
+            @open-info="openInfoModal"
+            @batch="openBatchModal"
+          />
 
-            <StateBlock
-              v-else-if="hasError"
-              variant="error"
-              title="โหลดรายชื่อนักเรียนไม่สำเร็จ"
-              hint="ตรวจการเชื่อมต่อแล้วลองใหม่อีกครั้ง"
-              @retry="load"
-            />
+          <StateBlock
+            v-else-if="hasError"
+            variant="error"
+            title="โหลดรายชื่อนักเรียนไม่สำเร็จ"
+            hint="ตรวจการเชื่อมต่อแล้วลองใหม่อีกครั้ง"
+            @retry="load"
+          />
 
-            <StateBlock
-              v-else
-              variant="empty"
-              title="ยังไม่มีนักเรียนในห้องนี้"
-              hint="เพิ่มนักเรียนเข้าห้องเรียนก่อน แล้วจึงสร้างกิจกรรม"
-            />
-          </div>
+          <StateBlock
+            v-else
+            variant="empty"
+            title="ยังไม่มีนักเรียนในห้องนี้"
+            hint="เพิ่มนักเรียนเข้าห้องเรียนก่อน แล้วจึงสร้างกิจกรรม"
+          />
 
           <p
             v-if="typeBColumns.length === 0 && students.length > 0"
             class="mt-3 text-xs text-ink-3"
           >
-            ยังไม่ได้เลือกฟิลด์ Type B → ติ๊กในส่วน "ข้อมูลที่จัดเก็บของนักเรียน" ด้านบน
-            แล้วผู้เข้าร่วมจะกรอกได้ในปุ่ม "ข้อมูลเพิ่มเติม"
+            ยังไม่ได้เลือกฟิลด์เฉพาะกิจกรรม — ติ๊กในส่วน "ข้อมูลที่จัดเก็บของนักเรียน" ด้านบนเพื่อให้กรอกได้ในปุ่ม "ข้อมูลเพิ่มเติม"
           </p>
         </section>
 
         <!-- ปุ่มบันทึก -->
-        <div class="page-card flex flex-col-reverse gap-2 p-4 sm:flex-row sm:justify-end sm:p-5">
+        <div class="sr-card flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <router-link
             :to="mode === 'edit' && editActivityId ? `/activities/${editActivityId}` : '/activities'"
             class="btn-ghost-ui"
@@ -956,31 +1039,32 @@ const submit = async () => {
             :disabled="isSaving || !formValid"
             @click="submit"
           >
-            <i v-if="isSaving" class="bi bi-arrow-repeat animate-spin" aria-hidden="true"></i>
-            <i v-else class="bi bi-check-lg" aria-hidden="true"></i>
-            {{ isSaving ? 'กำลังบันทึก...' : mode === 'edit' ? 'บันทึกการแก้ไข' : 'บันทึกกิจกรรม' }}
+            <SrIcon name="tick" :size="17" />
+            <span>{{ isSaving ? 'กำลังบันทึก...' : mode === 'edit' ? 'บันทึกการแก้ไข' : 'บันทึกกิจกรรม' }}</span>
           </button>
         </div>
       </div>
     </div>
 
-    <!-- 📋 Modal: ข้อมูลเพิ่มเติมของนักเรียน (ต่อคน) -->
+    <!-- Modal: ข้อมูลเพิ่มเติมของนักเรียน (ต่อคน) -->
     <ParticipantInfoModal
       :open="infoModalOpen && !!infoItem"
       :item="infoItem"
       :type-a-fields="typeAColumns"
       :type-b-fields="typeBColumns"
+      :dynamic-fields="dynamicFields"
       :positions="positions"
       :can-manage="canManage"
       @close="closeInfoModal"
       @save="saveInfoModal"
     />
 
-    <!-- 🎯 Modal: ตั้งค่าแบบกลุ่ม -->
+    <!-- Modal: ตั้งค่าแบบกลุ่ม -->
     <BatchApplyModal
       :open="batchModalOpen"
       :positions="positions"
       :type-b-fields="typeBColumns"
+      :dynamic-fields="dynamicFields"
       :count="selectedCount"
       @close="batchModalOpen = false"
       @apply="applyBatch"

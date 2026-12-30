@@ -1,11 +1,11 @@
 <script setup lang="ts">
 /**
- * 🛠️ ManageActivity — "หน้า Checkbox ของกลุ่ม" (จัดการผู้เข้าร่วม)
- * - ☑️ Roster แบบเลือกได้ (ตั้งค่าแบบกลุ่มเฉพาะคนที่ติ๊ก)
- * - 📋 เช็คชื่อแยกแผ่นตามเหตุการณ์ (เพิ่มการเช็คชื่อ / เช็คคน / เช็คทั้งหมด)
- * - ➕ เพิ่มนักเรียน (ลิสต์คนที่ยังไม่ได้เข้าร่วม)
- * - 🧩 Dynamic Fields (สร้างฟิลด์ใหม่ที่ปรากฏกับทุกคน)
- * หน้าใหม่ /activities/:id/manage — ActivityDetail คงเป็นหน้าดูเฉยๆ
+ * 🛠️ ManageActivity — จัดการผู้เข้าร่วมกิจกรรม (SyncRoom v3 · ข้อ 35)
+ *
+ * แยก 3 แท็บชัดเจนเพื่อไม่ให้หน้ายาวติดกัน:
+ *  1. ผู้เข้าร่วม (roster) — เลือกตั้งค่าแบบกลุ่ม (มีคำยืนยัน), เพิ่มนักเรียน (ใช้ base_hours ของกิจกรรม), แก้ข้อมูลรายคน
+ *  2. แผ่นเช็กชื่อ (checkins) — สร้างแผ่น, เช็กทีละคน, สลับแผ่นตรวจยอด, ยืนยันก่อนเช็กทั้งหมดหรือลบแผ่น
+ *  3. ฟิลด์เพิ่มเติม (fields) — สร้าง/ลบ dynamic_fields ของกิจกรรม
  */
 import { ref, onMounted, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -36,8 +36,10 @@ import AddStudentsModal from '@/components/activities/AddStudentsModal.vue'
 import CheckinSheetSection from '@/components/activities/CheckinSheetSection.vue'
 import DynamicFieldManager from '@/components/activities/DynamicFieldManager.vue'
 import PageIntro from '@/components/ui/PageIntro.vue'
+import AppTabs, { type AppTabItem } from '@/components/ui/AppTabs.vue'
 import StateBlock from '@/components/ui/StateBlock.vue'
 import SkeletonRows from '@/components/ui/SkeletonRows.vue'
+import SrIcon from '@/components/syncroom/SrIcon.vue'
 import { useDialog } from '@/composables/useDialog'
 
 const route = useRoute()
@@ -53,11 +55,29 @@ const canManage = computed(
   () => authStore.isAdmin || authStore.currentPermissions.includes('MANAGE_ACTIVITIES'),
 )
 
+type ManageTab = 'roster' | 'checkins' | 'fields'
+const readTabFromQuery = (): ManageTab => {
+  const raw = Array.isArray(route.query.tab) ? route.query.tab[0] : route.query.tab
+  if (raw === 'checkins' || raw === 'fields') return raw
+  return 'roster'
+}
+const activeTab = ref<ManageTab>(readTabFromQuery())
+
+const setActiveTab = (tab: string) => {
+  const next: ManageTab = tab === 'checkins' || tab === 'fields' ? tab : 'roster'
+  activeTab.value = next
+  const nextQuery = { ...route.query }
+  if (next === 'roster') delete nextQuery.tab
+  else nextQuery.tab = next
+  void router.replace({ query: nextQuery })
+}
+
 // ================================================================
-// 📦 ข้อมูลกิจกรรม
+// ข้อมูลกิจกรรม
 // ================================================================
 const activity = ref<Activity | null>(null)
 const isLoading = ref(true)
+const loadError = ref('')
 
 const requiredFields = computed<string[]>(() => {
   const raw = activity.value?.metadata?.required_fields
@@ -75,7 +95,6 @@ const positions = computed<string[]>(() => {
   if (Array.isArray(raw)) return raw.map(String).filter(Boolean)
   return []
 })
-/** 🧩 Dynamic Fields defs → ActivityField[] สำหรับ batch/modal */
 const dynamicFields = computed<ActivityField[]>(() =>
   dynamicDefsToFields(getDynamicFields(activity.value?.metadata)),
 )
@@ -83,22 +102,36 @@ const dynamicFieldDefs = computed<DynamicFieldDef[]>(() =>
   getDynamicFields(activity.value?.metadata),
 )
 
-const fetchData = async () => {
+const sheets = ref<CheckinSheet[]>([])
+const manageTabs = computed<readonly AppTabItem[]>(() => [
+  { value: 'roster', label: 'ผู้เข้าร่วม', count: activity.value?.participants.length ?? 0 },
+  { value: 'checkins', label: 'แผ่นเช็กชื่อ', count: sheets.value.length },
+  { value: 'fields', label: 'ฟิลด์เพิ่มเติม', count: dynamicFieldDefs.value.length },
+])
+
+const fetchData = async (refreshExpandedSheet = false) => {
   isLoading.value = true
+  loadError.value = ''
   try {
     activity.value = await ActivityService.getActivity(currentRoomId, activityId)
     await loadSheets()
+    if (refreshExpandedSheet) {
+      sheetDetails.value = {}
+      if (expandedSheetId.value !== null) {
+        const sid = expandedSheetId.value
+        sheetDetails.value[sid] = await ActivityService.getCheckinSheet(currentRoomId, activityId, sid)
+      }
+    }
   } catch (error: unknown) {
-    const msg = error instanceof Error ? error.message : 'ไม่พบกิจกรรม'
-    void dialog.alert('ข้อผิดพลาด', msg, 'error')
-    router.push('/activities')
+    activity.value = null
+    loadError.value = error instanceof Error ? error.message : 'ไม่พบกิจกรรมหรือโหลดข้อมูลไม่สำเร็จ'
   } finally {
     isLoading.value = false
   }
 }
 
 // ================================================================
-// ☑️ Roster + selection
+// Roster + selection
 // ================================================================
 const selectedKeys = ref<Set<number>>(new Set())
 
@@ -106,6 +139,7 @@ const rosterItems = computed<RosterItem[]>(() =>
   (activity.value?.participants ?? []).map((p) => ({
     key: p.id,
     student_no: p.student_no,
+    user_id: p.user_id ?? null,
     first_name: p.first_name,
     last_name: p.last_name,
     nickname: p.nickname,
@@ -147,7 +181,7 @@ function clearAll() {
 }
 
 // ================================================================
-// 📋 Modal ข้อมูลเพิ่มเติม (ต่อคน) — บันทึกจริงผ่าน API
+// Modal ข้อมูลเพิ่มเติม (ต่อคน)
 // ================================================================
 const infoModalOpen = ref(false)
 const infoModalKey = ref<number | null>(null)
@@ -190,7 +224,7 @@ async function saveInfoModal(payload: {
 }
 
 // ================================================================
-// ⚡ ตั้งค่าแบบกลุ่ม (เฉพาะคนที่ติ๊ก) — เรียก API จริง
+// ตั้งค่าแบบกลุ่ม (มีตรวจค่าติดลบ + ยืนยันก่อนทำทั้งกลุ่ม)
 // ================================================================
 const batchModalOpen = ref(false)
 
@@ -209,6 +243,32 @@ async function applyBatch(payload: {
   status: string
   earnedHours: string
 }) {
+  if (payload.earnedHours !== '') {
+    const num = Number(payload.earnedHours)
+    if (!Number.isFinite(num) || num < 0) {
+      void dialog.alert('ค่าไม่ถูกต้อง', 'ชั่วโมงจิตอาสาต้องไม่ติดลบ', 'warning')
+      return
+    }
+  }
+
+  const count = selectedKeys.value.size
+  const summaryParts: string[] = []
+  if (payload.dutyPosition) summaryParts.push(`หน้าที่: ${payload.dutyPosition}`)
+  if (payload.roleType) summaryParts.push(`บทบาท: ${payload.roleType}`)
+  if (payload.status) summaryParts.push(`สถานะ: ${payload.status}`)
+  if (payload.earnedHours !== '') summaryParts.push(`ชั่วโมง: ${payload.earnedHours} ชม.`)
+  const extraCount = Object.keys(payload.typeB).length
+  if (extraCount > 0) summaryParts.push(`ข้อมูลเพิ่มเติม ${extraCount} ช่อง`)
+
+  const confirmed = await dialog.confirm(
+    `ยืนยันตั้งค่าแบบกลุ่มให้ ${count} คน?`,
+    summaryParts.length > 0
+      ? `จะอัปเดตเฉพาะคนที่เลือก (${summaryParts.join(' · ')}) — คนที่ไม่ได้ติ๊กไม่ถูกแตะ`
+      : `จะอัปเดตข้อมูลให้ผู้เข้าร่วมที่เลือก ${count} คน`,
+    { icon: 'warning', confirmButtonText: `ยืนยัน (${count} คน)` },
+  )
+  if (!confirmed.isConfirmed) return
+
   const items: BatchParticipantItem[] = Array.from(selectedKeys.value).map((key) => {
     const item: BatchParticipantItem = {
       participant_id: Number(key),
@@ -228,7 +288,7 @@ async function applyBatch(payload: {
       user_name: currentUserName,
     })
     batchModalOpen.value = false
-    dialog.notify(`ตั้งค่าแบบกลุ่มให้ ${items.length} คนแล้ว (คนที่ไม่ได้ติ๊กไม่ถูกแตะ)`)
+    dialog.notify(`ตั้งค่าแบบกลุ่มให้ ${items.length} คนแล้ว`)
     await fetchData()
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : 'ตั้งค่าแบบกลุ่มไม่สำเร็จ'
@@ -237,7 +297,7 @@ async function applyBatch(payload: {
 }
 
 // ================================================================
-// ➕ เพิ่มนักเรียน (คนที่ยังไม่ได้เข้าร่วม)
+// เพิ่มนักเรียน (ใช้ base_hours ของกิจกรรม ไม่ใส่ค่าตายตัว)
 // ================================================================
 const addStudentsOpen = ref(false)
 const availableStudents = ref<AvailableStudent[]>([])
@@ -257,16 +317,17 @@ async function openAddStudents() {
 }
 
 async function handleAddStudents(studentNos: number[]) {
+  const defaultHours = Number(activity.value?.base_hours) || 0
   try {
     await ActivityService.batchAddParticipants(
       currentRoomId,
       activityId,
-      studentNos.map((no) => ({ student_no: no })),
+      studentNos.map((no) => ({ student_no: no, earned_hours: defaultHours })),
       currentUserName,
     )
     addStudentsOpen.value = false
-    dialog.notify(`เพิ่มผู้เข้าร่วม ${studentNos.length} คนแล้ว`)
-    await fetchData() // reload activity + sheets (ผู้เข้าร่วมใหม่ปรากฏในแผ่นเช็คชื่อด้วย)
+    dialog.notify(`เพิ่มผู้เข้าร่วม ${studentNos.length} คนแล้ว (${defaultHours} ชม./คน)`)
+    await fetchData(true)
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : 'เพิ่มนักเรียนไม่สำเร็จ'
     void dialog.alert('ข้อผิดพลาด', msg, 'error')
@@ -274,9 +335,8 @@ async function handleAddStudents(studentNos: number[]) {
 }
 
 // ================================================================
-// ✅ เช็คชื่อแยกแผ่น (Multiple Attendance Sheets)
+// เช็กชื่อแยกแผ่น (Multiple Attendance Sheets)
 // ================================================================
-const sheets = ref<CheckinSheet[]>([])
 const showAddSheet = ref(false)
 const newSheetTitle = ref('')
 const newSheetDate = ref('')
@@ -292,7 +352,7 @@ async function loadSheets() {
 async function addSheet() {
   const title = newSheetTitle.value.trim()
   if (!title) {
-    void dialog.alert('กรอกชื่อก่อน', 'ต้องระบุชื่อแผ่นเช็คชื่อ เช่น "เช็คขึ้นรถ"', 'warning')
+    void dialog.alert('กรอกชื่อก่อน', 'ต้องระบุชื่อแผ่นเช็กชื่อ เช่น "เช็กขึ้นรถ"', 'warning')
     return
   }
   try {
@@ -307,16 +367,16 @@ async function addSheet() {
     dialog.notify(`สร้างแผ่น "${title}" แล้ว`)
     await loadSheets()
   } catch (error: unknown) {
-    const msg = error instanceof Error ? error.message : 'สร้างแผ่นเช็คชื่อไม่สำเร็จ'
+    const msg = error instanceof Error ? error.message : 'สร้างแผ่นเช็กชื่อไม่สำเร็จ'
     void dialog.alert('ข้อผิดพลาด', msg, 'error')
   }
 }
 
 async function deleteSheet(sheet: CheckinSheet) {
   const result = await dialog.confirm(
-    'ลบแผ่นเช็คชื่อนี้ไหม?',
-    `"${sheet.title}" และประวัติการเช็คทั้งหมดจะถูกลบ`,
-    { icon: 'warning', danger: true, confirmButtonText: 'ลบแผ่น' }
+    'ลบแผ่นเช็กชื่อนี้ไหม?',
+    `"${sheet.title}" และผลเช็กชื่อที่บันทึกไว้ทั้งหมดจะถูกลบ`,
+    { icon: 'warning', danger: true, confirmButtonText: 'ลบแผ่น' },
   )
   if (!result.isConfirmed) return
   try {
@@ -325,10 +385,10 @@ async function deleteSheet(sheet: CheckinSheet) {
       expandedSheetId.value = null
       delete sheetDetails.value[sheet.id]
     }
-    dialog.notify('ลบแผ่นเช็คชื่อแล้ว')
+    dialog.notify('ลบแผ่นเช็กชื่อแล้ว')
     await loadSheets()
   } catch (error: unknown) {
-    const msg = error instanceof Error ? error.message : 'ลบแผ่นเช็คชื่อไม่สำเร็จ'
+    const msg = error instanceof Error ? error.message : 'ลบแผ่นเช็กชื่อไม่สำเร็จ'
     void dialog.alert('ข้อผิดพลาด', msg, 'error')
   }
 }
@@ -344,7 +404,7 @@ async function toggleExpandSheet(sheetId: number) {
   try {
     sheetDetails.value[sheetId] = await ActivityService.getCheckinSheet(currentRoomId, activityId, sheetId)
   } catch (error: unknown) {
-    const msg = error instanceof Error ? error.message : 'โหลดแผ่นเช็คชื่อไม่สำเร็จ'
+    const msg = error instanceof Error ? error.message : 'โหลดแผ่นเช็กชื่อไม่สำเร็จ'
     void dialog.alert('ข้อผิดพลาด', msg, 'error')
   } finally {
     sheetLoadingId.value = null
@@ -354,7 +414,12 @@ async function toggleExpandSheet(sheetId: number) {
 async function togglePresent(sheetId: number, participantId: number, next: boolean) {
   try {
     await ActivityService.upsertCheckinRecord(
-      currentRoomId, activityId, sheetId, participantId, next, currentUserName,
+      currentRoomId,
+      activityId,
+      sheetId,
+      participantId,
+      next,
+      currentUserName,
     )
     const detail = sheetDetails.value[sheetId]
     if (detail) {
@@ -366,23 +431,35 @@ async function togglePresent(sheetId: number, participantId: number, next: boole
     }
     await loadSheets()
   } catch (error: unknown) {
-    const msg = error instanceof Error ? error.message : 'เช็คชื่อไม่สำเร็จ'
+    const msg = error instanceof Error ? error.message : 'เช็กชื่อไม่สำเร็จ'
     void dialog.alert('ข้อผิดพลาด', msg, 'error')
   }
 }
 
-async function markAllPresent(sheetId: number) {
-  const detail = sheetDetails.value[sheetId]
+async function markAllPresent(sheet: CheckinSheet) {
+  const detail = sheetDetails.value[sheet.id]
   if (!detail) return
   const targets = detail.participants
     .filter((p) => !p.is_present)
     .map((p) => ({ participant_id: p.id, is_present: true }))
   if (targets.length === 0) return
+
+  const confirmed = await dialog.confirm(
+    `เช็กทั้งหมดว่า "มาแล้ว"?`,
+    `จะทำเครื่องหมาย "มาแล้ว" ให้ผู้เข้าร่วมที่ยังไม่เช็ก ${targets.length} คน ในแผ่น "${sheet.title}"`,
+    { icon: 'warning', confirmButtonText: `เช็กทั้งหมด (${targets.length} คน)` },
+  )
+  if (!confirmed.isConfirmed) return
+
   try {
     await ActivityService.batchUpdateCheckinRecords(
-      currentRoomId, activityId, sheetId, targets, currentUserName,
+      currentRoomId,
+      activityId,
+      sheet.id,
+      targets,
+      currentUserName,
     )
-    dialog.notify(`เช็คทั้งหมดแล้ว ${targets.length} คน`)
+    dialog.notify(`เช็กทั้งหมดแล้ว ${targets.length} คน`)
     for (const p of detail.participants) {
       if (!p.is_present) {
         p.is_present = true
@@ -391,13 +468,13 @@ async function markAllPresent(sheetId: number) {
     }
     await loadSheets()
   } catch (error: unknown) {
-    const msg = error instanceof Error ? error.message : 'เช็คทั้งหมดไม่สำเร็จ'
+    const msg = error instanceof Error ? error.message : 'เช็กทั้งหมดไม่สำเร็จ'
     void dialog.alert('ข้อผิดพลาด', msg, 'error')
   }
 }
 
 // ================================================================
-// 🧩 Dynamic Fields — สร้าง/ลบฟิลด์เพิ่มเติม (ปรากฏกับทุกคน)
+// Dynamic Fields
 // ================================================================
 async function updateDynamicFields(defs: DynamicFieldDef[]) {
   try {
@@ -415,177 +492,212 @@ async function updateDynamicFields(defs: DynamicFieldDef[]) {
 
 onMounted(() => {
   if (!canManage.value) {
-    router.replace(`/activities/${activityId}`)
+    isLoading.value = false
     return
   }
-  fetchData()
+  void fetchData()
 })
 </script>
 
 <template>
   <div class="space-y-4 sm:space-y-5">
-    <SkeletonRows v-if="isLoading" :rows="4" height="h-24" />
-
-    <template v-else-if="activity">
-      <!-- Header -->
-      <div>
-        <PageIntro
-          :description="activity.title"
-        >
-          <template #actions>
-            <router-link
-              :to="`/activities/${activityId}/edit`"
-              class="btn-primary w-full sm:w-auto"
-            >
-              <i class="bi bi-pencil-square" aria-hidden="true"></i> แก้ไขกิจกรรม
-            </router-link>
-          </template>
-        </PageIntro>
-      </div>
-
-      <!-- ========== ☑️ ผู้เข้าร่วม (เลือกเพื่อตั้งค่าแบบกลุ่ม) ========== -->
-      <div class="page-card p-4 sm:p-5">
-        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 class="section-title flex min-w-0 items-center gap-2">
-            <i class="bi bi-people-fill text-brand-700" aria-hidden="true"></i>
-            <span class="truncate">ผู้เข้าร่วม ({{ activity.participants.length }})</span>
-          </h2>
-          <button
-            v-if="activity.participants.length > 0"
-            type="button"
-            class="btn-ghost-ui"
-            @click="openAddStudents"
-          >
-            <i class="bi bi-person-plus-fill" aria-hidden="true"></i> เพิ่มนักเรียน
-          </button>
-        </div>
-
-        <div
-          v-if="selectedCount > 0"
-          class="mb-3 flex items-center gap-2 rounded-control border border-brand-200 bg-brand-50 px-3 py-2 text-xs font-bold text-brand-700"
-        >
-          <i class="bi bi-check2-square" aria-hidden="true"></i>
-          เลือกแล้ว {{ selectedCount }} คน
-        </div>
-
-        <StateBlock
-          v-if="activity.participants.length === 0"
-          variant="empty"
-          icon="bi-people"
-          title="ยังไม่มีผู้เข้าร่วม"
-          hint="กดปุ่มด้านล่างเพื่อเพิ่มนักเรียนคนแรกเข้ากิจกรรมนี้"
-        >
-          <button type="button" class="btn-primary mt-1.5" @click="openAddStudents">
-            <i class="bi bi-person-plus-fill" aria-hidden="true"></i> เพิ่มนักเรียน
-          </button>
-        </StateBlock>
-        <ParticipantRosterList
-          v-else
-          :items="rosterItems"
-          :positions="positions"
-          :selected-keys="selectedKeys"
-          selectable
-          hide-duty-editor
-          :can-manage="canManage"
-          :empty-text="'ไม่มีรายชื่อในรายการนี้'"
-          @toggle-select="toggleSelect"
-          @select-all="selectAll"
-          @clear-all="clearAll"
-          @open-info="openInfoModal"
-          @batch="openBatch"
-        />
-      </div>
-
-      <!-- ========== ✅ เช็คชื่อแยกแผ่น ========== -->
-      <div class="page-card p-4 sm:p-5">
-        <div class="mb-1 flex flex-wrap items-center justify-between gap-2">
-          <h2 class="section-title flex min-w-0 items-center gap-2">
-            <i class="bi bi-clipboard2-check text-ok-600" aria-hidden="true"></i>
-            <span class="truncate">เช็คชื่อตามเหตุการณ์</span>
-          </h2>
-          <button
-            v-if="!showAddSheet"
-            type="button"
-            class="btn-ghost-ui"
-            @click="showAddSheet = true"
-          >
-            <i class="bi bi-plus-lg" aria-hidden="true"></i> เพิ่มการเช็คชื่อ
-          </button>
-        </div>
-        <p class="mb-3 text-xs text-ink-3 sm:mb-4">
-          สร้างแผ่นเช็คชื่อแยกตามเหตุการณ์ เช่น เช็คขึ้นรถ, เช็คเข้าฐาน — กดแผ่นเพื่อเช็คชื่อคน
-        </p>
-
-        <!-- inline form สร้างแผ่น -->
-        <div
-          v-if="showAddSheet"
-          class="mb-3 space-y-3 rounded-card border border-line bg-canvas p-3.5 sm:mb-4 sm:p-4"
-        >
-          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label class="field-label" for="newSheetTitle">ชื่อแผ่นเช็คชื่อ *</label>
-              <input
-                id="newSheetTitle"
-                v-model="newSheetTitle"
-                type="text"
-                placeholder="เช่น เช็คขึ้นรถ, เช็คเข้าฐาน"
-                @keyup.enter="addSheet"
-                class="field"
-              />
-            </div>
-            <div>
-              <label class="field-label" for="newSheetDate">วันที่ (ไม่บังคับ)</label>
-              <input id="newSheetDate" v-model="newSheetDate" type="date" class="field" />
-            </div>
-          </div>
-          <div class="flex flex-col-reverse gap-2 border-t border-line pt-3 sm:flex-row sm:justify-end">
-            <button type="button" class="btn-ghost-ui" @click="showAddSheet = false">ยกเลิก</button>
-            <button type="button" class="btn-primary" @click="addSheet">
-              <i class="bi bi-check-lg" aria-hidden="true"></i> สร้างแผ่นเช็คชื่อ
-            </button>
-          </div>
-        </div>
-
-        <!-- รายการแผ่น -->
-        <StateBlock
-          v-if="sheets.length === 0"
-          variant="empty"
-          icon="bi-clipboard2"
-          title="ยังไม่มีแผ่นเช็คชื่อ"
-          hint='กด "เพิ่มการเช็คชื่อ" เพื่อสร้างแผ่นแรก เช่น เช็คขึ้นรถ'
-        />
-        <div v-else class="space-y-2.5">
-          <CheckinSheetSection
-            v-for="sheet in sheets"
-            :key="sheet.id"
-            :sheet="sheet"
-            :participants="sheetDetails[sheet.id]?.participants ?? null"
-            :loading="sheetLoadingId === sheet.id"
-            :expanded="expandedSheetId === sheet.id"
-            :can-manage="canManage"
-            @toggle-expand="toggleExpandSheet(sheet.id)"
-            @toggle-present="(pid, next) => togglePresent(sheet.id, pid, next)"
-            @delete-sheet="deleteSheet(sheet)"
-            @mark-all-present="markAllPresent(sheet.id)"
-          />
-        </div>
-      </div>
-
-      <!-- ========== 🧩 ฟิลด์เพิ่มเติม (Dynamic Fields) ========== -->
-      <div class="page-card p-4 sm:p-5">
-        <h2 class="section-title mb-1 flex min-w-0 items-center gap-2">
-          <i class="bi bi-puzzle text-brand-700" aria-hidden="true"></i>
-          <span class="truncate">ฟิลด์เพิ่มเติม</span>
-        </h2>
-        <p class="mb-3 text-xs text-ink-3 sm:mb-4">
-          สร้างฟิลด์ข้อมูลที่ต้องการเก็บเพิ่มเติม (เช่น หมายเลขกลุ่ม, รถคันที่ลง) — ฟิลด์ใหม่จะ
-          ปรากฏกับผู้เข้าร่วมทุกคน และตั้งค่าแบบกลุ่มได้
-        </p>
-        <DynamicFieldManager :defs="dynamicFieldDefs" @update="updateDynamicFields" />
-      </div>
+    <template v-if="!canManage">
+      <PageIntro title="จัดการผู้เข้าร่วม" description="จัดการผู้เข้าร่วม แผ่นเช็กชื่อ และฟิลด์เพิ่มเติม" />
+      <StateBlock
+        variant="error"
+        icon="bi-shield-lock"
+        title="คุณไม่มีสิทธิ์จัดการผู้เข้าร่วมกิจกรรม"
+        hint="ต้องมีสิทธิ์จัดการกิจกรรม (MANAGE_ACTIVITIES) — ติดต่อผู้ดูแลห้องหากจำเป็น"
+      >
+        <router-link :to="`/activities/${activityId}`" class="btn-soft-ui mt-2">
+          <SrIcon name="arrow-left" :size="16" />
+          <span>กลับหน้ารายละเอียดกิจกรรม</span>
+        </router-link>
+      </StateBlock>
     </template>
 
-    <!-- 📋 Modal: ข้อมูลเพิ่มเติมของนักเรียน (ต่อคน) -->
+    <SkeletonRows v-else-if="isLoading" :rows="4" height="h-24" />
+
+    <template v-else-if="activity">
+      <PageIntro title="จัดการผู้เข้าร่วม" :description="activity.title">
+        <template #actions>
+          <router-link :to="`/activities/${activityId}`" class="btn-soft-ui">
+            <SrIcon name="arrow-left" :size="16" />
+            <span>รายละเอียด</span>
+          </router-link>
+          <router-link :to="`/activities/${activityId}/edit`" class="btn-primary">
+            <SrIcon name="edit" :size="16" />
+            <span>แก้ไขกิจกรรม</span>
+          </router-link>
+        </template>
+      </PageIntro>
+
+      <section class="sr-card">
+        <AppTabs
+          :model-value="activeTab"
+          :tabs="manageTabs"
+          group-label="หมวดการจัดการกิจกรรม"
+          @update:model-value="setActiveTab"
+        />
+
+        <!-- แท็บ 1: ผู้เข้าร่วม -->
+        <div v-if="activeTab === 'roster'" class="space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base font-bold text-ink-1">รายชื่อผู้เข้าร่วม ({{ activity.participants.length }})</h2>
+              <p class="text-xs text-ink-3">
+                ติ๊กผู้เข้าร่วมเพื่อตั้งค่าแบบกลุ่ม หรือกด "ข้อมูลเพิ่มเติม" เพื่อแก้ทีละคน (ชั่วโมงฐานกิจกรรม {{ activity.base_hours }} ชม.)
+              </p>
+            </div>
+            <button
+              v-if="activity.participants.length > 0"
+              type="button"
+              class="btn-soft-ui"
+              @click="openAddStudents"
+            >
+              <SrIcon name="plus" :size="16" />
+              <span>เพิ่มนักเรียน</span>
+            </button>
+          </div>
+
+          <div
+            v-if="selectedCount > 0"
+            class="flex items-center gap-2 rounded-control border border-brand-200 bg-brand-tint px-3 py-2 text-xs font-bold text-brand"
+          >
+            <SrIcon name="tick" :size="15" />
+            <span>เลือกแล้ว {{ selectedCount }} คน</span>
+          </div>
+
+          <StateBlock
+            v-if="activity.participants.length === 0"
+            variant="empty"
+            icon="bi-people"
+            title="ยังไม่มีผู้เข้าร่วม"
+            hint="กดปุ่มด้านล่างเพื่อเพิ่มนักเรียนคนแรกเข้ากิจกรรมนี้"
+          >
+            <button type="button" class="btn-primary mt-1.5" @click="openAddStudents">
+              <SrIcon name="plus" :size="16" />
+              <span>เพิ่มนักเรียน</span>
+            </button>
+          </StateBlock>
+          <ParticipantRosterList
+            v-else
+            :items="rosterItems"
+            :positions="positions"
+            :selected-keys="selectedKeys"
+            selectable
+            hide-duty-editor
+            :can-manage="canManage"
+            empty-text="ไม่มีรายชื่อในรายการนี้"
+            @toggle-select="toggleSelect"
+            @select-all="selectAll"
+            @clear-all="clearAll"
+            @open-info="openInfoModal"
+            @batch="openBatch"
+          />
+        </div>
+
+        <!-- แท็บ 2: แผ่นเช็กชื่อ -->
+        <div v-else-if="activeTab === 'checkins'" class="space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base font-bold text-ink-1">เช็กชื่อตามเหตุการณ์</h2>
+              <p class="text-xs text-ink-3">
+                สร้างแผ่นเช็กชื่อแยกตามเหตุการณ์ เช่น เช็กขึ้นรถ, เช็กเข้าฐาน — กดแผ่นเพื่อเช็กทีละคนและตรวจยอดแต่ละใบ
+              </p>
+            </div>
+            <button
+              v-if="!showAddSheet"
+              type="button"
+              class="btn-primary"
+              @click="showAddSheet = true"
+            >
+              <SrIcon name="plus" :size="16" />
+              <span>เพิ่มแผ่นเช็กชื่อ</span>
+            </button>
+          </div>
+
+          <div
+            v-if="showAddSheet"
+            class="space-y-3 rounded-control border border-line bg-canvas p-3.5 sm:p-4"
+          >
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label class="field-label" for="newSheetTitle">ชื่อแผ่นเช็กชื่อ *</label>
+                <input
+                  id="newSheetTitle"
+                  v-model="newSheetTitle"
+                  type="text"
+                  placeholder="เช่น เช็กขึ้นรถ, เช็กเข้าฐาน"
+                  class="field"
+                  @keyup.enter="addSheet"
+                />
+              </div>
+              <div>
+                <label class="field-label" for="newSheetDate">วันที่ (ไม่บังคับ)</label>
+                <input id="newSheetDate" v-model="newSheetDate" type="date" class="field" />
+              </div>
+            </div>
+            <div class="flex flex-col-reverse gap-2 border-t border-line pt-3 sm:flex-row sm:justify-end">
+              <button type="button" class="btn-ghost-ui" @click="showAddSheet = false">ยกเลิก</button>
+              <button type="button" class="btn-primary" @click="addSheet">
+                <SrIcon name="tick" :size="16" />
+                <span>สร้างแผ่นเช็กชื่อ</span>
+              </button>
+            </div>
+          </div>
+
+          <StateBlock
+            v-if="sheets.length === 0"
+            variant="empty"
+            icon="bi-clipboard2"
+            title="ยังไม่มีแผ่นเช็กชื่อ"
+            hint='กด "เพิ่มแผ่นเช็กชื่อ" เพื่อสร้างแผ่นแรก เช่น เช็กขึ้นรถ'
+          />
+          <div v-else class="space-y-2.5">
+            <CheckinSheetSection
+              v-for="sheet in sheets"
+              :key="sheet.id"
+              :sheet="sheet"
+              :participants="sheetDetails[sheet.id]?.participants ?? null"
+              :loading="sheetLoadingId === sheet.id"
+              :expanded="expandedSheetId === sheet.id"
+              :can-manage="canManage"
+              @toggle-expand="toggleExpandSheet(sheet.id)"
+              @toggle-present="(pid, next) => togglePresent(sheet.id, pid, next)"
+              @delete-sheet="deleteSheet(sheet)"
+              @mark-all-present="markAllPresent(sheet)"
+            />
+          </div>
+        </div>
+
+        <!-- แท็บ 3: ฟิลด์เพิ่มเติม -->
+        <div v-else class="space-y-3">
+          <div>
+            <h2 class="text-base font-bold text-ink-1">ฟิลด์เพิ่มเติมของกิจกรรม</h2>
+            <p class="text-xs text-ink-3">
+              สร้างฟิลด์ข้อมูลที่ต้องการเก็บเพิ่มเติม (เช่น หมายเลขกลุ่ม, รถคันที่ลง) — ฟิลด์ใหม่จะปรากฏกับผู้เข้าร่วมทุกคนและตั้งค่าแบบกลุ่มได้
+            </p>
+          </div>
+          <DynamicFieldManager :defs="dynamicFieldDefs" @update="updateDynamicFields" />
+        </div>
+      </section>
+    </template>
+
+    <StateBlock
+      v-else
+      variant="error"
+      title="โหลดข้อมูลกิจกรรมไม่สำเร็จ"
+      :hint="loadError || 'ตรวจการเชื่อมต่อแล้วลองใหม่อีกครั้ง'"
+      @retry="fetchData"
+    >
+      <router-link to="/activities" class="btn-soft-ui mt-2">
+        <SrIcon name="arrow-left" :size="16" />
+        <span>กลับรายการกิจกรรม</span>
+      </router-link>
+    </StateBlock>
+
+    <!-- Modal: ข้อมูลเพิ่มเติมของนักเรียน (ต่อคน) -->
     <ParticipantInfoModal
       :open="infoModalOpen && !!infoItem"
       :item="infoItem"
@@ -598,7 +710,7 @@ onMounted(() => {
       @save="saveInfoModal"
     />
 
-    <!-- ⚡ Modal: ตั้งค่าแบบกลุ่ม -->
+    <!-- Modal: ตั้งค่าแบบกลุ่ม -->
     <BatchApplyModal
       :open="batchModalOpen"
       :positions="positions"
@@ -612,11 +724,12 @@ onMounted(() => {
       @apply="applyBatch"
     />
 
-    <!-- ➕ Modal: เพิ่มนักเรียน -->
+    <!-- Modal: เพิ่มนักเรียน -->
     <AddStudentsModal
       :open="addStudentsOpen"
       :students="availableStudents"
       :loading="availableLoading"
+      :base-hours="activity?.base_hours"
       @close="addStudentsOpen = false"
       @add="handleAddStudents"
     />

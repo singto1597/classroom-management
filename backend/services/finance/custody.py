@@ -35,7 +35,7 @@ import asyncpg
 from core.exceptions import RoomNotFoundError
 from core.rbac import require_member, require_permission
 
-from .base import _lock_room_money, service_logger
+from .base import _assert_period_open, _lock_room_money, service_logger
 
 # 🎭 `finance_people.roles` ที่ต้องมีก่อนเป็นผู้ถือเงิน
 _RECEIVE_ROLE = "receive"
@@ -358,6 +358,9 @@ class CustodyMixin:
                             "idempotency key นี้ถูกใช้กับรายการอื่นแล้ว"
                         )
 
+                    # 🔒 Server-Side Period Lock — ห้ามส่งมอบเงินในงวดที่ปิดงบเดือนแล้ว
+                    await _assert_period_open(conn, target_room_id)
+
                     # 💰 เงิน — ปัด 2 ตำแหน่งแล้วตรวจซ้ำ (กัน 0.004 ที่ผ่าน gt=0 มาแล้ว)
                     amount = round(float(req.amount), 2)
                     if amount <= 0:
@@ -550,6 +553,9 @@ class CustodyMixin:
                             "status": "success",
                             "message": "รายการส่งมอบนี้ถูกยกเลิกไปแล้ว",
                         }
+
+                    # 🔒 Server-Side Period Lock — ห้ามยกเลิกการส่งมอบในงวดที่ปิดงบเดือนแล้ว
+                    await _assert_period_open(conn, target_room_id, handover["created_at"])
 
                     amount = round(float(handover["amount"]), 2)
                     amount_dec = Decimal(f"{amount:.2f}")
